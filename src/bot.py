@@ -32,6 +32,7 @@ from src.model.learning import CalibrationMap, load_calibration_map, load_learne
 from src.model.predict import HeuristicModel, ProbabilityModel
 from src.risk.position_sizer import PositionSizer
 from src.risk.risk_manager import RiskManager
+from src.risk.strategy_scorecard import StrategyScorecard
 from src.risk.volatility import VolatilityTracker
 from src.dashboard.server import DashboardServer, DashboardState
 from src.strategy.averager import Averager
@@ -201,6 +202,7 @@ class TradingBot:
 
         # Risk
         self._position_sizer = PositionSizer(settings.risk, strategy_config=settings.strategy)
+        self._strategy_scorecard = StrategyScorecard(settings.scorecard)
         self._risk_manager = RiskManager(settings.risk)
         self._vol_tracker = VolatilityTracker()
 
@@ -832,6 +834,26 @@ class TradingBot:
                 vol_tracker=self._vol_tracker,
                 time_to_expiry=snapshot.time_to_expiry_seconds,
             )
+
+            # Strategy scorecard: shrink or pause strategies that lose after fees
+            if signal_item.action == "buy" and count > 0:
+                scorecard_mult = self._strategy_scorecard.multiplier_for(
+                    signal_item.signal_type
+                )
+                if scorecard_mult <= 0:
+                    logger.info(
+                        "strategy_scorecard_paused",
+                        ticker=ticker,
+                        side=signal_item.side,
+                        signal_type=signal_item.signal_type,
+                    )
+                    ds.add_decision(
+                        self._cycle_count, "reject",
+                        f"Scorecard paused {signal_item.signal_type}: losing after fees",
+                    )
+                    continue
+                if scorecard_mult < 1.0:
+                    count = max(1, int(count * scorecard_mult))
 
             # Apply averaging tier multiplier
             if signal_item.signal_type == "averaging" and signal_item.suggested_count > 0:
@@ -1927,6 +1949,12 @@ class TradingBot:
                     except Exception:
                         logger.warning("outcome_recording_failed", exc_info=True)
 
+                # Re-score each strategy from its own closed trades (net of fees)
+                try:
+                    await self._strategy_scorecard.refresh(self._db, self._settings.mode)
+                except Exception:
+                    logger.warning("strategy_scorecard_refresh_failed", exc_info=True)
+
             except asyncio.CancelledError:
                 break
             except Exception:
@@ -2093,6 +2121,9 @@ class TradingBot:
         # Swap in pre-built components
         self._position_sizer = new_sizer
         self._risk_manager = new_risk_mgr
+        # Paper and live results are scored separately; start the new mode clean
+        self._settings.scorecard = new_settings.scorecard
+        self._strategy_scorecard = StrategyScorecard(new_settings.scorecard)
 
         # Update dashboard state
         self._dashboard_state.mode = target_mode

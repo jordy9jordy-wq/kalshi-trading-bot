@@ -102,6 +102,7 @@ Per-asset overrides use dicts keyed by asset symbol (e.g., `asset_edge_multiplie
 - **Per-asset config**: Add field to `StrategyConfig`/`RiskConfig` as `dict[str, T]`, check with ticker string matching in the relevant module
 - **Logging**: Always use structlog with snake_case event names. Include `ticker=`, `side=`, `net_edge=` for trade-related events
 - **Learning from outcomes**: the health check loop records every settled market in `outcomes` (and backfills predicted markets missing one). `scripts/learn_from_outcomes.py` fits signal weights and an isotonic calibrator (`src/model/learning.py`), checks them on later held-out markets, and writes `data/learned_weights.json` / `data/calibrator.json`. The bot uses accepted fits only when `learning.use_learned_weights` / `learning.use_calibrator` are on
+- **Strategy scorecard**: `src/risk/strategy_scorecard.py` scores each strategy on its own closed trades (net of fees, current mode, last `scorecard.lookback_days`) and returns a size multiplier that `bot.py` applies after sizing: 0.5 when average net P&L per trade is not positive, 0 (no new entries) when it loses with ~95% confidence, 1.0 otherwise or with fewer than `scorecard.min_trades`. Refreshed in the health check loop. On in both `config/settings.yaml` (paper) and `settings.live.yaml`; paper and live trades are scored separately. `scripts/strategy_scorecard.py` prints the table
 - **Dashboard state**: Update `DashboardState` fields in `bot.py`; the SSE server streams changes automatically
 
 ## Important Notes

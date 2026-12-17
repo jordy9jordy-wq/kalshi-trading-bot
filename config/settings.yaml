@@ -233,3 +233,13 @@ learning:
   use_calibrator: false
   weights_path: data/learned_weights.json
   calibrator_path: data/calibrator.json
+
+# Per-strategy scorecard: shrink or pause strategies whose own closed trades
+# (net of fees, this mode only) lose money. Only ever reduces size.
+scorecard:
+  enabled: true
+  lookback_days: 14
+  min_trades: 30
+  shrink_multiplier: 0.5
+  pause_multiplier: 0.0
+  refresh_seconds: 300

@@ -302,6 +302,26 @@ class Database:
         )
         return [row[0] for row in await cursor.fetchall()]
 
+    async def get_closed_trade_pnls(
+        self, mode: str, since: datetime | None = None
+    ) -> list[tuple[str, float]]:
+        """Closed trades as ``(strategy_tag, pnl_dollars)`` for one mode.
+
+        Exit rows carry ``pnl_dollars`` net of entry and exit fees; buy rows
+        have no P&L and are skipped.
+        """
+        assert self._db is not None
+        query = (
+            "SELECT strategy_tag, pnl_dollars FROM trades "
+            "WHERE action != 'buy' AND pnl_dollars IS NOT NULL AND mode = ?"
+        )
+        params: list = [mode]
+        if since is not None:
+            query += " AND COALESCE(exit_time, entry_time) >= ?"
+            params.append(since.isoformat())
+        cursor = await self._db.execute(query, params)
+        return [(row[0], row[1]) for row in await cursor.fetchall()]
+
     async def insert_tick(
         self,
         timestamp: datetime,

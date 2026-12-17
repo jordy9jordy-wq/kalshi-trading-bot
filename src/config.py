@@ -299,6 +299,21 @@ class LearningConfig(BaseModel):
     calibrator_path: str = "data/calibrator.json"
 
 
+class ScorecardConfig(BaseModel):
+    """Per-strategy scorecard: shrink or pause strategies that lose after fees.
+
+    Scores come from the bot's own closed trades (net of fees) in the current
+    mode over the last ``lookback_days``. Multipliers only ever reduce size.
+    """
+
+    enabled: bool = False
+    lookback_days: int = 14
+    min_trades: int = 30           # Closed trades needed before judging a strategy
+    shrink_multiplier: float = 0.5  # Avg net P&L per trade <= 0
+    pause_multiplier: float = 0.0   # Losing with ~95% confidence (0 = no new entries)
+    refresh_seconds: float = 300.0
+
+
 class BinanceFuturesConfig(BaseModel):
     enabled: bool = True
     symbols: list[str] = ["BTCUSDT", "ETHUSDT"]
@@ -320,6 +335,7 @@ class BotSettings(BaseModel):
     logging: LoggingConfig = LoggingConfig()
     database: DatabaseConfig = DatabaseConfig()
     learning: LearningConfig = LearningConfig()
+    scorecard: ScorecardConfig = ScorecardConfig()
     averaging: AveragingConfig = AveragingConfig()
     dashboard: DashboardConfig = DashboardConfig()
 
