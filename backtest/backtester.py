@@ -291,14 +291,17 @@ class Backtester:
         risk_config.max_trades_per_day = 500  # ~96 windows/day max
         risk_config.min_balance_dollars = 1.0  # Keep trading until nearly broke
         risk_config.max_total_exposure_dollars = 500.0
-        risk_config.max_position_per_market = 100
+        # Position caps (max_position_per_market, max_contracts_per_cycle) come
+        # from settings so sizing changes show up in results instead of being
+        # clipped by a hardcoded cap.
         # Scale drawdown breaker proportionally to bankroll
         # Production uses $20 on ~$200 bankroll (10%); keep same ratio
         risk_config.drawdown_limit_dollars = 1000.0  # Effectively no daily drawdown limit
 
         self._model = HeuristicModel()
         self._signal_combiner = SignalCombiner(strategy_config)
-        self._position_sizer = PositionSizer(risk_config)
+        # Pass strategy config so per-strategy Kelly fractions match the live bot
+        self._position_sizer = PositionSizer(risk_config, strategy_config=strategy_config)
         self._risk_manager = RiskManager(risk_config)
         self._feature_engine = BacktestFeatureEngine()
         self._risk_config = risk_config
@@ -627,6 +630,15 @@ class Backtester:
                 stop_loss_pct = val
                 break
 
+        # Mirror PositionTracker.check_stop_loss: dollar cap, and directional
+        # trades use their own tighter pct / dollar cap when configured.
+        max_dollar = self._strategy_config.stop_loss_max_dollar_loss
+        if signal.signal_type == "directional":
+            if self._strategy_config.directional_stop_loss_pct > 0:
+                stop_loss_pct = self._strategy_config.directional_stop_loss_pct
+            if self._strategy_config.directional_stop_loss_max_dollar > 0:
+                max_dollar = self._strategy_config.directional_stop_loss_max_dollar
+
         min_hold = self._strategy_config.stop_loss_min_hold_seconds
         min_bid = self._strategy_config.stop_loss_min_bid
 
@@ -686,7 +698,8 @@ class Backtester:
                 else 0
             )
 
-            if loss_pct >= stop_loss_pct:
+            dollar_loss = (entry_price - current_bid) * count + entry_fee
+            if loss_pct >= stop_loss_pct or (max_dollar > 0 and dollar_loss >= max_dollar):
                 exit_fee = float(
                     EdgeDetector.compute_fee_dollars(
                         count, current_bid, is_maker=False
