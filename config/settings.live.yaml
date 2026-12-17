@@ -217,3 +217,13 @@ logging:
 
 database:
   path: data/bot.db
+
+# Per-strategy scorecard: shrink or pause strategies whose own closed trades
+# (net of fees, this mode only) lose money. Only ever reduces size.
+scorecard:
+  enabled: false
+  lookback_days: 14
+  min_trades: 30
+  shrink_multiplier: 0.5
+  pause_multiplier: 0.0
+  refresh_seconds: 300
