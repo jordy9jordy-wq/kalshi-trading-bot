@@ -244,13 +244,18 @@ class Database:
         result: str | None,
         settlement_time: datetime | None,
     ) -> None:
-        """Insert or update market outcome."""
+        """Insert or update market outcome (keeps the row's id and created_at)."""
         assert self._db is not None
         await self._db.execute(
-            """INSERT OR REPLACE INTO outcomes
+            """INSERT INTO outcomes
             (market_ticker, btc_price_at_open, btc_price_at_close,
              result, settlement_time)
-            VALUES (?, ?, ?, ?, ?)""",
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(market_ticker) DO UPDATE SET
+                btc_price_at_open = COALESCE(excluded.btc_price_at_open, btc_price_at_open),
+                btc_price_at_close = COALESCE(excluded.btc_price_at_close, btc_price_at_close),
+                result = COALESCE(excluded.result, result),
+                settlement_time = COALESCE(excluded.settlement_time, settlement_time)""",
             (
                 market_ticker,
                 btc_open,
@@ -259,6 +264,43 @@ class Database:
                 settlement_time.isoformat() if settlement_time else None,
             ),
         )
+
+    async def get_recorded_outcome_tickers(self, tickers: list[str]) -> set[str]:
+        """Return which of ``tickers`` already have an outcome row."""
+        assert self._db is not None
+        if not tickers:
+            return set()
+        placeholders = ",".join("?" for _ in tickers)
+        cursor = await self._db.execute(
+            f"SELECT market_ticker FROM outcomes WHERE market_ticker IN ({placeholders})",
+            list(tickers),
+        )
+        return {row[0] for row in await cursor.fetchall()}
+
+    async def get_predicted_tickers_missing_outcome(
+        self, older_than_seconds: int = 1200, limit: int = 20
+    ) -> list[str]:
+        """Markets the bot predicted on that have no outcome row yet.
+
+        Only markets whose last prediction is older than ``older_than_seconds``
+        are returned, so markets still trading are skipped. Newest first, so a
+        long backlog fills in from the most useful end.
+        """
+        assert self._db is not None
+        cutoff = datetime.now(timezone.utc).timestamp() - older_than_seconds
+        cutoff_iso = datetime.fromtimestamp(cutoff, tz=timezone.utc).isoformat()
+        cursor = await self._db.execute(
+            """SELECT p.market_ticker, MAX(p.timestamp) AS last_ts
+            FROM predictions p
+            LEFT JOIN outcomes o ON o.market_ticker = p.market_ticker
+            WHERE o.market_ticker IS NULL
+            GROUP BY p.market_ticker
+            HAVING last_ts < ?
+            ORDER BY last_ts DESC
+            LIMIT ?""",
+            (cutoff_iso, limit),
+        )
+        return [row[0] for row in await cursor.fetchall()]
 
     async def insert_tick(
         self,

@@ -266,8 +266,16 @@ class KalshiRestClient:
                 "open_time": m.get("open_time", ""),
                 "close_time": m.get("close_time", ""),
                 "volume": m.get("volume", 0),
+                "status": m.get("status", ""),
+                "floor_strike": m.get("floor_strike"),
+                "expiration_value": m.get("expiration_value"),
             })
         return results
+
+    async def get_market_raw(self, ticker: str) -> dict:
+        """Get the raw market dict (includes result, floor_strike, expiration_value)."""
+        data = await self._request("GET", f"/markets/{ticker}")
+        return data.get("market", data)
 
     async def get_trades(self, ticker: str, limit: int = 100) -> list[dict]:
         """Get recent trades for a market."""

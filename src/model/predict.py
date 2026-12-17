@@ -85,9 +85,51 @@ class HeuristicModel(ProbabilityModel):
     MARKET_ANCHOR_WEIGHT = 0.35  # Hybrid: model keeps more voice than 0.45
     MARKET_ANCHOR_DISAGREE_WEIGHT = 0.40  # Hybrid: model keeps 60% of opinion when disagreeing (was 0.70)
 
+    # Signal name (as used by weight multipliers and learned weights) -> weight attribute
+    WEIGHT_ATTRS: dict[str, str] = {
+        "momentum": "MOMENTUM_WEIGHT",
+        "technical": "TECHNICAL_WEIGHT",
+        "orderflow": "ORDERFLOW_WEIGHT",
+        "mean_reversion": "MEAN_REVERSION_WEIGHT",
+        "time_decay": "TIME_DECAY_WEIGHT",
+        "cross_exchange": "CROSS_EXCHANGE_WEIGHT",
+        "taker_flow": "TAKER_FLOW_WEIGHT",
+        "settlement_bias": "SETTLEMENT_BIAS_WEIGHT",
+        "cross_asset": "CROSS_ASSET_DIVERGENCE_WEIGHT",
+        "chainlink": "CHAINLINK_ORACLE_WEIGHT",
+        "btc_beta": "BTC_BETA_WEIGHT",
+        "hour_signal": "HOUR_SIGNAL_WEIGHT",
+        "funding_rate": "FUNDING_RATE_WEIGHT",
+        "predicted_funding": "PREDICTED_FUNDING_WEIGHT",
+        "liquidation": "LIQUIDATION_WEIGHT",
+        "funding_divergence": "FUNDING_DIVERGENCE_WEIGHT",
+        "liquidation_ratio": "LIQUIDATION_RATIO_WEIGHT",
+        "path_efficiency": "PATH_EFFICIENCY_WEIGHT",
+    }
+
     def __init__(self, weight_multipliers: dict[str, float] | None = None) -> None:
         self._prev_probabilities: dict[str, float] = {}
         self._weight_multipliers: dict[str, float] = weight_multipliers or {}
+
+    @classmethod
+    def default_weights(cls) -> dict[str, float]:
+        """The built-in signal weights, keyed by signal name."""
+        return {name: getattr(cls, attr) for name, attr in cls.WEIGHT_ATTRS.items()}
+
+    def get_base_weights(self) -> dict[str, float]:
+        """The signal weights this instance is using, keyed by signal name."""
+        return {name: getattr(self, attr) for name, attr in self.WEIGHT_ATTRS.items()}
+
+    def set_base_weights(self, weights: dict[str, float]) -> None:
+        """Replace signal weights (e.g. learned from recorded outcomes).
+
+        Unknown names are ignored and names left out keep their current
+        weight. Session multipliers still apply on top of these.
+        """
+        for name, value in weights.items():
+            attr = self.WEIGHT_ATTRS.get(name)
+            if attr is not None and value >= 0:
+                setattr(self, attr, float(value))
 
     def set_weight_multipliers(self, multipliers: dict[str, float]) -> None:
         """Update session-based weight multipliers at runtime."""
@@ -445,6 +487,7 @@ class HeuristicModel(ProbabilityModel):
             "btc_beta_signal": round(btc_beta_signal, 4),
             "hour_signal": round(hour_signal, 4),
             "funding_signal": round(funding_signal, 4),
+            "predicted_funding_signal": round(predicted_funding_signal, 4),
             "liquidation_signal": round(liquidation_signal, 4),
             "funding_divergence_signal": round(funding_divergence_signal, 4),
             "liquidation_ratio_signal": round(liquidation_ratio_signal, 4),
