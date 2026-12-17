@@ -221,7 +221,7 @@ database:
 # Per-strategy scorecard: shrink or pause strategies whose own closed trades
 # (net of fees, this mode only) lose money. Only ever reduces size.
 scorecard:
-  enabled: false
+  enabled: true
   lookback_days: 14
   min_trades: 30
   shrink_multiplier: 0.5
