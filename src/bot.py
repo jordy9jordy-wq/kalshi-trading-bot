@@ -626,13 +626,17 @@ class TradingBot:
 
         # Log prediction for data collection
         try:
-            implied = float(snapshot.implied_yes_prob) if snapshot.implied_yes_prob else 0.5
-            await self._db.insert_prediction(
-                market_ticker=ticker,
-                prediction=prediction,
-                implied_prob=implied,
-                edge=abs(prediction.probability_yes - implied),
-            )
+            if snapshot.implied_yes_prob is None:
+                # Skip the row: a made-up 50% price would corrupt later analysis
+                logger.warning("prediction_not_saved_no_market_price", ticker=ticker)
+            else:
+                implied = float(snapshot.implied_yes_prob)
+                await self._db.insert_prediction(
+                    market_ticker=ticker,
+                    prediction=prediction,
+                    implied_prob=implied,
+                    edge=abs(prediction.probability_yes - implied),
+                )
         except Exception:
             pass  # Non-critical
 
