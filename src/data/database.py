@@ -40,8 +40,9 @@ class Database:
         logger.info("database_connected", path=self._path)
 
     async def close(self) -> None:
-        """Close database connection."""
+        """Commit pending writes and close the database connection."""
         if self._db:
+            await self._db.commit()
             await self._db.close()
             self._db = None
 

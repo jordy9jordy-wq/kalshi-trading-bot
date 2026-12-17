@@ -558,3 +558,31 @@ class TestDatabaseModeColumn:
             entry_time=NOW,
         )
         assert trade.mode == "paper"
+
+
+class TestLiveSwitchLock:
+    """The dashboard refuses paper -> live unless explicitly allowed."""
+
+    @pytest.mark.asyncio
+    async def test_live_switch_refused_when_disabled(self):
+        bot = AsyncMock()
+        server = DashboardServer(
+            DashboardState(), "127.0.0.1", 0, bot=bot, allow_live_switch=False
+        )
+        app = web.Application()
+        app.router.add_post("/api/switch-mode", server._handle_switch_mode)
+        async with TestClient(TestServer(app)) as client:
+            resp = await client.post("/api/switch-mode", json={"mode": "live"})
+            assert resp.status == 403
+            bot.switch_mode.assert_not_called()
+
+            bot.switch_mode = AsyncMock(return_value={"mode": "paper", "message": "ok"})
+            resp = await client.post("/api/switch-mode", json={"mode": "paper"})
+            assert resp.status == 200
+
+    def test_dashboard_defaults_are_local_and_locked(self):
+        from src.config import DashboardConfig
+
+        cfg = DashboardConfig()
+        assert cfg.host == "127.0.0.1"
+        assert cfg.allow_live_switch is False

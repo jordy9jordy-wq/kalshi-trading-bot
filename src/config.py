@@ -269,8 +269,13 @@ class FeatureConfig(BaseModel):
 
 class DashboardConfig(BaseModel):
     enabled: bool = True
-    host: str = "0.0.0.0"
+    # The dashboard has no login. Keep it on this machine unless you put it
+    # behind something that does; "0.0.0.0" exposes it to the whole network.
+    host: str = "127.0.0.1"
     port: int = 8080
+    # Allow the dashboard's paper -> live switch. Off by default so nothing
+    # that can reach the dashboard can start real trading; use --mode live.
+    allow_live_switch: bool = False
 
 
 class LoggingConfig(BaseModel):
