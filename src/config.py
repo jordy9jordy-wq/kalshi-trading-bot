@@ -283,6 +283,22 @@ class DatabaseConfig(BaseModel):
     path: str = "data/bot.db"
 
 
+class LearningConfig(BaseModel):
+    """Learning from recorded market settlements.
+
+    The bot always records settlements when ``record_outcomes`` is on. Fit the
+    weights and calibrator with ``scripts/learn_from_outcomes.py``; the bot
+    uses them only when the matching flag below is on and the fit was accepted
+    (it beat the current model on later, held-out markets).
+    """
+
+    record_outcomes: bool = True
+    use_learned_weights: bool = False
+    use_calibrator: bool = False
+    weights_path: str = "data/learned_weights.json"
+    calibrator_path: str = "data/calibrator.json"
+
+
 class BinanceFuturesConfig(BaseModel):
     enabled: bool = True
     symbols: list[str] = ["BTCUSDT", "ETHUSDT"]
@@ -303,6 +319,7 @@ class BotSettings(BaseModel):
     features: FeatureConfig = FeatureConfig()
     logging: LoggingConfig = LoggingConfig()
     database: DatabaseConfig = DatabaseConfig()
+    learning: LearningConfig = LearningConfig()
     averaging: AveragingConfig = AveragingConfig()
     dashboard: DashboardConfig = DashboardConfig()
 

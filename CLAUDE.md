@@ -101,6 +101,7 @@ Per-asset overrides use dicts keyed by asset symbol (e.g., `asset_edge_multiplie
 - **Adding a feature**: Add field to `FeatureVector` in `src/data/models.py`, compute in `FeatureEngine.compute()`, add signal weight in `HeuristicModel`
 - **Per-asset config**: Add field to `StrategyConfig`/`RiskConfig` as `dict[str, T]`, check with ticker string matching in the relevant module
 - **Logging**: Always use structlog with snake_case event names. Include `ticker=`, `side=`, `net_edge=` for trade-related events
+- **Learning from outcomes**: the health check loop records every settled market in `outcomes` (and backfills predicted markets missing one). `scripts/learn_from_outcomes.py` fits signal weights and an isotonic calibrator (`src/model/learning.py`), checks them on later held-out markets, and writes `data/learned_weights.json` / `data/calibrator.json`. The bot uses accepted fits only when `learning.use_learned_weights` / `learning.use_calibrator` are on
 - **Dashboard state**: Update `DashboardState` fields in `bot.py`; the SSE server streams changes automatically
 
 ## Important Notes

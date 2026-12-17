@@ -223,3 +223,13 @@ logging:
 
 database:
   path: data/bot.db
+
+# Learning from recorded settlements. Fit with:
+#   .venv/bin/python scripts/learn_from_outcomes.py
+# The flags below only take effect when that fit was accepted.
+learning:
+  record_outcomes: true
+  use_learned_weights: false
+  use_calibrator: false
+  weights_path: data/learned_weights.json
+  calibrator_path: data/calibrator.json
