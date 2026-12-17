@@ -156,3 +156,59 @@ class TestComputeFairValueFromPrices:
             time_to_expiry_seconds=300,
         )
         assert fv is None  # Not enough data points
+
+
+class TestSettlementAveraging:
+    """Kalshi settles on the 60-second average before the close, not the last price."""
+
+    VOL = 0.0001  # per-tick, 10 ticks/sec over a 300s window
+    TICKS = 3000
+
+    def _fv(self, spot, strike, t, **kw):
+        return compute_fair_value(spot, strike, self.VOL, t, self.TICKS, **kw)
+
+    def test_averaging_sharpens_probability_far_from_window(self):
+        """With 15 min left the effect is small but pushes away from 50%."""
+        plain = self._fv(66100, 66000, 900, settlement_avg_seconds=0)
+        avg = self._fv(66100, 66000, 900)
+        assert avg > plain > 0.5
+        assert avg - plain < 0.02
+
+    def test_averaging_matters_most_near_expiry(self):
+        """At 60s left only a third of the variance remains."""
+        plain = self._fv(66050, 66000, 60, settlement_avg_seconds=0)
+        avg = self._fv(66050, 66000, 60)
+        assert avg - plain > 0.03
+
+    def test_at_the_money_is_unchanged(self):
+        assert self._fv(66000, 66000, 300) == pytest.approx(0.5)
+
+    def test_inside_window_locked_average_dominates(self):
+        """10s left, 50s averaged well above strike: a late dip to the strike
+        cannot pull the average under it."""
+        fv = self._fv(66000, 66000, 10, realized_avg_price=66100)
+        assert fv == pytest.approx(0.98)
+        # Same spot without the locked-in average looks like a coin flip
+        assert self._fv(66000, 66000, 10) == pytest.approx(0.5)
+
+    def test_inside_window_spot_above_but_average_below(self):
+        """Spot popped above the strike late, but the average so far is below."""
+        fv = self._fv(66020, 66000, 5, realized_avg_price=65950)
+        assert fv < 0.05
+
+    def test_continuous_at_window_boundary(self):
+        a = self._fv(66030, 66000, 60.0)
+        b = self._fv(66030, 66000, 59.9, realized_avg_price=66030)
+        assert a == pytest.approx(b, abs=0.01)
+
+    def test_from_prices_uses_observed_average(self):
+        """The wrapper derives the locked-in mean from recent price history."""
+        rng = np.random.default_rng(0)
+        # 300s of history at 10 ticks/s; last 50s sit ~$100 above the strike,
+        # final tick drops back to the strike.
+        early = 66000 + rng.normal(0, 2, 2500)
+        late = 66100 + rng.normal(0, 2, 500)
+        prices = np.concatenate([early, late])
+        prices[-1] = 66000.0
+        fv = compute_fair_value_from_prices(66000.0, 66000.0, prices, 10.0)
+        assert fv is not None and fv > 0.9

@@ -66,7 +66,8 @@ Price Feeds → DataHub → FeatureEngine (33 features) → HeuristicModel (16 s
 - **async/await** throughout — no blocking I/O in the event loop
 - **Type hints** on all function signatures
 - Ruff enforced: line length 100, rules E/F/W/I/N/UP
-- Fee formula: `ceil(rate * C * P * (1-P))` where maker rate=0.0175, taker rate=0.07
+- Fee formula: `rate * C * P * (1-P)` rounded up to $0.0001; taker rate=0.07, maker rate=0 on KXBTC15M/KXETH15M (set in the `fees:` config block)
+- Settlement is the 60-second average of the index before the close; `src/strategy/fair_value.py` prices that average, not the last tick
 
 ## Testing
 

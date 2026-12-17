@@ -243,3 +243,11 @@ scorecard:
   shrink_multiplier: 0.5
   pause_multiplier: 0.0
   refresh_seconds: 300
+
+# Kalshi fee schedule (effective July 7, 2026) for KXBTC15M / KXETH15M:
+# takers pay 0.07 * C * P * (1-P); resting (maker) fills pay nothing.
+# Fees round up to $0.0001 for direct Kalshi accounts (use 0.01 via a broker).
+fees:
+  taker_rate: 0.07
+  maker_rate: 0.0
+  rounding_dollars: 0.0001

@@ -314,6 +314,20 @@ class ScorecardConfig(BaseModel):
     refresh_seconds: float = 300.0
 
 
+class FeeConfig(BaseModel):
+    """Kalshi fee schedule for the traded series.
+
+    Fee = rate * contracts * price * (1 - price), rounded up to
+    ``rounding_dollars``. KXBTC15M / KXETH15M charge takers 0.07 and makers
+    nothing. Set ``maker_rate`` to 0.0175 only for series on Kalshi's
+    maker-fee list, and ``rounding_dollars`` to 0.01 for broker accounts.
+    """
+
+    taker_rate: float = 0.07
+    maker_rate: float = 0.0
+    rounding_dollars: float = 0.0001
+
+
 class BinanceFuturesConfig(BaseModel):
     enabled: bool = True
     symbols: list[str] = ["BTCUSDT", "ETHUSDT"]
@@ -336,6 +350,7 @@ class BotSettings(BaseModel):
     database: DatabaseConfig = DatabaseConfig()
     learning: LearningConfig = LearningConfig()
     scorecard: ScorecardConfig = ScorecardConfig()
+    fees: FeeConfig = FeeConfig()
     averaging: AveragingConfig = AveragingConfig()
     dashboard: DashboardConfig = DashboardConfig()
 

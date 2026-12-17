@@ -563,23 +563,44 @@ class EdgeDetector:
             entry_zone=zone,
         )
 
+    # Kalshi fee schedule (effective July 7, 2026). Fee = M * rate * C * P * (1-P),
+    # rounded up so that cost + fee lands on FEE_ROUNDING. The maker multiplier is
+    # 0 unless a series is on Kalshi's maker-fee list; KXBTC15M and KXETH15M are
+    # not ("quadratic" fee type), so resting orders that fill pay nothing there.
+    # Override from config via configure_fees().
+    TAKER_FEE_RATE: Decimal = Decimal("0.07")
+    MAKER_FEE_RATE: Decimal = Decimal("0")
+    FEE_ROUNDING: Decimal = Decimal("0.0001")
+
+    @classmethod
+    def configure_fees(
+        cls, taker_rate: float | str, maker_rate: float | str, rounding_dollars: float | str
+    ) -> None:
+        """Set the fee rates and rounding unit used by compute_fee_dollars."""
+        cls.TAKER_FEE_RATE = Decimal(str(taker_rate))
+        cls.MAKER_FEE_RATE = Decimal(str(maker_rate))
+        cls.FEE_ROUNDING = Decimal(str(rounding_dollars))
+
     @staticmethod
     def compute_fee_dollars(
         count: int, price_dollars: float, is_maker: bool = False
     ) -> Decimal:
         """Compute Kalshi trading fee in dollars.
 
-        Taker fee: ceil(0.07 * C * P * (1 - P))
-        Maker fee: ceil(0.0175 * C * P * (1 - P))
+        Taker fee: round_up(TAKER_FEE_RATE * C * P * (1 - P))
+        Maker fee: round_up(MAKER_FEE_RATE * C * P * (1 - P))  (0 on most series)
 
-        Where P = price in dollars (e.g., 0.56), C = contract count.
+        Where P = price in dollars (e.g., 0.56), C = contract count. Rounding is
+        up to FEE_ROUNDING ($0.0001 for direct Kalshi members, $0.01 via a broker).
         Fee is maximized at P = 0.50 and approaches 0 at extremes.
         """
-        rate = Decimal("0.0175") if is_maker else Decimal("0.07")
+        rate = EdgeDetector.MAKER_FEE_RATE if is_maker else EdgeDetector.TAKER_FEE_RATE
         p = Decimal(str(price_dollars))
         c = Decimal(str(count))
+        unit = EdgeDetector.FEE_ROUNDING
 
         raw_fee = rate * c * p * (1 - p)
-        # Ceiling to nearest cent (pure Decimal arithmetic, no float precision loss)
-        fee_cents = (raw_fee * 100).to_integral_value(rounding=ROUND_CEILING)
-        return fee_cents / 100
+        if raw_fee <= 0:
+            return Decimal("0")
+        # Round up to the rounding unit (pure Decimal arithmetic)
+        return (raw_fee / unit).to_integral_value(rounding=ROUND_CEILING) * unit
