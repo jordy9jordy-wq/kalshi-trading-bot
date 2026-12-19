@@ -107,6 +107,8 @@ Per-asset overrides use dicts keyed by asset symbol (e.g., `asset_edge_multiplie
 - **Trade breakdowns (diagnostic only)**: `scripts/strategy_scorecard.py --by move` splits closed trades into bets with vs against the prior 15-minute price move, and `--by session` splits them by time of day (US Central). Logic is in `src/risk/trade_breakdown.py`. Neither changes sizing or entries
 - **Tick logging**: the strategy loop writes spot price, Kalshi quotes and order book depth per market to the `ticks` table every `database.tick_log_interval_seconds` (10s; 0 = off). `--by move` reads its price history from there
 - **Paper fills**: with `paper.realistic_fills` on (default), a paper buy passed a book (`OrderManager.submit(..., orderbook=)`) is rejected if it is post_only and crosses, fills now only if it is a taker order at or above the ask, and otherwise rests until `check_resting_fills(orderbooks)` sees a real seller at its price (capped by size on offer; unfilled orders are canceled after 90s). Paper sells still fill instantly because exit code books P&L on submission
+- **Stale price guard**: the spot feed reconnects if its socket is silent for 45s, and the strategy cycle makes no prediction or entry when the spot price is older than `risk.max_spot_age_seconds` (20; 0 = off). Exits still run
+- **One waiting entry**: a strategy (market making aside) does not place a new buy on a market side while its earlier buy there is still resting (`OrderManager.has_resting_entry`)
 - **Dashboard state**: Update `DashboardState` fields in `bot.py`; the SSE server streams changes automatically
 
 ## Important Notes

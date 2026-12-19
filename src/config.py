@@ -231,6 +231,9 @@ class StrategyConfig(BaseModel):
 
 class RiskConfig(BaseModel):
     max_position_per_market: int = 15
+    # Skip predictions and new entries when the spot price is older than this
+    # (frozen feed, for example after the computer slept). 0 = off.
+    max_spot_age_seconds: float = 20.0
     max_total_exposure_dollars: float = 50.0
     max_daily_loss_dollars: float = 5.0
     max_concurrent_positions: int = 3
