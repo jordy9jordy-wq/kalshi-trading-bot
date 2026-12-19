@@ -146,6 +146,11 @@ strategy:
   certainty_scalp_min_spot_distance_pct: 0.002
   certainty_scalp_min_fair_value_prob: 0.90
   # Trend continuation
+  # Failed-strategy blocklist: strategies whose wiki page is "failed" with a linked test
+  # cannot open new positions. Reads a frozen, dated snapshot, never the live wiki.
+  # It only removes entries. Set to false to undo.
+  wiki_blocklist_enabled: false
+  wiki_blocklist_snapshot: config/wiki_blocklist/2026-12-18.json
   trend_continuation_enabled: true
   trend_continuation_min_streak: 2
   trend_continuation_max_phase: 2

@@ -1,0 +1,12 @@
+{
+ "about": "Wiki strategy page (file name without .md) -> this bot's strategy ids (TradeSignal.signal_type). Written by hand. Add a line only when the page's T1 test measured that exact strategy as this bot trades it. Lab strategy ids need no entry: the page's own backticked id is used.",
+ "bot": {},
+ "not_mapped": {
+  "directional": "no wiki page tests it",
+  "fomo": "no wiki page tests it",
+  "certainty_scalp": "no wiki page tests it (favorite-longshot tested buying by price alone, not this entry rule)",
+  "settlement_ride": "no wiki page tests it",
+  "trend_continuation": "no wiki page tests it (the wiki's `trend` and `momentum_trend` are lab candle strategies, not the settlement-streak rule)",
+  "market_making": "no wiki page tests it (resting-maker-orders tested a resting order every window with no signal, not this quoting logic)"
+ }
+}

@@ -39,6 +39,7 @@ from src.dashboard.server import DashboardServer, DashboardState
 from src.strategy.averager import Averager
 from src.strategy.edge_detector import EdgeDetector
 from src.strategy.signal_combiner import SignalCombiner
+from src.strategy.wiki_blocklist import WikiBlocklist, load_wiki_blocklist
 
 logger = structlog.get_logger()
 
@@ -231,6 +232,19 @@ class TradingBot:
             time_profiler=self._time_profiler,
             settlement_history=self._dashboard_state.settlement_history,
         )
+
+        # Failed-strategy blocklist (frozen wiki snapshot). Off unless the flag is set.
+        self._wiki_blocklist: WikiBlocklist | None = None
+        if settings.strategy.wiki_blocklist_enabled:
+            snapshot_path = Path(settings.strategy.wiki_blocklist_snapshot)
+            if not snapshot_path.is_absolute():
+                snapshot_path = Path(__file__).resolve().parent.parent / snapshot_path
+            self._wiki_blocklist = load_wiki_blocklist(snapshot_path)
+            logger.info(
+                "wiki_blocklist_loaded",
+                snapshot=self._wiki_blocklist.snapshot_id,
+                blocked=sorted(self._wiki_blocklist.blocked),
+            )
 
         # Averaging
         self._averager: Averager | None = None
@@ -703,6 +717,16 @@ class TradingBot:
         signals = self._signal_combiner.evaluate(
             prediction, snapshot, current_position, features=features
         )
+
+        # Failed-strategy blocklist: drop entries from blocked strategies, log the snapshot used
+        if self._wiki_blocklist is not None and signals:
+            signals, wiki_dropped = self._wiki_blocklist.split(signals)
+            logger.info(
+                "wiki_blocklist_checked",
+                ticker=ticker,
+                snapshot=self._wiki_blocklist.snapshot_id,
+                blocked_types=[s.signal_type for s in wiki_dropped],
+            )
 
         # Update edge analysis from the internal edge detector
         edge_analysis = self._signal_combiner._edge_detector.last_analysis
