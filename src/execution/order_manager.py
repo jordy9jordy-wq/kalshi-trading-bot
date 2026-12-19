@@ -11,7 +11,7 @@ import structlog
 
 from src.config import BotSettings
 from src.data.kalshi_client import KalshiAPIError, KalshiRestClient
-from src.data.models import OrderRequest, OrderResponse, TradeSignal
+from src.data.models import Orderbook, OrderRequest, OrderResponse, TradeSignal
 
 logger = structlog.get_logger()
 
@@ -64,8 +64,14 @@ class OrderManager:
         self._pending_orders: dict[str, OrderState] = {}
         self._paper_order_counter = 0
 
-    async def submit(self, signal: TradeSignal, count: int) -> str | None:
+    async def submit(
+        self, signal: TradeSignal, count: int, orderbook: Orderbook | None = None
+    ) -> str | None:
         """Submit a trade signal as an order.
+
+        ``orderbook`` is the current Kalshi book for the market. Live mode
+        ignores it. Paper mode uses it to simulate realistic fills for buys
+        (see ``_submit_paper``); without it a paper order fills instantly.
 
         Returns order_id on success, None on failure.
         """
@@ -94,17 +100,102 @@ class OrderManager:
             order_req.no_price_dollars = signal.suggested_price_dollars
 
         if self._paper_mode:
-            return await self._submit_paper(signal, order_req, count)
+            return await self._submit_paper(signal, order_req, count, orderbook)
 
         return await self._submit_live(signal, order_req, count)
+
+    @staticmethod
+    def _paper_liquidity(
+        orderbook: Orderbook, side: str, limit_price: Decimal
+    ) -> tuple[Decimal | None, int]:
+        """Best ask for ``side`` and the contracts offered at or below ``limit_price``.
+
+        Kalshi books hold bids only: a NO bid at price q is an offer to sell
+        YES at 1 - q (and the other way round).
+        """
+        opposite = orderbook.no_levels if side == "yes" else orderbook.yes_levels
+        if not opposite:
+            return None, 0
+        best_ask = Decimal("1") - max(level.price_dollars for level in opposite)
+        floor_bid = Decimal("1") - limit_price
+        available = sum(
+            level.quantity for level in opposite if level.price_dollars >= floor_bid
+        )
+        return best_ask, int(available)
+
+    def _paper_fill_response(
+        self, state: OrderState, order_req: OrderRequest, status: str
+    ) -> OrderResponse:
+        signal = state.signal
+        return OrderResponse(
+            order_id=state.order_id,
+            client_order_id=order_req.client_order_id,
+            ticker=signal.market_ticker,
+            status=status,
+            side=signal.side,
+            action=signal.action,
+            yes_price_dollars=(
+                Decimal(signal.suggested_price_dollars) if signal.side == "yes" else None
+            ),
+            no_price_dollars=(
+                Decimal(signal.suggested_price_dollars) if signal.side == "no" else None
+            ),
+            count=state.requested_count,
+            fill_count=state.filled_count,
+            remaining_count=state.requested_count - state.filled_count,
+            created_time=datetime.now(timezone.utc),
+        )
 
     async def _submit_paper(
         self,
         signal: TradeSignal,
         order_req: OrderRequest,
         count: int,
-    ) -> str:
-        """Simulate order fill in paper mode."""
+        orderbook: Orderbook | None = None,
+    ) -> str | None:
+        """Simulate an order in paper mode.
+
+        Realistic mode (``paper.realistic_fills`` on, a buy, and a book given):
+
+        * post_only buy that would cross the spread: rejected, as Kalshi does.
+        * post_only buy below the ask: rests unfilled; ``check_resting_fills``
+          fills it later if a real seller shows up at its price.
+        * taker buy at or above the ask: fills now, for at most the size on
+          offer at its limit; any remainder is dropped.
+        * taker buy below the ask: rests like a post_only order.
+
+        Everything else fills instantly at the limit price. That includes
+        sells, because the exit code books P&L when it submits the order.
+        """
+        realistic = (
+            self._settings.paper.realistic_fills
+            and signal.action == "buy"
+            and orderbook is not None
+        )
+        limit_price = Decimal(signal.suggested_price_dollars)
+        fill_now = count
+        rests = False
+        if realistic:
+            best_ask, available = self._paper_liquidity(orderbook, signal.side, limit_price)
+            crosses = best_ask is not None and limit_price >= best_ask
+            if order_req.post_only and crosses:
+                logger.info(
+                    "paper_order_rejected_post_only_cross",
+                    ticker=signal.market_ticker,
+                    side=signal.side,
+                    price=signal.suggested_price_dollars,
+                    best_ask=str(best_ask),
+                    signal_type=signal.signal_type,
+                )
+                return None
+            if crosses:
+                fill_now = min(count, available)
+                if fill_now <= 0:
+                    return None
+            else:
+                fill_now = 0
+                rests = True
+
         self._paper_order_counter += 1
         order_id = f"paper-{self._paper_order_counter}"
 
@@ -114,40 +205,69 @@ class OrderManager:
             signal=signal,
             requested_count=count,
         )
-        state.filled_count = count
-        state.status = "filled"
-        state.response = OrderResponse(
-            order_id=order_id,
-            client_order_id=order_req.client_order_id,
-            ticker=signal.market_ticker,
-            status="filled",
-            side=signal.side,
-            action=signal.action,
-            yes_price_dollars=(
-                Decimal(signal.suggested_price_dollars) if signal.side == "yes" else None
-            ),
-            no_price_dollars=(
-                Decimal(signal.suggested_price_dollars) if signal.side == "no" else None
-            ),
-            count=count,
-            fill_count=count,
-            remaining_count=0,
-            created_time=datetime.now(timezone.utc),
+        state.filled_count = fill_now
+        state.status = "active" if rests else "filled"
+        state.response = self._paper_fill_response(
+            state, order_req, "resting" if rests else "filled"
         )
         self._pending_orders[order_id] = state
 
         logger.info(
-            "paper_order_filled",
+            "paper_order_resting" if rests else "paper_order_filled",
             order_id=order_id,
             ticker=signal.market_ticker,
             side=signal.side,
             price=signal.suggested_price_dollars,
             count=count,
+            filled=fill_now,
             signal_type=signal.signal_type,
             edge=signal.net_edge,
         )
 
         return order_id
+
+    def _check_paper_resting_fills(
+        self, orderbooks: dict[str, Orderbook]
+    ) -> list[OrderState]:
+        """Fill resting paper buys that a real seller in the live book now meets.
+
+        An order fills once, for at most the size on offer at or below its
+        price, and whatever is left is dropped. Liquidity is shared between
+        paper orders on the same market side within one check.
+        """
+        newly_filled: list[OrderState] = []
+        used: dict[tuple[str, str], int] = {}
+        for state in self._pending_orders.values():
+            if state.is_terminal or state.signal.action != "buy":
+                continue
+            signal = state.signal
+            book = orderbooks.get(signal.market_ticker)
+            if book is None:
+                continue
+            limit_price = Decimal(signal.suggested_price_dollars)
+            _, available = self._paper_liquidity(book, signal.side, limit_price)
+            key = (signal.market_ticker, signal.side)
+            available -= used.get(key, 0)
+            remaining = state.requested_count - state.filled_count
+            fill = min(remaining, available)
+            if fill <= 0:
+                continue
+            used[key] = used.get(key, 0) + fill
+            state.filled_count += fill
+            state.status = "filled"
+            state.last_updated = datetime.now(timezone.utc)
+            newly_filled.append(state)
+            logger.info(
+                "paper_resting_order_filled",
+                order_id=state.order_id,
+                ticker=signal.market_ticker,
+                side=signal.side,
+                price=signal.suggested_price_dollars,
+                filled=fill,
+                requested=state.requested_count,
+                signal_type=signal.signal_type,
+            )
+        return newly_filled
 
     async def _submit_live(
         self,
@@ -421,13 +541,20 @@ class OrderManager:
         """Get order state by ID."""
         return self._pending_orders.get(order_id)
 
-    async def check_resting_fills(self) -> list[OrderState]:
-        """Poll Kalshi for fill updates on resting orders.
+    async def check_resting_fills(
+        self, orderbooks: dict[str, Orderbook] | None = None
+    ) -> list[OrderState]:
+        """Find new fills on resting orders.
+
+        Live mode polls Kalshi. Paper mode matches resting buys against the
+        live ``orderbooks`` (ticker -> book) when realistic fills are on.
 
         Returns list of OrderStates that received new fills.
         """
         if self._paper_mode:
-            return []
+            if not orderbooks or not self._settings.paper.realistic_fills:
+                return []
+            return self._check_paper_resting_fills(orderbooks)
 
         newly_filled: list[OrderState] = []
         for order_id, state in list(self._pending_orders.items()):
