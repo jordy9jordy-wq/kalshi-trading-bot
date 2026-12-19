@@ -122,17 +122,34 @@ def _coinbase_msg(price: str) -> str:
     return json.dumps({"type": "ticker", "price": price, "last_size": "0.1"})
 
 
-def test_feed_age_tracks_arrival_time():
+def test_feed_age_follows_trade_time():
     feed = BinanceFeed(BinanceConfig(ws_url="wss://ws-feed.exchange.coinbase.com"))
     assert feed.seconds_since_last_tick is None
     feed._handle_message(_coinbase_msg("47000"))
     assert feed.seconds_since_last_tick < 1.0
-    # Arrival time, not the exchange's stamp, decides the age
     feed._last_tick_received = time.time() - 300
-    assert feed.seconds_since_last_tick == pytest.approx(300, abs=2)
     # Non-price messages do not make the price look fresh
     feed._handle_message(json.dumps({"type": "subscriptions"}))
     assert feed.seconds_since_last_tick == pytest.approx(300, abs=2)
+
+
+def test_resent_old_trade_is_not_fresh():
+    """Dec 19: Coinbase halted BTC-USD and resent its last trade on every reconnect."""
+    feed = BinanceFeed(BinanceConfig(ws_url="wss://ws-feed.exchange.coinbase.com"))
+    old = datetime.fromtimestamp(time.time() - 6000, UTC).isoformat().replace("+00:00", "Z")
+    feed._handle_message(
+        json.dumps({"type": "ticker", "price": "47159.99", "last_size": "0.1", "time": old})
+    )
+    assert feed.seconds_since_last_tick == pytest.approx(6000, abs=2)
+
+
+def test_trade_time_in_the_future_is_capped_at_now():
+    feed = BinanceFeed(BinanceConfig(ws_url="wss://ws-feed.exchange.coinbase.com"))
+    ahead = datetime.fromtimestamp(time.time() + 120, UTC).isoformat().replace("+00:00", "Z")
+    feed._handle_message(
+        json.dumps({"type": "ticker", "price": "47000", "last_size": "0.1", "time": ahead})
+    )
+    assert feed.seconds_since_last_tick < 1.0
 
 
 async def test_feed_reconnects_when_socket_goes_silent(monkeypatch):
