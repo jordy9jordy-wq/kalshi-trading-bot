@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections import deque
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -31,6 +32,9 @@ class BinanceFeed:
 
     MAX_BUFFER_SIZE = 50_000
     RECONNECT_DELAYS = [1, 2, 4, 8, 16, 30]
+    # No message at all for this long means the socket is dead (for example after
+    # the computer slept), even if it still looks open. Drop it and reconnect.
+    SILENCE_RECONNECT_SECONDS = 45.0
 
     def __init__(self, config: BinanceConfig):
         self._url = config.ws_url
@@ -41,6 +45,9 @@ class BinanceFeed:
         self._callbacks: list[Callable[[PriceTick], None]] = []
         self._running = False
         self._task: asyncio.Task | None = None
+        # Wall-clock time the last tick arrived here. Wall clock, not monotonic:
+        # the monotonic clock stops while the computer sleeps.
+        self._last_tick_received: float | None = None
 
     @staticmethod
     def _detect_provider(url: str) -> str:
@@ -61,6 +68,13 @@ class BinanceFeed:
     def latest_tick(self) -> PriceTick | None:
         """Most recent price tick."""
         return self._price_buffer[-1] if self._price_buffer else None
+
+    @property
+    def seconds_since_last_tick(self) -> float | None:
+        """Seconds since a tick last arrived (None before the first tick)."""
+        if self._last_tick_received is None:
+            return None
+        return max(0.0, time.time() - self._last_tick_received)
 
     @property
     def price_history(self) -> deque[PriceTick]:
@@ -112,8 +126,17 @@ class BinanceFeed:
                     elif self._provider == "kraken":
                         await self._kraken_subscribe(ws)
 
-                    async for raw_msg in ws:
-                        if not self._running:
+                    while self._running:
+                        try:
+                            raw_msg = await asyncio.wait_for(
+                                ws.recv(), timeout=self.SILENCE_RECONNECT_SECONDS
+                            )
+                        except TimeoutError:
+                            logger.warning(
+                                "btc_ws_silent_reconnecting",
+                                provider=self._provider,
+                                silent_seconds=self.SILENCE_RECONNECT_SECONDS,
+                            )
                             break
                         try:
                             self._handle_message(raw_msg)
@@ -173,6 +196,7 @@ class BinanceFeed:
                 continue
 
             self._price_buffer.append(tick)
+            self._last_tick_received = time.time()
 
             for cb in self._callbacks:
                 try:

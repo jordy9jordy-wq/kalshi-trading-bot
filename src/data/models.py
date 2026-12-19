@@ -204,6 +204,8 @@ class MarketSnapshot(BaseModel):
     timestamp: datetime
     market_ticker: str
     spot_price: Decimal
+    # Seconds since the spot feed last delivered a tick (None = unknown)
+    spot_age_seconds: float | None = None
     spot_prices_1min: list[Decimal] = Field(default_factory=list)
     spot_prices_5min: list[Decimal] = Field(default_factory=list)
     spot_prices_30min: list[Decimal] = Field(default_factory=list)

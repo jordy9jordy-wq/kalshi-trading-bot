@@ -171,6 +171,7 @@ strategy:
   trend_continuation_rsi_extreme_threshold: 70.0   # RSI overbought/oversold boundary
 
 risk:
+  max_spot_age_seconds: 20        # no predictions or entries on a spot price older than this
   max_position_per_market: 250   # 10x for paper testing (was 25)
   max_total_exposure_dollars: 500.0   # Paper balance = exposure * 2 = $1000
   max_daily_loss_dollars: 3000.0      # 10x for paper testing (was 300)

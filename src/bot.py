@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import math
 import signal
+import time
 import sys
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -205,6 +206,7 @@ class TradingBot:
         self._load_learned_model_state()
 
         # Last time a research tick was written, per market
+        self._last_stale_warning: float = 0.0
         self._last_tick_logged: dict[str, datetime] = {}
 
         # Fee schedule (single source of truth lives on EdgeDetector)
@@ -458,6 +460,23 @@ class TradingBot:
         # Wait until shutdown signal
         await asyncio.gather(*tasks)
 
+    def _spot_is_stale(self, snapshot: MarketSnapshot) -> bool:
+        """True when the spot price is too old to predict or trade on."""
+        limit = self._settings.risk.max_spot_age_seconds
+        age = snapshot.spot_age_seconds
+        if limit <= 0 or age is None or age <= limit:
+            return False
+        now = time.time()
+        if now - self._last_stale_warning >= 60:
+            self._last_stale_warning = now
+            logger.warning(
+                "spot_price_stale_skipping",
+                ticker=snapshot.market_ticker,
+                spot_age_seconds=round(age, 1),
+                limit_seconds=limit,
+            )
+        return True
+
     async def _log_tick(self, snapshot: MarketSnapshot) -> None:
         """Write a throttled market data tick (spot, quotes, book depth) for research.
 
@@ -594,6 +613,13 @@ class TradingBot:
         snapshot = await self._data_hub.get_snapshot(ticker)
         if snapshot is None:
             ds.add_decision(self._cycle_count, "no_market", f"No snapshot for {ticker}")
+            return
+
+        if self._spot_is_stale(snapshot):
+            ds.add_decision(
+                self._cycle_count, "reject",
+                f"Spot price stale ({snapshot.spot_age_seconds:.0f}s old): no prediction",
+            )
             return
 
         await self._log_tick(snapshot)
@@ -908,6 +934,22 @@ class TradingBot:
             # Cancel conflicting orders (opposite side) before placing new ones
             opposite_side = "no" if signal_item.side == "yes" else "yes"
             await self._order_manager.cancel_market_orders(ticker, side=opposite_side)
+
+            # One waiting entry per strategy per market side: without this a
+            # strategy places a fresh order every cycle while the first rests
+            if (
+                signal_item.action == "buy"
+                and signal_item.signal_type != "market_making"
+                and self._order_manager.has_resting_entry(
+                    ticker, signal_item.side, signal_item.signal_type
+                )
+            ):
+                ds.add_decision(
+                    self._cycle_count, "reject",
+                    f"Entry already waiting for {signal_item.signal_type} "
+                    f"{signal_item.side.upper()}",
+                )
+                continue
 
             # Include resting orders in position count for sizing
             resting = self._order_manager.get_resting_order_count(

@@ -1,0 +1,166 @@
+"""Guards found in the Dec 19 paper run: frozen spot price and stacked entry orders."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from datetime import UTC, datetime
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+
+from src.bot import TradingBot
+from src.config import BinanceConfig, BotSettings, RiskConfig
+from src.data.binance_feed import BinanceFeed
+from src.data.models import Orderbook, OrderbookLevel, TradeSignal
+from src.execution.order_manager import OrderManager
+
+TICKER = "KXBTC15M-TEST"
+
+
+def _book() -> Orderbook:
+    # YES bid 0.44, YES ask 0.48: a 0.45 buy rests
+    return Orderbook(
+        ticker=TICKER,
+        yes_levels=[OrderbookLevel(price_dollars=Decimal("0.44"), quantity=50)],
+        no_levels=[OrderbookLevel(price_dollars=Decimal("0.52"), quantity=30)],
+        timestamp=datetime.now(UTC),
+    )
+
+
+def _signal(side: str = "yes", signal_type: str = "trend_continuation",
+            ticker: str = TICKER) -> TradeSignal:
+    return TradeSignal(
+        market_ticker=ticker,
+        side=side,
+        action="buy",
+        raw_edge=0.08,
+        net_edge=0.06,
+        model_probability=0.60,
+        implied_probability=0.50,
+        confidence=0.7,
+        suggested_price_dollars="0.45",
+        suggested_count=10,
+        timestamp=datetime.now(UTC),
+        signal_type=signal_type,
+    )
+
+
+@pytest.fixture
+def manager(bot_settings: BotSettings) -> OrderManager:
+    assert bot_settings.mode == "paper"
+    return OrderManager(None, bot_settings)  # type: ignore[arg-type]
+
+
+# --- one waiting entry per strategy per market side ---------------------------------
+
+
+async def test_resting_entry_is_seen(manager):
+    assert not manager.has_resting_entry(TICKER, "yes", "trend_continuation")
+    order_id = await manager.submit(_signal(), 10, orderbook=_book())
+    assert manager.get_order(order_id).status == "active"
+    assert manager.has_resting_entry(TICKER, "yes", "trend_continuation")
+
+
+async def test_resting_entry_is_per_side_strategy_and_market(manager):
+    await manager.submit(_signal(), 10, orderbook=_book())
+    assert not manager.has_resting_entry(TICKER, "no", "trend_continuation")
+    assert not manager.has_resting_entry(TICKER, "yes", "directional")
+    assert not manager.has_resting_entry("KXBTC15M-OTHER", "yes", "trend_continuation")
+
+
+async def test_resting_entry_clears_on_fill_and_cancel(manager):
+    first = await manager.submit(_signal(), 10, orderbook=_book())
+    await manager.cancel(first)
+    assert not manager.has_resting_entry(TICKER, "yes", "trend_continuation")
+
+    await manager.submit(_signal(), 10, orderbook=_book())
+    seller = Orderbook(
+        ticker=TICKER,
+        yes_levels=[OrderbookLevel(price_dollars=Decimal("0.44"), quantity=50)],
+        no_levels=[OrderbookLevel(price_dollars=Decimal("0.55"), quantity=30)],
+        timestamp=datetime.now(UTC),
+    )
+    filled = await manager.check_resting_fills({TICKER: seller})
+    assert len(filled) == 1
+    assert not manager.has_resting_entry(TICKER, "yes", "trend_continuation")
+
+
+# --- stale spot price ---------------------------------------------------------------
+
+
+def _fake_bot(limit: float) -> SimpleNamespace:
+    return SimpleNamespace(
+        _settings=SimpleNamespace(risk=RiskConfig(max_spot_age_seconds=limit)),
+        _last_stale_warning=0.0,
+    )
+
+
+@pytest.mark.parametrize(
+    ("age", "limit", "stale"),
+    [
+        (None, 20, False),   # unknown age: do not block
+        (3.0, 20, False),
+        (20.0, 20, False),
+        (20.1, 20, True),
+        (16000.0, 20, True),  # the Dec 19 case: hours-old price after sleep
+        (16000.0, 0, False),  # 0 switches the guard off
+    ],
+)
+def test_spot_is_stale(sample_snapshot, age, limit, stale):
+    snap = sample_snapshot.model_copy(update={"spot_age_seconds": age})
+    assert TradingBot._spot_is_stale(_fake_bot(limit), snap) is stale
+
+
+def test_stale_guard_is_on_by_default(bot_settings):
+    assert bot_settings.risk.max_spot_age_seconds > 0
+
+
+def _coinbase_msg(price: str) -> str:
+    return json.dumps({"type": "ticker", "price": price, "last_size": "0.1"})
+
+
+def test_feed_age_tracks_arrival_time():
+    feed = BinanceFeed(BinanceConfig(ws_url="wss://ws-feed.exchange.coinbase.com"))
+    assert feed.seconds_since_last_tick is None
+    feed._handle_message(_coinbase_msg("47000"))
+    assert feed.seconds_since_last_tick < 1.0
+    # Arrival time, not the exchange's stamp, decides the age
+    feed._last_tick_received = time.time() - 300
+    assert feed.seconds_since_last_tick == pytest.approx(300, abs=2)
+    # Non-price messages do not make the price look fresh
+    feed._handle_message(json.dumps({"type": "subscriptions"}))
+    assert feed.seconds_since_last_tick == pytest.approx(300, abs=2)
+
+
+async def test_feed_reconnects_when_socket_goes_silent(monkeypatch):
+    """A socket that stays open but sends nothing is dropped and reopened."""
+    connects = 0
+
+    class SilentSocket:
+        async def __aenter__(self):
+            nonlocal connects
+            connects += 1
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def send(self, _msg):
+            return None
+
+        async def recv(self):
+            await asyncio.sleep(3600)
+
+    monkeypatch.setattr("src.data.binance_feed.websockets.connect", lambda *a, **k: SilentSocket())
+    monkeypatch.setattr(BinanceFeed, "SILENCE_RECONNECT_SECONDS", 0.05)
+    monkeypatch.setattr(BinanceFeed, "RECONNECT_DELAYS", [0.01])
+
+    feed = BinanceFeed(BinanceConfig(ws_url="wss://ws-feed.exchange.coinbase.com"))
+    await feed.connect()
+    await asyncio.sleep(0.4)
+    feed._running = False
+    feed._task.cancel()
+    assert connects >= 2

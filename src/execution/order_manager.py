@@ -496,6 +496,26 @@ class OrderManager:
             total += max(0, remaining)
         return total
 
+    def has_resting_entry(self, ticker: str, side: str, signal_type: str) -> bool:
+        """True if a buy of the same strategy is already waiting on this market side.
+
+        Used to stop a strategy placing a fresh entry every cycle while its
+        earlier one is still unfilled.
+        """
+        for state in self._pending_orders.values():
+            if state.is_terminal:
+                continue
+            sig = state.signal
+            if (
+                sig.market_ticker == ticker
+                and sig.side == side
+                and sig.action == "buy"
+                and sig.signal_type == signal_type
+                and state.requested_count > state.filled_count
+            ):
+                return True
+        return False
+
     async def cancel_market_orders(
         self, ticker: str, side: str | None = None
     ) -> int:

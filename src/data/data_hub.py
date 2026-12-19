@@ -405,6 +405,7 @@ class DataHub:
             timestamp=now,
             market_ticker=market_ticker,
             spot_price=spot_price,
+            spot_age_seconds=getattr(feed, "seconds_since_last_tick", None),
             spot_prices_1min=prices_1min,
             spot_prices_5min=prices_5min,
             spot_prices_30min=prices_30min,
