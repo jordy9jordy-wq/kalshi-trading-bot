@@ -69,7 +69,19 @@ Double-click `run_dashboard.command`, or run `python3 -m team.dash` and open htt
   with the reason.
 - The side panel shows which lab strategies are firing this minute, recent activity from the data feed,
   recent windows (click one to jump to it) and data health.
-- It serves GET only on this Mac, opens every database read-only and has no AI calls. The chart library
+- Zones: hold Alt (Option) and click a candle to stamp a supply or demand zone from it. "Stamp from" picks the
+  base candle (15m, 5m or 1m; by default the next size up from what you are viewing). The zone runs from the far
+  wick to the body; a small base candle (under half the usual range of the 20 before it) uses its full range. Below
+  the current price it is demand, above it supply; "Flip side" changes that. Zones are saved in real price and
+  time, so they sit in the same place at every candle size.
+- Taps: a tap is counted when price has first moved away by the zone's own height and then trades back to its near
+  edge. A zone is retired on its third tap, when a 5-minute candle closes beyond its far edge (a wick through it
+  does not count), or, for 1m and 5m zones, after 90 minutes with no tap. These are your rules shown as labels. On
+  a year of BTC candles, zones held about as often on a third tap as on a first.
+- A zone stamped more than 15 minutes after its candle closed is marked "stamped N min after", with a dotted line at
+  the moment it was stamped, so a zone drawn with hindsight is not mistaken for one drawn in advance.
+- It opens every other program's database read-only and has no AI calls. The one thing it writes is your zones, in
+  its own file `data/zones.db`; any other write request is refused. The chart library
   is TradingView Lightweight Charts 5.4.0 (Apache 2.0), stored in `team/static/` so no internet is needed.
 
 ## Discord text feed (step 2 of the build order)

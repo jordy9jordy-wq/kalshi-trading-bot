@@ -2,8 +2,12 @@
 
     python3 -m team.dash            # then open http://127.0.0.1:5080
 
-It serves one page and four GET endpoints. It reads the recorder, the lab and the bot through the same
-read-only readers as the service, and the team's own events. It accepts no POST and changes nothing.
+It serves one page and a few GET endpoints. It reads the recorder, the lab and the bot through the same
+read-only readers as the service, and the team's own events. Every other program's files are opened read-only.
+
+The one thing it can write is the owner's hand-stamped zones, in its own file data/zones.db: POST /api/zones and
+POST /api/zones/<id>/<delete|retire|restore|flip>. Any other POST, and every other method that changes something, is refused.
+A POST must come from this page on this Mac (JSON body, local Host, local Origin).
 """
 from __future__ import annotations
 
@@ -15,6 +19,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import chart_zones as Z
 from . import snapshot as S
 from .config import Paths
 from .readers import Readers, many
@@ -137,7 +142,8 @@ def events(paths: Paths, after: int, limit: int) -> dict:
 class Handler(BaseHTTPRequestHandler):
     paths: Paths = Paths()
     readers: Readers = Readers(Paths())
-    server_version = "research-team-dash/1"
+    zones: Z.Zones = Z.Zones(Paths())
+    server_version = "research-team-dash/2"
     clock_offset: float = 0.0  # only set by --as-of, to look at recorded data as if it were that moment
 
     def log_message(self, *a) -> None:  # quiet
@@ -179,6 +185,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"now": now, "windows": windows(self.paths, now - hours * 3600, now + 900)})
             if u.path == "/api/now":
                 return self._json(S.build(self.readers, now, live=True, bot_state={"error": "not read by the dashboard", "source": "bot /api/state"}))
+            if u.path == "/api/zones":
+                return self._json({"now": now, "zones": self.zones.listing(now),
+                                   "rules": {"tap_limit": Z.TAP_LIMIT, "break_tf": Z.BREAK_TF, "decay_s": Z.DECAY_S}})
             if u.path == "/api/events":
                 return self._json(events(self.paths, int(q.get("after", 0)), min(int(q.get("limit", 60)), 500)))
             return self._json({"error": "not found"}, 404)
@@ -188,7 +197,43 @@ class Handler(BaseHTTPRequestHandler):
     def _refuse(self) -> None:
         self._json({"error": "read-only: GET only"}, 405)
 
-    do_POST = do_PUT = do_DELETE = do_PATCH = _refuse
+    def _local(self) -> bool:
+        """True when a POST comes from this page on this Mac, not from some other site open in the browser."""
+        ok = ("127.0.0.1", "localhost")
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        origin = self.headers.get("Origin")
+        if host not in ok or self.client_address[0] != "127.0.0.1":
+            return False
+        if origin is not None and urllib.parse.urlsplit(origin).hostname not in ok:
+            return False
+        return (self.headers.get("Content-Type") or "").split(";")[0].strip() == "application/json"
+
+    def do_POST(self) -> None:
+        u = urllib.parse.urlsplit(self.path)
+        parts = [x for x in u.path.split("/") if x]
+        if parts[:2] != ["api", "zones"] or len(parts) not in (2, 4):
+            return self._refuse()
+        if not self._local():
+            return self._json({"error": "refused: zones can only be changed from this page on this Mac"}, 403)
+        now = time.time() - self.clock_offset
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 2000:
+                return self._json({"error": "too large"}, 413)
+            body = json.loads(self.rfile.read(n) or b"{}")
+            if len(parts) == 2:
+                out = self.zones.stamp(float(body["t"]), int(body["tf"]), now, str(body.get("anchor", "auto")), body.get("kind"))
+            else:
+                out = self.zones.change(parts[2], parts[3], now)
+            return self._json(out)
+        except Z.ZoneError as e:
+            return self._json({"error": str(e)}, 400)
+        except (KeyError, ValueError, TypeError) as e:
+            return self._json({"error": "bad request: " + type(e).__name__}, 400)
+        except Exception as e:
+            return self._json({"error": type(e).__name__ + ": " + str(e)[:200]}, 500)
+
+    do_PUT = do_DELETE = do_PATCH = _refuse
 
 
 def main(argv=None) -> int:
@@ -203,10 +248,11 @@ def main(argv=None) -> int:
     p = Paths(lab=a.lab, bot_dir=a.bot_dir, data=a.data)
     Handler.paths = p
     Handler.readers = Readers(p)
+    Handler.zones = Z.Zones(p)
     if a.as_of:
         Handler.clock_offset = time.time() - a.as_of
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)  # this Mac only, never the network
-    print("Chart dashboard: http://127.0.0.1:%d   (read-only; Ctrl-C to stop)" % a.port, flush=True)
+    print("Chart dashboard: http://127.0.0.1:%d   (writes only its own zones.db; Ctrl-C to stop)" % a.port, flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

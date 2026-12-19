@@ -39,6 +39,12 @@ h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)
 .tag.watch{border-color:var(--strike);color:var(--strike)}
 .note{font-size:12px;color:var(--dim);margin:6px 0 0}
 .win{cursor:pointer}.win:hover{background:#1b222c}
+.zrow{padding:7px 0;border-bottom:1px solid var(--line);cursor:pointer}.zrow:hover{background:#1b222c}
+.zrow .top{display:flex;justify-content:space-between;gap:8px}.zrow .act{margin-top:4px;display:flex;gap:6px}
+.zrow button{padding:1px 8px;font-size:11px;color:var(--dim)}.zrow button:hover{color:var(--text)}
+.zrow.off{opacity:.55}
+select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 6px;font:inherit}
+#zmsg{min-height:17px}
 .chip{display:inline-block;font-size:11px;margin:0 6px 6px 0;padding:2px 8px;border-radius:10px;border:1px solid var(--line)}
 .chip.ok{color:var(--up)}.chip.bad{color:var(--down);border-color:var(--down)}
 .ev time{color:var(--dim);margin-right:8px}
@@ -63,11 +69,19 @@ h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)
       <button id="auto" class="tog" aria-pressed="true" title="Zooming in or out changes the candle size by itself. Turn off to hold the size you picked.">Auto size</button>
       <button id="nest" class="tog" aria-pressed="true" title="Draw the next larger candles as outlines behind the candles">Larger candles behind</button>
       <button id="fit" title="Show the current window">Current window</button>
+      <span class="sep"></span>
+      <label class="dim" for="ztf" style="font-size:12px">Stamp from</label>
+      <select id="ztf" title="Which candle an Alt+Click turns into a zone"><option value="auto">next size up</option><option value="900">15m candle</option><option value="300">5m candle</option><option value="60">1m candle</option></select>
+      <select id="zanchor" title="How much of the candle the zone covers"><option value="auto">wick to body</option><option value="full">full range</option><option value="body">body only</option></select>
       <span id="legend"><span class="strike">━</span> Kalshi line &nbsp; ▲▼ result &nbsp; <span class="dim">│</span> window open &nbsp; <span class="strike">┊</span> minute 10</span>
     </div>
     <div id="chartwrap"><div id="hover" class="num"></div><div id="gapnote"></div><div id="chart"></div></div>
   </section>
   <aside>
+    <h2>Zones</h2>
+    <p class="note" id="zmsg">Hold Alt (Option) and click a candle to stamp a zone.</p>
+    <div id="zones"></div>
+    <p class="note">Tap counts follow your rules: retired on the third tap, on a 5-minute close through the far edge, or after 90 minutes untouched for 1m and 5m zones. In a year of BTC data, zones held about as often on a third tap as on a first.</p>
     <h2>Signals this minute</h2>
     <div id="signals"><p class="note">Waiting for the lab's minute row.</p></div>
     <p class="note">Shown to help you read the chart. In backtests on real Kalshi prices, none of these strategies made money after fees.</p>
@@ -93,6 +107,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 let skew=0, tf=60, wins=[], lastCandle=null, snap=null, lastSeq=0, evs=[], markers=null;
 const TFS=[10,15,60,300,900], HTF={10:60,15:60,60:300,300:900,900:null}, HOURS={10:6,15:8,60:8,300:24,900:48};
 const TFNAME={10:'10s',15:'15s',60:'1m',300:'5m',900:'15m'};
+let zones=[];
 let K=[], groups=[], auto=true, nest=true, busy=false, zt=null;   // K = the candles on screen, in real (unshifted) time
 
 const chart=LightweightCharts.createChart($('chart'),{autoSize:true,
@@ -133,6 +148,20 @@ function drawOverlay(ctx,size){
       ctx.fillStyle=`rgba(${col},.045)`; ctx.fillRect(x0+1,yh,x1-x0-2,yl-yh);
       ctx.fillStyle=`rgba(${col},.09)`; ctx.fillRect(x0+1,Math.min(yo,yc),x1-x0-2,Math.max(1,Math.abs(yc-yo)));
       ctx.strokeStyle=`rgba(${col},.5)`; ctx.lineWidth=1; ctx.strokeRect(Math.round(x0)+1.5,Math.round(Math.min(yo,yc))+.5,Math.round(x1-x0)-3,Math.max(1,Math.round(Math.abs(yc-yo)))); } }
+  for(const z of zones){                                     // stamped zones: kept in real price and time, so they sit still at every size
+    const live=z.status==='active', l0=L(z.t0); if(l0==null) continue; let x0=XL(l0); if(x0==null) continue;
+    let x1=W; if(!live&&z.status_ts){const le=L(z.status_ts), xe=le==null?null:XL(le); if(xe!=null) x1=Math.min(W,xe);}
+    if(x1<0||x0>W||x1<=x0) continue; x0=Math.max(-2,x0);
+    const yh=cs.priceToCoordinate(z.hi), yl=cs.priceToCoordinate(z.lo); if(yh==null||yl==null) continue;
+    const col=z.kind==='demand'?'47,191,138':'239,95,107', h=Math.max(2,yl-yh);
+    ctx.fillStyle=`rgba(${col},${live?.14:.05})`; ctx.fillRect(x0,yh,x1-x0,h);
+    ctx.setLineDash(live?[]:[3,3]); ctx.strokeStyle=`rgba(${col},${live?.8:.4})`; ctx.lineWidth=1; ctx.strokeRect(Math.round(x0)+.5,Math.round(yh)+.5,Math.round(x1-x0)-1,Math.round(h)-1);
+    const ym=Math.round((yh+yl)/2)+.5; ctx.setLineDash([2,4]); ctx.beginPath(); ctx.moveTo(x0,ym); ctx.lineTo(x1,ym); ctx.stroke(); ctx.setLineDash([]);
+    const near=z.kind==='demand'?yh:yl, up=z.kind==='demand'?-1:1; ctx.fillStyle=`rgba(${col},.95)`;
+    for(const t of z.tap_times){const lt=L(t), x=lt==null?null:XL(lt); if(x==null||x<0||x>W) continue; ctx.beginPath(); ctx.moveTo(x,near); ctx.lineTo(x-4,near+up*7); ctx.lineTo(x+4,near+up*7); ctx.closePath(); ctx.fill();}
+    if(z.hindsight_s>900){const lc=L(z.created_ts), xc=lc==null?null:XL(lc); if(xc!=null&&xc>x0&&xc<x1){ctx.setLineDash([1,3]); ctx.strokeStyle='rgba(230,233,238,.6)'; ctx.beginPath(); ctx.moveTo(Math.round(xc)+.5,yh); ctx.lineTo(Math.round(xc)+.5,yl); ctx.stroke(); ctx.setLineDash([]);}}
+    if(x1-x0>90){ctx.font='10px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif'; ctx.textBaseline='top'; ctx.fillStyle=`rgba(${col},${live?1:.6})`;
+      ctx.fillText(zlabel(z),Math.max(x0,0)+5,yh+3);} }
   if(tf<900){                                                // window opens and each window's minute 10
     ctx.font='10px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif'; ctx.textBaseline='top';
     const line=(t,dash,color,label)=>{const l=L(t); if(l==null) return; const x=X(l); if(x==null||x<-1||x>W+1) return; const xx=Math.round(x)+.5;
@@ -261,13 +290,33 @@ chart.timeScale().subscribeVisibleLogicalRangeChange(r=>{ if(!auto||busy||!r||!K
   zt=setTimeout(()=>{ const q=chart.timeScale().getVisibleLogicalRange(); if(!q||busy||!auto) return; const n=q.to-q.from, i=TFS.indexOf(tf);
     const a=T(q.from), z=T(q.to);
     if((n>260&&i<TFS.length-1)||(n<40&&i>0)){ const want=pickTf(z-a); if(want!==tf) setTf(want,a,z); } },250); });
+// ---- zones: stamp with Alt+Click, list, flip, retire, delete. The server builds the zone from recorded prices.
+const zlabel=z=>`${z.kind==='demand'?'Demand':'Supply'} ${TFNAME[z.tf]} · ${z.taps} tap${z.taps===1?'':'s'}${z.status==='active'?'':' · '+z.status}`;
+const zsay=(t,bad)=>{$('zmsg').textContent=t;$('zmsg').className='note'+(bad?' down':'');};
+async function post(u,body){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}); const d=await r.json().catch(()=>({error:'no answer'})); if(!r.ok) throw new Error(d.error||r.status); return d;}
+async function pollZones(){ try{ const r=await j('/api/zones'); zones=r.zones; renderZones(); overlay.redraw(); }catch(e){} }
+function renderZones(){
+  const rank=z=>z.status==='active'?0:1;
+  $('zones').innerHTML=zones.slice().sort((a,b)=>rank(a)-rank(b)||b.created_ts-a.created_ts).slice(0,14).map(z=>`<div class="zrow${z.status==='active'?'':' off'}" data-id="${esc(z.id)}" data-t="${z.t0}">
+    <div class="top"><span><b class="${z.kind==='demand'?'up':'down'}">${z.kind==='demand'?'Demand':'Supply'}</b> ${TFNAME[z.tf]} <span class="dim">${hhmm(z.t0)}</span></span><span class="num">${usd(z.lo)} to ${usd(z.hi)}</span></div>
+    <div class="top note"><span>${z.taps} tap${z.taps===1?'':'s'} · ${esc(z.status)}${z.reason?' ('+esc(z.reason)+')':''}${z.hindsight_s>900?' · stamped '+Math.round(z.hindsight_s/60)+' min after':''}</span><span class="num">mid ${usd(z.mid)}</span></div>
+    <div class="act"><button data-a="flip">Flip side</button><button data-a="${z.manual==='retired'?'restore':'retire'}">${z.manual==='retired'?'Bring back':'Retire'}</button><button data-a="delete">Delete</button></div></div>`).join('')||'';
+}
+$('zones').onclick=async e=>{ const row=e.target.closest('.zrow'); if(!row) return; const b=e.target.closest('button');
+  if(!b){const t=+row.dataset.t; focusWindow(t-900,t+2700); return;}
+  try{ await post(`/api/zones/${row.dataset.id}/${b.dataset.a}`); zsay(b.dataset.a==='delete'?'Zone deleted.':'Zone updated.'); await pollZones(); }catch(err){zsay(err.message,true);} };
+chart.subscribeClick(async p=>{ const ev=p.sourceEvent; if(!ev||!ev.altKey||!K.length) return;
+  const t=p.logical!=null?T(p.logical):(p.time!=null?p.time-OFF:null); if(t==null) return;
+  const pick=$('ztf').value, ztf=pick==='auto'?({10:60,15:60,60:300,300:900,900:900})[tf]:+pick;
+  try{ const r=await post('/api/zones',{t,tf:ztf,anchor:$('zanchor').value}); zsay(r.duplicate?'That zone is already stamped.':`Stamped a zone from the ${TFNAME[ztf]} candle at ${hhmm(Math.floor(t/ztf)*ztf)}.`); await pollZones(); }
+  catch(err){zsay('Not stamped: '+err.message,true);} });
 $('auto').onclick=()=>{auto=!auto;$('auto').setAttribute('aria-pressed',auto);};
 $('nest').onclick=()=>{nest=!nest;$('nest').setAttribute('aria-pressed',nest);overlay.redraw();};
 function fit(){const w=snap&&snap.window; if(w){showSpan(w.open_ts-(tf>=300?tf*60:tf===60?3600:tf*40),w.close_ts+240);} else chart.timeScale().scrollToRealTime();}
 $('fit').onclick=fit;
 $('wins').onclick=e=>{const r=e.target.closest('.win'); if(r) focusWindow(+r.dataset.o,+r.dataset.c);};
 (async()=>{try{await loadAll();}catch(e){$('tick').textContent='cannot load candles: '+e.message;} await poll(); fit(); pollEvents();
-  setInterval(poll,2000); setInterval(tickClock,250); setInterval(pollEvents,5000);})();
+  setInterval(poll,2000); setInterval(tickClock,250); setInterval(pollEvents,5000); pollZones(); setInterval(pollZones,5000);})();
 </script>
 </body>
 </html>
