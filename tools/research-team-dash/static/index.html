@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTC 15-minute desk</title>
+<style>
+:root{--bg:#0e1116;--panel:#161b22;--line:#262d37;--text:#e6e9ee;--dim:#8b95a3;--up:#2fbf8a;--down:#ef5f6b;--strike:#f2b84b;--accent:#6aa8ff}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;}body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+header{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:flex-end;padding:14px 20px;border-bottom:1px solid var(--line)}
+.stat{min-width:92px}
+.stat .k{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.stat .v{font-size:20px;font-weight:600}
+.stat .s{font-size:12px;color:var(--dim)}
+#countdown .v{font-size:30px}
+.warn{color:var(--strike)}.up{color:var(--up)}.down{color:var(--down)}.strike{color:var(--strike)}.dim{color:var(--dim)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;flex:1;min-height:0}
+#left{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
+#bar{display:flex;gap:6px;align-items:center;padding:8px 20px;border-bottom:1px solid var(--line)}
+button{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 11px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--dim)}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#08101c;font-weight:600}
+#legend{margin-left:auto;color:var(--dim);font-size:12px}
+.sep{width:1px;height:20px;background:var(--line);margin:0 6px}
+button.tog[aria-pressed=true]{background:transparent;border-color:var(--accent);color:var(--accent);font-weight:500}
+#bar{flex-wrap:wrap}
+#chartwrap{position:relative;flex:1;min-height:260px}
+#chart{position:absolute;inset:0}
+#hover{position:absolute;left:20px;top:10px;z-index:3;font-size:12px;color:var(--dim);pointer-events:none}
+#gapnote{position:absolute;right:96px;top:10px;z-index:3;font-size:12px;color:var(--strike);max-width:320px;text-align:right}
+aside{overflow-y:auto;padding:4px 18px 30px}
+h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:20px 0 8px;font-weight:600}
+.row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.tag{font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--dim)}
+.tag.confirmed{border-color:var(--accent);color:var(--accent)}
+.tag.watch{border-color:var(--strike);color:var(--strike)}
+.note{font-size:12px;color:var(--dim);margin:6px 0 0}
+.win{cursor:pointer}.win:hover{background:#1b222c}
+.chip{display:inline-block;font-size:11px;margin:0 6px 6px 0;padding:2px 8px;border-radius:10px;border:1px solid var(--line)}
+.chip.ok{color:var(--up)}.chip.bad{color:var(--down);border-color:var(--down)}
+.ev time{color:var(--dim);margin-right:8px}
+@media (max-width:900px){main{grid-template-columns:1fr;height:auto}#chartwrap{height:60vh;flex:none}#left{border-right:0}}
+</style>
+</head>
+<body>
+<header>
+  <div class="stat" id="countdown"><div class="k">Closes in</div><div class="v num" id="cd">--:--</div><div class="s" id="tick">waiting for data</div></div>
+  <div class="stat"><div class="k">BTC now</div><div class="v num" id="spot">--</div><div class="s num" id="dist"></div></div>
+  <div class="stat"><div class="k strike">Kalshi line</div><div class="v num strike" id="strike">--</div><div class="s" id="side"></div></div>
+  <div class="stat"><div class="k">Kalshi YES price</div><div class="v num" id="yes">--</div><div class="s num" id="no"></div></div>
+  <div class="stat"><div class="k">Lab fair value</div><div class="v num" id="labp">--</div><div class="s" id="labs"></div></div>
+  <div class="stat"><div class="k">Bot model</div><div class="v num" id="botp">--</div><div class="s" id="bots"></div></div>
+  <div class="stat"><div class="k">Settlement avg (BRTI 60s)</div><div class="v num" id="brti">--</div><div class="s" id="brtis"></div></div>
+</header>
+<main>
+  <section id="left">
+    <div id="bar">
+      <button data-tf="10" aria-pressed="false">10s</button><button data-tf="15" aria-pressed="false">15s</button><button data-tf="60" aria-pressed="true">1m</button><button data-tf="300" aria-pressed="false">5m</button><button data-tf="900" aria-pressed="false">15m</button>
+      <span class="sep"></span>
+      <button id="auto" class="tog" aria-pressed="true" title="Zooming in or out changes the candle size by itself. Turn off to hold the size you picked.">Auto size</button>
+      <button id="nest" class="tog" aria-pressed="true" title="Draw the next larger candles as outlines behind the candles">Larger candles behind</button>
+      <button id="fit" title="Show the current window">Current window</button>
+      <span id="legend"><span class="strike">━</span> Kalshi line &nbsp; ▲▼ result &nbsp; <span class="dim">│</span> window open &nbsp; <span class="strike">┊</span> minute 10</span>
+    </div>
+    <div id="chartwrap"><div id="hover" class="num"></div><div id="gapnote"></div><div id="chart"></div></div>
+  </section>
+  <aside>
+    <h2>Signals this minute</h2>
+    <div id="signals"><p class="note">Waiting for the lab's minute row.</p></div>
+    <p class="note">Shown to help you read the chart. In backtests on real Kalshi prices, none of these strategies made money after fees.</p>
+    <h2>Agent takes</h2>
+    <p class="note">The five agents arrive in step 3. Their takes will appear here, each with its running score against Kalshi's price.</p>
+    <h2>Recent activity</h2>
+    <div id="events"><p class="note">No events yet.</p></div>
+    <h2>Recent windows</h2>
+    <div id="wins"></div>
+    <h2>Data health</h2>
+    <div id="health"></div>
+  </aside>
+</main>
+<script src="/lightweight-charts.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const OFF=-new Date().getTimezoneOffset()*60;            // chart shows your local time
+const usd=v=>v==null?'--':'$'+Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct=v=>v==null?'--':Math.round(v*100)+'%';
+const cents=v=>v==null?'--':(v*100).toFixed(1)+'¢';
+const hhmm=ts=>new Date(ts*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let skew=0, tf=60, wins=[], lastCandle=null, snap=null, lastSeq=0, evs=[], markers=null;
+const TFS=[10,15,60,300,900], HTF={10:60,15:60,60:300,300:900,900:null}, HOURS={10:6,15:8,60:8,300:24,900:48};
+const TFNAME={10:'10s',15:'15s',60:'1m',300:'5m',900:'15m'};
+let K=[], groups=[], auto=true, nest=true, busy=false, zt=null;   // K = the candles on screen, in real (unshifted) time
+
+const chart=LightweightCharts.createChart($('chart'),{autoSize:true,
+  layout:{background:{color:'#0e1116'},textColor:'#8b95a3',fontFamily:'-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif'},
+  grid:{vertLines:{color:'#1a2029'},horzLines:{color:'#1a2029'}},
+  timeScale:{timeVisible:true,secondsVisible:false,borderColor:'#262d37',rightOffset:6,minBarSpacing:1.5},
+  rightPriceScale:{borderColor:'#262d37'},crosshair:{mode:LightweightCharts.CrosshairMode.Normal}});
+const cs=chart.addSeries(LightweightCharts.CandlestickSeries,{upColor:'#2fbf8a',downColor:'#ef5f6b',wickUpColor:'#2fbf8a',wickDownColor:'#ef5f6b',borderVisible:false});
+const sl=chart.addSeries(LightweightCharts.LineSeries,{color:'#f2b84b',lineWidth:2,lineType:LightweightCharts.LineType.WithSteps,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+let nowLine=null;
+
+// ---- time <-> bar position. Everything drawn over the chart is kept in real time and price and placed through these,
+// so it sits on the same moment whatever the candle size or zoom. A bar covers [index-0.5, index+0.5).
+function idxAt(t){let lo=0,hi=K.length-1,a=-1;while(lo<=hi){const m=(lo+hi)>>1;if(K[m].time<=t){a=m;lo=m+1;}else hi=m-1;}return a;}
+function L(t){ if(!K.length) return null; const i=idxAt(t);
+  if(i<0) return -0.5-(K[0].time-t)/tf;
+  if(i===K.length-1) return i-0.5+(t-K[i].time)/tf;          // after the newest candle: carry on at the same pace
+  return i-0.5+Math.min(1,(t-K[i].time)/tf); }                // inside a recorder gap: stay on the gap's edge
+function T(l){ if(!K.length) return null; const i=Math.floor(l+0.5);
+  if(i<0) return K[0].time+(l+0.5)*tf; if(i>=K.length) return K[K.length-1].time+(l+0.5-(K.length-1))*tf;
+  return K[i].time+(l+0.5-i)*tf; }
+// Screen x of a bar position. The library places whole bars only, so the part of a bar is added by hand.
+function XL(l){ const f=Math.floor(l), c=chart.timeScale().logicalToCoordinate(f); return c==null?null:c+(l-f)*chart.timeScale().options().barSpacing; }
+function regroup(){ groups=[]; const h=HTF[tf]; if(!h) return; let g=null;
+  K.forEach((k,i)=>{const b=Math.floor(k.time/h)*h; if(!g||g.b!==b){g={b,i0:i,i1:i,open:k.open,high:k.high,low:k.low,close:k.close};groups.push(g);}
+    else{g.i1=i;g.high=Math.max(g.high,k.high);g.low=Math.min(g.low,k.low);g.close=k.close;}}); }
+const overlay={ _req:null,
+  attached(p){this._req=p.requestUpdate;}, detached(){this._req=null;}, updateAllViews(){},
+  paneViews(){return [{zOrder:()=>'bottom',renderer:()=>({draw:t=>t.useMediaCoordinateSpace(s=>drawOverlay(s.context,s.mediaSize))})}];},
+  redraw(){if(this._req)this._req();} };
+function drawOverlay(ctx,size){
+  const ts=chart.timeScale(), W=size.width, H=size.height, X=XL;
+  ctx.save();
+  if(nest&&HTF[tf]){                                         // the next larger candles, as outlines behind
+    for(const g of groups){ const x0=X(g.i0-0.5), x1=X(g.i1+0.5); if(x0==null||x1==null||x1<0||x0>W) continue;
+      const yo=cs.priceToCoordinate(g.open), yc=cs.priceToCoordinate(g.close), yh=cs.priceToCoordinate(g.high), yl=cs.priceToCoordinate(g.low);
+      if(yo==null||yc==null) continue; const up=g.close>=g.open, col=up?'47,191,138':'239,95,107';
+      ctx.fillStyle=`rgba(${col},.045)`; ctx.fillRect(x0+1,yh,x1-x0-2,yl-yh);
+      ctx.fillStyle=`rgba(${col},.09)`; ctx.fillRect(x0+1,Math.min(yo,yc),x1-x0-2,Math.max(1,Math.abs(yc-yo)));
+      ctx.strokeStyle=`rgba(${col},.5)`; ctx.lineWidth=1; ctx.strokeRect(Math.round(x0)+1.5,Math.round(Math.min(yo,yc))+.5,Math.round(x1-x0)-3,Math.max(1,Math.round(Math.abs(yc-yo)))); } }
+  if(tf<900){                                                // window opens and each window's minute 10
+    ctx.font='10px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif'; ctx.textBaseline='top';
+    const line=(t,dash,color,label)=>{const l=L(t); if(l==null) return; const x=X(l); if(x==null||x<-1||x>W+1) return; const xx=Math.round(x)+.5;
+      ctx.setLineDash(dash); ctx.strokeStyle=color; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(xx,0); ctx.lineTo(xx,H); ctx.stroke();
+      if(label){ctx.fillStyle=color; ctx.fillText(label,xx+4,4);} };
+    const wide=ts.options().barSpacing*(900/tf)>70;          // room for labels only when a window is wide enough on screen
+    const roomy=ts.options().barSpacing*(900/tf)>=24;       // too many windows on screen: keep the opens, drop minute 10
+    for(const w of wins){ line(w.open_ts,[],'rgba(139,149,163,.55)',wide?hhmm(w.open_ts):'');
+      if(roomy) line(w.open_ts+600,[4,4],'rgba(242,184,75,.75)',wide?'min 10':''); }
+    const last=wins[wins.length-1]; if(last) line(last.close_ts,[],'rgba(139,149,163,.55)',wide?'close':'');
+    ctx.setLineDash([]); }
+  ctx.restore();
+}
+cs.attachPrimitive(overlay);
+
+async function j(u){const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.status);return r.json();}
+const winAt=t=>wins.find(w=>t>=w.open_ts&&t<w.close_ts);
+
+async function loadAll(){
+  const hours=HOURS[tf];
+  const [c,w]=await Promise.all([j(`/api/candles?tf=${tf}&hours=${hours}`),j(`/api/windows?hours=${hours}`)]);
+  wins=w.windows;
+  cs.setData(c.candles.map(k=>({time:k.time+OFF,open:k.open,high:k.high,low:k.low,close:k.close})));
+  K=c.candles; regroup();
+  chart.applyOptions({timeScale:{secondsVisible:tf<60}});
+  lastCandle=K.length?K[K.length-1]:null;
+  drawWindows(); noteGaps(K); overlay.redraw();
+}
+function drawStrike(){
+  // Every point of the Kalshi line sits on a candle that exists, so the line never adds bars of its own to the chart.
+  const pts=[];
+  for(const w of wins){ if(w.strike==null||!K.length) continue; const i=idxAt(w.open_ts-0.001)+1; if(i>=K.length||K[i].time>=w.close_ts) continue;
+    const a=K[i].time+OFF; if(pts.length&&pts[pts.length-1].time>=a) continue; pts.push({time:a,value:w.strike}); }
+  const cur=wins[wins.length-1];
+  if(cur&&cur.strike!=null&&K.length){const e=K[K.length-1].time+OFF; if(pts.length&&e>pts[pts.length-1].time&&K[K.length-1].time<cur.close_ts) pts.push({time:e,value:cur.strike});}
+  sl.setData(pts);
+}
+function drawWindows(){
+  drawStrike();
+  const m=wins.filter(w=>w.result).map(w=>({time:Math.floor((w.close_ts-1)/tf)*tf+OFF,position:w.result==='yes'?'belowBar':'aboveBar',
+     color:w.result==='yes'?'#2fbf8a':'#ef5f6b',shape:w.result==='yes'?'arrowUp':'arrowDown',text:tf===60?(w.result==='yes'?'YES':'NO'):''}));
+  if(markers) markers.setMarkers(m); else markers=LightweightCharts.createSeriesMarkers(cs,m);
+  $('wins').innerHTML=wins.slice(-9).reverse().map(w=>`<div class="row win" data-o="${w.open_ts}" data-c="${w.close_ts}"><span class="num">${hhmm(w.open_ts)} to ${hhmm(w.close_ts)}</span><span class="num strike">${usd(w.strike)}</span><span class="${w.result==='yes'?'up':w.result==='no'?'down':'dim'}">${w.result?(w.result==='yes'?'YES':'NO'):'open'}</span></div>`).join('')||'<p class="note">No windows in range.</p>';
+}
+function noteGaps(c){
+  let miss=0; for(let i=1;i<c.length;i++){const g=(c[i].time-c[i-1].time)/tf-1; if(g>0) miss+=g;}
+  $('gapnote').textContent=(miss>0?`${miss} of ${miss+c.length} ${TFNAME[tf]} candles missing in this range (recorder was not running). Gaps are left empty, not filled. `:'')+(tf<60?`${TFNAME[tf]} candles are built from one price a second, so a wick can miss a very brief spike.`:'');
+}
+function showSpan(a,b){const x=L(a),y=L(b); if(x!=null&&y!=null) chart.timeScale().setVisibleLogicalRange({from:x,to:y});}
+// The candle size that puts a stretch of time on screen as 40 to 260 candles; the current size wins when it already fits.
+function pickTf(span){ const fits=n=>span/n>=40&&span/n<=260; if(fits(tf)) return tf;
+  return TFS.slice().sort((x,y)=>Math.abs(Math.log(span/x/110))-Math.abs(Math.log(span/y/110)))[0]; }
+function focusWindow(o,c){const a=o-900,b=c+240,n=auto?pickTf(b-a):tf; if(n!==tf) setTf(n,a,b); else showSpan(a,b);}
+
+async function poll(){
+  try{
+    snap=await j('/api/now'); skew=snap.ts-Date.now()/1000; renderNow();
+    if(lastCandle){
+      const c=await j(`/api/candles?tf=${tf}&since=${lastCandle.time}`);
+      for(const k of c.candles){cs.update({time:k.time+OFF,open:k.open,high:k.high,low:k.low,close:k.close}); lastCandle=k;
+        if(K.length&&K[K.length-1].time===k.time) K[K.length-1]=k; else K.push(k);}
+      if(c.candles.length){regroup(); drawStrike(); overlay.redraw();}
+    }
+    const w=snap.window; if(w&&!wins.some(x=>x.ticker===w.ticker)) await loadAll();
+    $('tick').textContent='live, updated '+new Date().toLocaleTimeString();
+  }catch(e){$('tick').textContent='dashboard cannot read data: '+e.message;}
+}
+function renderNow(){
+  const f=snap.fields, w=snap.window;
+  const spot=f.spot.value, k=w?w.strike:null;
+  $('spot').textContent=usd(spot); $('spot').className='v num'+(f.spot.fresh?'':' dim');
+  $('strike').textContent=usd(k);
+  if(spot!=null&&k!=null){const d=spot-k; $('dist').textContent=(d>=0?'+':'−')+usd(Math.abs(d)).slice(1)+' vs line'; $('dist').className='s num '+(d>=0?'up':'down');
+    $('side').textContent=d>=0?'BTC is above: YES side':'BTC is below: NO side'; $('side').className='s '+(d>=0?'up':'down');}
+  else{$('dist').textContent=f.spot.fresh?'':(f.spot.reason||'no price'); $('side').textContent=w?'':'no open window';}
+  const b=f.book; $('yes').textContent=b.fresh&&b.yes_ask!=null?cents(b.yes_ask):'--';
+  $('no').textContent=b.fresh?`bid ${cents(b.yes_bid)} · NO costs ${cents(b.no_ask)}`:(b.reason||'no book');
+  $('labp').textContent=f.lab.fresh?pct(f.lab.value):'--'; $('labs').textContent=f.lab.fresh?('chance of YES · '+(f.lab.regime||'')):(f.lab.reason||'no lab row');
+  const bp=f.bot_prediction; $('botp').textContent=bp.fresh?pct(bp.value):'--'; $('bots').textContent=bp.fresh?'chance of YES':(bp.in_grace?'quiet near the close (expected)':(bp.reason||'no prediction'));
+  const br=f.brti; $('brti').textContent=br.fresh&&br.avg60!=null?usd(br.avg60):'--'; $('brtis').textContent=br.fresh?'what Kalshi settles on at the close':(br.reason||'no BRTI');
+  if(nowLine){cs.removePriceLine(nowLine);nowLine=null;}
+  if(k!=null) nowLine=cs.createPriceLine({price:k,color:'#f2b84b',lineWidth:2,lineStyle:LightweightCharts.LineStyle.Solid,axisLabelVisible:true,title:'Kalshi line'});
+  const sg=f.lab.fresh&&f.lab.signals?Object.entries(f.lab.signals):[];
+  const act=sg.filter(([n,v])=>v&&v[0]&&v[0]!=='silent');
+  $('signals').innerHTML=sg.length?(act.length?act.map(([n,v])=>`<div class="row"><span>${esc(n.replace(/_/g,' '))}</span><span><span class="${v[1]==='UP'?'up':v[1]==='DOWN'?'down':'dim'}">${esc(v[1]||'')}</span> <span class="tag ${esc(v[0])}">${esc(v[0])}</span></span></div>`).join(''):'<p class="note">All '+sg.length+' strategies are silent this minute.</p>')
+     +(f.lab.action&&f.lab.action!=='none'?`<div class="row"><span>Lab decision</span><span>${esc(f.lab.action)} ${esc(f.lab.side||'')}</span></div>`:''):'<p class="note">'+esc(f.lab.reason||'Waiting for the lab\'s minute row.')+'</p>';
+  $('health').innerHTML=Object.entries(f).filter(([n])=>n!=='bot_state').map(([n,v])=>`<span class="chip ${v.fresh?'ok':(v.in_grace?'':'bad')}" title="${esc(v.reason||v.source||'')}">${esc(n.replace('_',' '))}${v.fresh?'':v.in_grace?' (quiet)':' (missing)'}</span>`).join('');
+}
+function tickClock(){
+  if(!snap||!snap.window){$('cd').textContent='--:--';return;}
+  const s=Math.max(0,Math.round(snap.window.close_ts-(Date.now()/1000+skew)));
+  $('cd').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  $('cd').className='v num'+(s<=60?' down':s<=300?' warn':'');
+  if(s<=300&&s>0&&snap.fields) $('tick').textContent='past minute 10 · live';
+}
+const EV={window_open:e=>`Window opened, line ${usd(e.data.strike)}`,window_close:e=>'Window closed',
+  window_settled:e=>`Settled <b class="${e.data.result==='yes'?'up':'down'}">${e.data.result==='yes'?'YES':'NO'}</b> at ${usd(e.data.final)}`,
+  window_unsettled:e=>'No result after 2 hours',
+  lab_decision:e=>`Lab: ${esc(e.data.action)} ${esc(e.data.side||'')} ${e.data.strategies?'('+esc([].concat(e.data.strategies).join(', '))+')':''}`,
+  feed_stale:e=>`<span class="down">${esc(e.data.feed)} feed stopped</span>`,feed_recovered:e=>`${esc(e.data.feed)} feed back after ${Math.round(e.data.down_s)}s`};
+async function pollEvents(){
+  try{
+    const r=await j('/api/events?after='+lastSeq); if(r.events.length){for(const e of r.events){const l=evs[evs.length-1]; if(l&&e.kind==='lab_decision'&&l.kind==='lab_decision'&&l.window===e.window&&l.data.action===e.data.action&&l.data.side===e.data.side) evs[evs.length-1]=e; else evs.push(e);} evs=evs.slice(-40); lastSeq=Math.max(lastSeq,...r.events.map(e=>e.seq));
+      if(r.events.some(e=>e.kind==='window_settled')) loadAll();}
+    if(r.service&&!evs.length){$('events').innerHTML='<p class="note">'+esc(r.service)+'</p>';return;}
+    const stale=r.status&&(Date.now()/1000+skew-r.status.ts>30);
+    $('events').innerHTML=(stale?'<p class="note down">The data feed is not running, so this list is not updating.</p>':'')+(evs.slice().reverse().slice(0,14).map(e=>`<div class="row ev"><span><time class="num">${hhmm(e.detected_ts)}</time>${(EV[e.kind]||(x=>esc(x.kind)))(e)}</span></div>`).join('')||'<p class="note">No events yet.</p>');
+  }catch(e){}
+}
+chart.subscribeCrosshairMove(p=>{
+  const d=p.seriesData&&p.seriesData.get(cs); if(!d||!p.time){$('hover').textContent='';return;}
+  const t=p.time-OFF, w=winAt(t); let s=`O ${usd(d.open)}  H ${usd(d.high)}  L ${usd(d.low)}  C ${usd(d.close)}`;
+  const k=K[idxAt(t)]; if(k&&k.time===t&&k.trades!=null) s+=`   ·   ${k.trades.toLocaleString()} trades`;
+  if(w&&w.strike!=null){const x=d.close-w.strike; s+=`   ·   ${x>=0?'+':'−'}${usd(Math.abs(x)).slice(1)} vs that window's line`+(w.result?`   ·   settled ${w.result.toUpperCase()}`:'');}
+  $('hover').textContent=s;});
+function press(){document.querySelectorAll('[data-tf]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.tf===tf));}
+// Change candle size and keep the same stretch of time on screen (a, b in real seconds).
+async function setTf(n,a,b){ if(busy) return; busy=true; try{ tf=n; press(); await loadAll(); if(a!=null) showSpan(a,b); else fit(); }
+  finally{ setTimeout(()=>{busy=false;},300); } }
+document.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{const r=chart.timeScale().getVisibleLogicalRange(); const a=r?T(r.from):null, z=r?T(r.to):null;
+  const n=+b.dataset.tf, bars=a!=null?(z-a)/n:0;
+  if(bars<40||bars>260){auto=false;$('auto').setAttribute('aria-pressed',false);}   // a hand-picked size outside the auto range is held
+  setTf(n, bars>=20&&bars<=1500?a:null, z);});
+// Zoom that changes candle size: aim for 40 to 260 candles on screen, step to the next size when outside that.
+chart.timeScale().subscribeVisibleLogicalRangeChange(r=>{ if(!auto||busy||!r||!K.length) return; clearTimeout(zt);
+  zt=setTimeout(()=>{ const q=chart.timeScale().getVisibleLogicalRange(); if(!q||busy||!auto) return; const n=q.to-q.from, i=TFS.indexOf(tf);
+    const a=T(q.from), z=T(q.to);
+    if((n>260&&i<TFS.length-1)||(n<40&&i>0)){ const want=pickTf(z-a); if(want!==tf) setTf(want,a,z); } },250); });
+$('auto').onclick=()=>{auto=!auto;$('auto').setAttribute('aria-pressed',auto);};
+$('nest').onclick=()=>{nest=!nest;$('nest').setAttribute('aria-pressed',nest);overlay.redraw();};
+function fit(){const w=snap&&snap.window; if(w){showSpan(w.open_ts-(tf>=300?tf*60:tf===60?3600:tf*40),w.close_ts+240);} else chart.timeScale().scrollToRealTime();}
+$('fit').onclick=fit;
+$('wins').onclick=e=>{const r=e.target.closest('.win'); if(r) focusWindow(+r.dataset.o,+r.dataset.c);};
+(async()=>{try{await loadAll();}catch(e){$('tick').textContent='cannot load candles: '+e.message;} await poll(); fit(); pollEvents();
+  setInterval(poll,2000); setInterval(tickClock,250); setInterval(pollEvents,5000);})();
+</script>
+</body>
+</html>
