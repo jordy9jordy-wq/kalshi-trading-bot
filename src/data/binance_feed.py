@@ -45,7 +45,7 @@ class BinanceFeed:
         self._callbacks: list[Callable[[PriceTick], None]] = []
         self._running = False
         self._task: asyncio.Task | None = None
-        # Wall-clock time the last tick arrived here. Wall clock, not monotonic:
+        # Wall-clock time of the newest trade seen. Wall clock, not monotonic:
         # the monotonic clock stops while the computer sleeps.
         self._last_tick_received: float | None = None
 
@@ -71,7 +71,7 @@ class BinanceFeed:
 
     @property
     def seconds_since_last_tick(self) -> float | None:
-        """Seconds since a tick last arrived (None before the first tick)."""
+        """Age in seconds of the newest trade seen (None before the first tick)."""
         if self._last_tick_received is None:
             return None
         return max(0.0, time.time() - self._last_tick_received)
@@ -196,7 +196,10 @@ class BinanceFeed:
                 continue
 
             self._price_buffer.append(tick)
-            self._last_tick_received = time.time()
+            # Age comes from the trade's own time, capped at now. An exchange that
+            # has halted trading resends its last (old) trade on every reconnect,
+            # and that must not make the price look fresh.
+            self._last_tick_received = min(time.time(), tick.timestamp.timestamp())
 
             for cb in self._callbacks:
                 try:

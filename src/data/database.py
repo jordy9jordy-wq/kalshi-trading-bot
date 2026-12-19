@@ -25,6 +25,7 @@ TICK_EXTRA_COLUMNS: tuple[tuple[str, str], ...] = (
     ("no_top_qty", "REAL"),
     ("time_to_expiry", "REAL"),
     ("secondary_price", "REAL"),
+    ("spot_source", "TEXT"),
 )
 
 
@@ -367,6 +368,7 @@ class Database:
         no_top_qty: float | None = None,
         time_to_expiry: float | None = None,
         secondary_price: float | None = None,
+        spot_source: str | None = None,
     ) -> None:
         """Insert a market data tick for later research.
 
@@ -380,8 +382,8 @@ class Database:
             (timestamp, btc_price, btc_volume, kalshi_yes_bid,
              kalshi_yes_ask, kalshi_spread, market_ticker, asset,
              kalshi_no_bid, yes_bid_depth, no_bid_depth, yes_top_qty,
-             no_top_qty, time_to_expiry, secondary_price)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+             no_top_qty, time_to_expiry, secondary_price, spot_source)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 timestamp.isoformat(),
                 btc_price,
@@ -398,6 +400,7 @@ class Database:
                 no_top_qty,
                 time_to_expiry,
                 secondary_price,
+                spot_source,
             ),
         )
 

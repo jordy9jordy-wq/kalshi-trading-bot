@@ -144,6 +144,7 @@ class TradingBot:
             futures_feed=self._futures_feed,
             strategy_config=settings.strategy,
             asset_configs=settings.kalshi.assets,
+            max_spot_age_seconds=settings.risk.max_spot_age_seconds,
         )
         self._db = Database(settings.database.path)
 
@@ -511,6 +512,7 @@ class TradingBot:
                     if snapshot.secondary_spot_price is not None
                     else None
                 ),
+                spot_source=snapshot.spot_source,
             )
             self._last_tick_logged[ticker] = now
             if len(self._last_tick_logged) > 200:

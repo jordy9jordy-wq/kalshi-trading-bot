@@ -40,6 +40,7 @@ class DataHub:
         futures_feed: BinanceFuturesFeed | None = None,
         strategy_config: StrategyConfig | None = None,
         asset_configs: list[AssetConfig] | None = None,
+        max_spot_age_seconds: float = 20.0,
     ):
         self._kalshi_rest = kalshi_rest
         self._kalshi_ws = kalshi_ws
@@ -50,6 +51,10 @@ class DataHub:
         self._scanners = scanners
         self._strategy_config = strategy_config or StrategyConfig()
         self._asset_configs = asset_configs or []
+        # Past this age the main spot feed counts as frozen and the secondary
+        # feed's price is used instead, if that one is fresh. 0 = never switch.
+        self._max_spot_age_seconds = max_spot_age_seconds
+        self._spot_source: dict[str, str] = {}
         # Build series_ticker -> symbol mapping for routing
         self._series_to_symbol: dict[str, str] = {
             ac.series_ticker: ac.symbol for ac in self._asset_configs
@@ -57,6 +62,36 @@ class DataHub:
         self._orderbook_cache: dict[str, Orderbook] = {}
         self._ws_subscribed_tickers: set[str] = set()
         self._ws_seq: dict[str, int] = {}  # Last processed seq per ticker
+
+    def _spot_feed(self, symbol: str) -> tuple[BinanceFeed | None, str]:
+        """Pick the feed to price ``symbol`` from: (feed, "primary" | "secondary").
+
+        The main feed is used unless its newest trade is older than the limit
+        (exchange halted, dead socket) while the secondary feed is fresh.
+        """
+        feed = self._feeds.get(symbol)
+        source = "primary"
+        limit = self._max_spot_age_seconds
+        age = getattr(feed, "seconds_since_last_tick", None) if feed else None
+        if feed is not None and limit > 0 and age is not None and age > limit:
+            backup = self._secondary_feeds.get(symbol)
+            backup_age = getattr(backup, "seconds_since_last_tick", None) if backup else None
+            if (
+                backup is not None
+                and backup.latest_price is not None
+                and backup_age is not None
+                and backup_age <= limit
+            ):
+                feed, source = backup, "secondary"
+        if self._spot_source.get(symbol, "primary") != source:
+            logger.warning(
+                "spot_source_changed",
+                symbol=symbol,
+                source=source,
+                primary_age_seconds=round(age, 1) if age is not None else None,
+            )
+        self._spot_source[symbol] = source
+        return feed, source
 
     def _ticker_to_symbol(self, market_ticker: str) -> str:
         """Map a market ticker like 'KXBTC15M-...' to its asset symbol ('BTC').
@@ -223,7 +258,7 @@ class DataHub:
 
         # Resolve asset symbol for this ticker
         symbol = self._ticker_to_symbol(market_ticker)
-        feed = self._feeds.get(symbol)
+        feed, spot_source = self._spot_feed(symbol)
         if feed is None:
             logger.warning("snapshot_no_feed", symbol=symbol, ticker=market_ticker)
             return None
@@ -369,7 +404,7 @@ class DataHub:
         # BTC momentum lead for non-BTC assets
         btc_momentum_lead = None
         if symbol != "BTC":
-            btc_feed = self._feeds.get("BTC")
+            btc_feed, _ = self._spot_feed("BTC")
             if btc_feed and btc_feed.latest_price is not None:
                 btc_ticks_60 = btc_feed.get_prices_since(60)
                 btc_ticks_180 = btc_feed.get_prices_since(180)
@@ -406,6 +441,7 @@ class DataHub:
             market_ticker=market_ticker,
             spot_price=spot_price,
             spot_age_seconds=getattr(feed, "seconds_since_last_tick", None),
+            spot_source=spot_source,
             spot_prices_1min=prices_1min,
             spot_prices_5min=prices_5min,
             spot_prices_30min=prices_30min,

@@ -14,6 +14,7 @@ import pytest
 from src.bot import TradingBot
 from src.config import BinanceConfig, BotSettings, RiskConfig
 from src.data.binance_feed import BinanceFeed
+from src.data.data_hub import DataHub
 from src.data.models import Orderbook, OrderbookLevel, TradeSignal
 from src.execution.order_manager import OrderManager
 
@@ -122,17 +123,34 @@ def _coinbase_msg(price: str) -> str:
     return json.dumps({"type": "ticker", "price": price, "last_size": "0.1"})
 
 
-def test_feed_age_tracks_arrival_time():
+def test_feed_age_follows_trade_time():
     feed = BinanceFeed(BinanceConfig(ws_url="wss://ws-feed.exchange.coinbase.com"))
     assert feed.seconds_since_last_tick is None
     feed._handle_message(_coinbase_msg("47000"))
     assert feed.seconds_since_last_tick < 1.0
-    # Arrival time, not the exchange's stamp, decides the age
     feed._last_tick_received = time.time() - 300
-    assert feed.seconds_since_last_tick == pytest.approx(300, abs=2)
     # Non-price messages do not make the price look fresh
     feed._handle_message(json.dumps({"type": "subscriptions"}))
     assert feed.seconds_since_last_tick == pytest.approx(300, abs=2)
+
+
+def test_resent_old_trade_is_not_fresh():
+    """Dec 19: Coinbase halted BTC-USD and resent its last trade on every reconnect."""
+    feed = BinanceFeed(BinanceConfig(ws_url="wss://ws-feed.exchange.coinbase.com"))
+    old = datetime.fromtimestamp(time.time() - 6000, UTC).isoformat().replace("+00:00", "Z")
+    feed._handle_message(
+        json.dumps({"type": "ticker", "price": "47159.99", "last_size": "0.1", "time": old})
+    )
+    assert feed.seconds_since_last_tick == pytest.approx(6000, abs=2)
+
+
+def test_trade_time_in_the_future_is_capped_at_now():
+    feed = BinanceFeed(BinanceConfig(ws_url="wss://ws-feed.exchange.coinbase.com"))
+    ahead = datetime.fromtimestamp(time.time() + 120, UTC).isoformat().replace("+00:00", "Z")
+    feed._handle_message(
+        json.dumps({"type": "ticker", "price": "47000", "last_size": "0.1", "time": ahead})
+    )
+    assert feed.seconds_since_last_tick < 1.0
 
 
 async def test_feed_reconnects_when_socket_goes_silent(monkeypatch):
@@ -164,3 +182,62 @@ async def test_feed_reconnects_when_socket_goes_silent(monkeypatch):
     feed._running = False
     feed._task.cancel()
     assert connects >= 2
+
+
+# --- fallback to the secondary exchange ---------------------------------------------
+
+
+def _feed(age: float | None, price: str | None = "47000") -> SimpleNamespace:
+    return SimpleNamespace(
+        seconds_since_last_tick=age,
+        latest_price=Decimal(price) if price else None,
+    )
+
+
+def _hub(primary, secondary, limit: float = 20.0) -> DataHub:
+    return DataHub(
+        None,  # type: ignore[arg-type]
+        None,  # type: ignore[arg-type]
+        feeds={"BTC": primary},
+        scanners={},
+        secondary_feeds={"BTC": secondary} if secondary else None,
+        max_spot_age_seconds=limit,
+    )
+
+
+def test_fresh_primary_is_used():
+    primary, backup = _feed(2.0), _feed(1.0)
+    assert _hub(primary, backup)._spot_feed("BTC") == (primary, "primary")
+
+
+def test_frozen_primary_falls_back_to_fresh_secondary():
+    primary, backup = _feed(6000.0, "47159.99"), _feed(1.0, "46852")
+    assert _hub(primary, backup)._spot_feed("BTC") == (backup, "secondary")
+
+
+def test_returns_to_primary_when_it_trades_again():
+    primary, backup = _feed(6000.0), _feed(1.0)
+    hub = _hub(primary, backup)
+    assert hub._spot_feed("BTC")[1] == "secondary"
+    primary.seconds_since_last_tick = 0.5
+    assert hub._spot_feed("BTC") == (primary, "primary")
+
+
+@pytest.mark.parametrize(
+    "backup",
+    [None, _feed(500.0), _feed(None), _feed(1.0, price=None)],
+    ids=["no backup", "backup stale too", "backup never ticked", "backup has no price"],
+)
+def test_no_usable_backup_keeps_stale_primary(backup):
+    # The stale guard in the strategy cycle then skips the prediction
+    primary = _feed(6000.0)
+    assert _hub(primary, backup)._spot_feed("BTC") == (primary, "primary")
+
+
+def test_fallback_off_when_limit_is_zero():
+    primary, backup = _feed(6000.0), _feed(1.0)
+    assert _hub(primary, backup, limit=0)._spot_feed("BTC") == (primary, "primary")
+
+
+def test_snapshot_says_which_exchange(sample_snapshot):
+    assert sample_snapshot.spot_source == "primary"
