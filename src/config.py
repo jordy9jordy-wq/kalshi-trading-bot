@@ -70,6 +70,10 @@ class StrategyConfig(BaseModel):
     thin_book_edge_multiplier: float = 1.5  # Require 1.5x edge on thin orderbooks
     directional_enabled: bool = True
     use_market_maker: bool = True
+    # Failed-strategy blocklist from a frozen snapshot of the second-brain wiki.
+    # Off by default. On, the strategies the snapshot lists cannot open new positions.
+    wiki_blocklist_enabled: bool = False
+    wiki_blocklist_snapshot: str = "config/wiki_blocklist/2026-12-18.json"
     mm_min_spread: float = 0.05
     mm_max_spread: float = 0.30
     mm_max_inventory: int = 20  # Stop MM when holding this many contracts

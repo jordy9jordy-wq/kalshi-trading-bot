@@ -1,0 +1,502 @@
+{
+ "blocked": {
+  "bot": [],
+  "lab": [
+   "atr_regime",
+   "breakout_retest",
+   "choch",
+   "church_bell",
+   "fvg",
+   "momentum_trend",
+   "order_block",
+   "siren_song",
+   "va_vwap",
+   "value_area",
+   "volume"
+  ]
+ },
+ "built_utc": "2026-12-19T02:28:40Z",
+ "failed_without_code_id": [
+  "bot-consensus-baseline",
+  "crossasset-eth-sol-leadlag",
+  "favorite-longshot",
+  "kalshi-order-flow",
+  "level-break-fade",
+  "liquidation-flush",
+  "ml-models",
+  "repo-ideas",
+  "resting-maker-orders",
+  "seasonal-sigma"
+ ],
+ "pages": {
+  "atr_regime": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": "atr_regime",
+   "sha256": "369403eca158b83ae2642279a651b9931b9774345cb55e126dc50c4876d5a6d8",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/QUANT_LAYER_REPORT.md",
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "bos": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": "bos",
+   "sha256": "b9c03fe0d408438b76c1828cc9bd51e688675434c7501074e0616570e2ccac16",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "bot-consensus-baseline": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "26a854695d6b4069ffec2612d5c275f32e55ae93803b4c7ce954a6ef0ed486d3",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/MASTER_V2_PHASE2_LOG.md",
+    "bot/raw/backtests/QUANT_LAYER_REPORT.md",
+    "bot/raw/backtests/RESEARCH_LEDGER.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "breakout_retest": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": "breakout_retest",
+   "sha256": "3bfad3776d3e863d27f566b3b7238f3c91898c1a5c5ceb053b5494a7f43cd12a",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/MASTER_V2_PHASE2_LOG.md",
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "calibration-refit": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "8e6e5316d73deeb813d8b1d750c47e387e7f30fced25838ceb1c62797fb0419e",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/QUANT_LAYER_REPORT.md",
+    "bot/raw/backtests/RESEARCH_LEDGER.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "choch": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": "choch",
+   "sha256": "3e15be609fcf5ec7637e215c14f5f8a8ef11ad5b31ca3ab420b948d612163a16",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "church_bell": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": "church_bell",
+   "sha256": "8318eb231df315e7342932270bde8b7f2eab7cb8c10510bc473826caee25490e",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "coinbase-brti-basis": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "de16d763634bb9ec7f41f7bc903281f3ce6d343d3a85b16769c79f60c4c6b5cb",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/RESEARCH_LEDGER.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "crossasset-eth-sol-leadlag": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "9fb0be31ae3367c0111e8a20ba4eb01e1c54cbe644e94a531dc8faa3aca2d301",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/RESEARCH_LEDGER.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "donchian": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": "donchian",
+   "sha256": "20b5b3065c17e39aac4f43f477334b036dcb3a07aa3fc62e14461f2ee9a11dc1",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/RESEARCH_LEDGER.md",
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "double_chime": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": "double_chime",
+   "sha256": "a8af658f487cdc17b2bdaad73fd7945bb7a32c5d8678eb3fa631ea086b244168",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "favorite-longshot": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "728e554ca4d7bb8aafb4d93ae12bc4b88181220c62110bd768e70fa2fc07bf9d",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/RESEARCH_LEDGER.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "fvg": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": "fvg",
+   "sha256": "c67887ada80ce15a211c9b86fe585be1587d606e2a94f7cac1fdffa342f65f9c",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/QUANT_LAYER_REPORT.md",
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "kalshi-order-flow": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "a2f105fb216b7dfdd79d8db3e9cd812006fd2b2b98776a10e19ce656c5773e75",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/RESEARCH_LEDGER.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "level-break-fade": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "c4e7b372dc1a77a5ca961d7858c603d99a25bf6e49390984f5fe344fc92fe258",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/LEVEL_RESEARCH_EXPERIMENT_LOG.md",
+    "bot/raw/backtests/kalshi_break_test_results.txt",
+    "bot/raw/backtests/kalshi_maker_test_results.txt"
+   ],
+   "updated": "2026-12-17"
+  },
+  "liquidation-flush": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "b4febbb36697548007374613af6e26c79d266d777a4d79ac0fb20ddd5e62e35a",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/LEVEL_RESEARCH_EXPERIMENT_LOG.md",
+    "bot/raw/backtests/kalshi_liq_test_results.txt"
+   ],
+   "updated": "2026-12-17"
+  },
+  "liquidity_sweep": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": "liquidity_sweep",
+   "sha256": "ebb8ccf59977ff90af9ef2162ac11dc88a50ed4703aefaba6950459da4b571ed",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/RESEARCH_LEDGER.md",
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "memory-rules": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "2e5c080a686f3832a26abcac05d335240f6714ff47e403902a61002831519b65",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/MASTER_V2_PHASE2_LOG.md",
+    "bot/raw/backtests/MEMORY_FIRST_REPORT.md",
+    "bot/raw/backtests/RESEARCH_LEDGER.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "ml-models": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "6fb4d4525f20334c8c633237e19370b54857d80609bfc09c6720787f5f3df80d",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/QUANT_LAYER_REPORT.md",
+    "bot/raw/backtests/RESEARCH_LEDGER.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "momentum": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": "momentum",
+   "sha256": "e025b30c24c0a23ebb16c5385d00751016a0e8a37e95f61e0c246d990d28b4d8",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/RESEARCH_LEDGER.md",
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "momentum_trend": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": "momentum_trend",
+   "sha256": "86b5b81a755fc01dbda4307b9a183b9dcaccf19b1abe13c5e528e9463b762e50",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "morning_chime": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": "morning_chime",
+   "sha256": "11a503ca029055243d23ae53cefef9bf8991d81e8394b2a54b98399ffd53de91",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "order_block": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": "order_block",
+   "sha256": "dc6e35a222a34557cb3893c0c1f6cd16060a81ed6b489b5e51384e95e3e74d30",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "repo-ideas": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "40b26626d7fcb37f155d4d40522a957ff6aee6cffa75d8ec6bc0e646490567ff",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/RESEARCH_LEDGER.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "resting-maker-orders": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "9105f8eae771df8200dfefdb52a859bd62df88cf982448c327ac8a6cd39af2e0",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/kalshi_maker_test_results.txt"
+   ],
+   "updated": "2026-12-17"
+  },
+  "reversal-fade": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "4de5c176ee60eafb9f65cb9316b84d906c031048cec682821db1f10684f4ac63",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/REVERSAL_TEST.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "seasonal-sigma": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": null,
+   "sha256": "8fdf4c82d8493aa5fe77431936abed192b322e9e9a3225f5f04c66f53bac8e45",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/QUANT_LAYER_REPORT.md",
+    "bot/raw/backtests/RESEARCH_LEDGER.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "siren_song": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": "siren_song",
+   "sha256": "6bfa2e67332a7c903d0a734b0d2325ba72c6cf554d8bfd8c6852727c0a3041de",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "spike": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": "spike",
+   "sha256": "be031a4649e76774f6b25103dca9945c755f8e23ed81e5437c036684199dc02e",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/RESEARCH_LEDGER.md",
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "structure_volume": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": "structure_volume",
+   "sha256": "9e3337e8c7d8418df117b25ab2fdcef79d9eccf7c6bee56b66367071b86797c3",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "sweep_fvg": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": "sweep_fvg",
+   "sha256": "76d87dfba81c680551add12ee02833e76f087541e13319084d611b9fd7f259cc",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "trend": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": "trend",
+   "sha256": "c423be3e2319940411578783b672301dceea5e39b5dc09813520f370000c60a0",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "va_vwap": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": "va_vwap",
+   "sha256": "5c25ac98c343b6a69d6cde2cb3ca598095eb6c41537428e261e0f0f942ac9f32",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "value_area": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": "value_area",
+   "sha256": "5a5ff24460e6fcb7172ff8d9f96a5e826421e456ae2748bcda9ac5401f568d7b",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "volume": {
+   "blocked": true,
+   "bot_ids": [],
+   "lab_id": "volume",
+   "sha256": "3272c8489d27d05101b2c26f731e8a5b8c7c3fc4be9e0c38414d5ab8ecf0a97d",
+   "status": "failed",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "vwap": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": "vwap",
+   "sha256": "bf88d19fbfdf79f08290062443cc1eeafee5da04dca9bcb93ac79b48119d3f8d",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  },
+  "zscore_mr": {
+   "blocked": false,
+   "bot_ids": [],
+   "lab_id": "zscore_mr",
+   "sha256": "f3a6db788fcef28859a3690edaed47ae7167031a932059926071b2463dfc0862",
+   "status": "unproven",
+   "t1_files": [
+    "bot/raw/backtests/STRATEGY_LIBRARY.md",
+    "bot/raw/backtests/V4_RESULTS.md",
+    "bot/raw/backtests/V5_MASTER_REPORT.md"
+   ],
+   "updated": "2026-12-17"
+  }
+ },
+ "rule": "blocked = status 'failed' and at least one linked T1 file that exists",
+ "snapshot_date": "2026-12-18"
+}
