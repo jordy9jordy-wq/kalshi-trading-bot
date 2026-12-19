@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTC 15-minute desk</title>
+<style>
+:root{--bg:#0e1116;--panel:#161b22;--line:#262d37;--text:#e6e9ee;--dim:#8b95a3;--up:#2fbf8a;--down:#ef5f6b;--strike:#f2b84b;--accent:#6aa8ff}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;}body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+header{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:flex-end;padding:14px 20px;border-bottom:1px solid var(--line)}
+.stat{min-width:92px}
+.stat .k{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.stat .v{font-size:20px;font-weight:600}
+.stat .s{font-size:12px;color:var(--dim)}
+#countdown .v{font-size:30px}
+.up{color:var(--up)}.down{color:var(--down)}.strike{color:var(--strike)}.dim{color:var(--dim)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;flex:1;min-height:0}
+#left{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
+#bar{display:flex;gap:6px;align-items:center;padding:8px 20px;border-bottom:1px solid var(--line)}
+button{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 11px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--dim)}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#08101c;font-weight:600}
+#legend{margin-left:auto;color:var(--dim);font-size:12px}
+#chartwrap{position:relative;flex:1;min-height:260px}
+#chart{position:absolute;inset:0}
+#hover{position:absolute;left:20px;top:10px;z-index:3;font-size:12px;color:var(--dim);pointer-events:none}
+#gapnote{position:absolute;right:20px;top:10px;z-index:3;font-size:12px;color:var(--strike);max-width:320px;text-align:right}
+aside{overflow-y:auto;padding:4px 18px 30px}
+h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:20px 0 8px;font-weight:600}
+.row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.tag{font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--dim)}
+.tag.confirmed{border-color:var(--accent);color:var(--accent)}
+.tag.watch{border-color:var(--strike);color:var(--strike)}
+.note{font-size:12px;color:var(--dim);margin:6px 0 0}
+.win{cursor:pointer}.win:hover{background:#1b222c}
+.chip{display:inline-block;font-size:11px;margin:0 6px 6px 0;padding:2px 8px;border-radius:10px;border:1px solid var(--line)}
+.chip.ok{color:var(--up)}.chip.bad{color:var(--down);border-color:var(--down)}
+.ev time{color:var(--dim);margin-right:8px}
+@media (max-width:900px){main{grid-template-columns:1fr;height:auto}#chartwrap{height:60vh;flex:none}#left{border-right:0}}
+</style>
+</head>
+<body>
+<header>
+  <div class="stat" id="countdown"><div class="k">Closes in</div><div class="v num" id="cd">--:--</div><div class="s" id="tick">waiting for data</div></div>
+  <div class="stat"><div class="k">BTC now</div><div class="v num" id="spot">--</div><div class="s num" id="dist"></div></div>
+  <div class="stat"><div class="k strike">Kalshi line</div><div class="v num strike" id="strike">--</div><div class="s" id="side"></div></div>
+  <div class="stat"><div class="k">Kalshi YES price</div><div class="v num" id="yes">--</div><div class="s num" id="no"></div></div>
+  <div class="stat"><div class="k">Lab fair value</div><div class="v num" id="labp">--</div><div class="s" id="labs"></div></div>
+  <div class="stat"><div class="k">Bot model</div><div class="v num" id="botp">--</div><div class="s" id="bots"></div></div>
+  <div class="stat"><div class="k">Settlement avg (BRTI 60s)</div><div class="v num" id="brti">--</div><div class="s" id="brtis"></div></div>
+</header>
+<main>
+  <section id="left">
+    <div id="bar">
+      <button data-tf="60" aria-pressed="true">1m</button><button data-tf="300" aria-pressed="false">5m</button><button data-tf="900" aria-pressed="false">15m</button>
+      <button id="fit" title="Show the current window">Current window</button>
+      <span id="legend"><span class="strike">━</span> Kalshi line for each window &nbsp; ▲▼ how each window settled</span>
+    </div>
+    <div id="chartwrap"><div id="hover" class="num"></div><div id="gapnote"></div><div id="chart"></div></div>
+  </section>
+  <aside>
+    <h2>Signals this minute</h2>
+    <div id="signals"><p class="note">Waiting for the lab's minute row.</p></div>
+    <p class="note">Shown to help you read the chart. In backtests on real Kalshi prices, none of these strategies made money after fees.</p>
+    <h2>Agent takes</h2>
+    <p class="note">The five agents arrive in step 3. Their takes will appear here, each with its running score against Kalshi's price.</p>
+    <h2>Recent activity</h2>
+    <div id="events"><p class="note">No events yet.</p></div>
+    <h2>Recent windows</h2>
+    <div id="wins"></div>
+    <h2>Data health</h2>
+    <div id="health"></div>
+  </aside>
+</main>
+<script src="/lightweight-charts.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const OFF=-new Date().getTimezoneOffset()*60;            // chart shows your local time
+const usd=v=>v==null?'--':'$'+Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct=v=>v==null?'--':Math.round(v*100)+'%';
+const cents=v=>v==null?'--':(v*100).toFixed(1)+'¢';
+const hhmm=ts=>new Date(ts*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let skew=0, tf=60, wins=[], lastCandle=null, snap=null, lastSeq=0, evs=[], markers=null;
+
+const chart=LightweightCharts.createChart($('chart'),{autoSize:true,
+  layout:{background:{color:'#0e1116'},textColor:'#8b95a3',fontFamily:'-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif'},
+  grid:{vertLines:{color:'#1a2029'},horzLines:{color:'#1a2029'}},
+  timeScale:{timeVisible:true,secondsVisible:false,borderColor:'#262d37',rightOffset:6},
+  rightPriceScale:{borderColor:'#262d37'},crosshair:{mode:LightweightCharts.CrosshairMode.Normal}});
+const cs=chart.addSeries(LightweightCharts.CandlestickSeries,{upColor:'#2fbf8a',downColor:'#ef5f6b',wickUpColor:'#2fbf8a',wickDownColor:'#ef5f6b',borderVisible:false});
+const sl=chart.addSeries(LightweightCharts.LineSeries,{color:'#f2b84b',lineWidth:2,lineType:LightweightCharts.LineType.WithSteps,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+let nowLine=null;
+
+async function j(u){const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.status);return r.json();}
+const winAt=t=>wins.find(w=>t>=w.open_ts&&t<w.close_ts);
+
+async function loadAll(){
+  const hours=tf===60?8:tf===300?24:48;
+  const [c,w]=await Promise.all([j(`/api/candles?tf=${tf}&hours=${hours}`),j(`/api/windows?hours=${hours}`)]);
+  wins=w.windows;
+  cs.setData(c.candles.map(k=>({time:k.time+OFF,open:k.open,high:k.high,low:k.low,close:k.close})));
+  lastCandle=c.candles.length?c.candles[c.candles.length-1]:null;
+  drawWindows(); noteGaps(c.candles);
+}
+function drawWindows(){
+  const pts=[];
+  for(const w of wins){ if(w.strike==null) continue; const a=Math.floor(w.open_ts/tf)*tf+OFF; if(pts.length&&pts[pts.length-1].time>=a) continue; pts.push({time:a,value:w.strike}); }
+  const cur=wins[wins.length-1];
+  if(cur&&cur.strike!=null){const e=Math.floor((cur.close_ts-1)/tf)*tf+OFF; if(pts.length&&e>pts[pts.length-1].time) pts.push({time:e,value:cur.strike});}
+  sl.setData(pts);
+  const m=wins.filter(w=>w.result).map(w=>({time:Math.floor((w.close_ts-1)/tf)*tf+OFF,position:w.result==='yes'?'belowBar':'aboveBar',
+     color:w.result==='yes'?'#2fbf8a':'#ef5f6b',shape:w.result==='yes'?'arrowUp':'arrowDown',text:tf===60?(w.result==='yes'?'YES':'NO'):''}));
+  if(markers) markers.setMarkers(m); else markers=LightweightCharts.createSeriesMarkers(cs,m);
+  $('wins').innerHTML=wins.slice(-9).reverse().map(w=>`<div class="row win" data-o="${w.open_ts}" data-c="${w.close_ts}"><span class="num">${hhmm(w.open_ts)} to ${hhmm(w.close_ts)}</span><span class="num strike">${usd(w.strike)}</span><span class="${w.result==='yes'?'up':w.result==='no'?'down':'dim'}">${w.result?(w.result==='yes'?'YES':'NO'):'open'}</span></div>`).join('')||'<p class="note">No windows in range.</p>';
+}
+function noteGaps(c){
+  let miss=0; for(let i=1;i<c.length;i++){const g=(c[i].time-c[i-1].time)/tf-1; if(g>0) miss+=g;}
+  $('gapnote').textContent=miss>0?`${miss} candle${miss===1?'':'s'} missing in this range (recorder was not running). Gaps are left empty, not filled.`:'';
+}
+function focusWindow(o,c){chart.timeScale().setVisibleRange({from:o-900+OFF,to:c+240+OFF});}
+
+async function poll(){
+  try{
+    snap=await j('/api/now'); skew=snap.ts-Date.now()/1000; renderNow();
+    if(lastCandle){
+      const c=await j(`/api/candles?tf=${tf}&since=${lastCandle.time}`);
+      for(const k of c.candles){cs.update({time:k.time+OFF,open:k.open,high:k.high,low:k.low,close:k.close}); lastCandle=k;}
+    }
+    const w=snap.window; if(w&&!wins.some(x=>x.ticker===w.ticker)) await loadAll();
+    $('tick').textContent='live, updated '+new Date().toLocaleTimeString();
+  }catch(e){$('tick').textContent='dashboard cannot read data: '+e.message;}
+}
+function renderNow(){
+  const f=snap.fields, w=snap.window;
+  const spot=f.spot.value, k=w?w.strike:null;
+  $('spot').textContent=usd(spot); $('spot').className='v num'+(f.spot.fresh?'':' dim');
+  $('strike').textContent=usd(k);
+  if(spot!=null&&k!=null){const d=spot-k; $('dist').textContent=(d>=0?'+':'−')+usd(Math.abs(d)).slice(1)+' vs line'; $('dist').className='s num '+(d>=0?'up':'down');
+    $('side').textContent=d>=0?'BTC is above: YES side':'BTC is below: NO side'; $('side').className='s '+(d>=0?'up':'down');}
+  else{$('dist').textContent=f.spot.fresh?'':(f.spot.reason||'no price'); $('side').textContent=w?'':'no open window';}
+  const b=f.book; $('yes').textContent=b.fresh&&b.yes_ask!=null?cents(b.yes_ask):'--';
+  $('no').textContent=b.fresh?`bid ${cents(b.yes_bid)} · NO costs ${cents(b.no_ask)}`:(b.reason||'no book');
+  $('labp').textContent=f.lab.fresh?pct(f.lab.value):'--'; $('labs').textContent=f.lab.fresh?('chance of YES · '+(f.lab.regime||'')):(f.lab.reason||'no lab row');
+  const bp=f.bot_prediction; $('botp').textContent=bp.fresh?pct(bp.value):'--'; $('bots').textContent=bp.fresh?'chance of YES':(bp.in_grace?'quiet near the close (expected)':(bp.reason||'no prediction'));
+  const br=f.brti; $('brti').textContent=br.fresh&&br.avg60!=null?usd(br.avg60):'--'; $('brtis').textContent=br.fresh?'what Kalshi settles on at the close':(br.reason||'no BRTI');
+  if(nowLine){cs.removePriceLine(nowLine);nowLine=null;}
+  if(k!=null) nowLine=cs.createPriceLine({price:k,color:'#f2b84b',lineWidth:2,lineStyle:LightweightCharts.LineStyle.Solid,axisLabelVisible:true,title:'Kalshi line'});
+  const sg=f.lab.fresh&&f.lab.signals?Object.entries(f.lab.signals):[];
+  const act=sg.filter(([n,v])=>v&&v[0]&&v[0]!=='silent');
+  $('signals').innerHTML=sg.length?(act.length?act.map(([n,v])=>`<div class="row"><span>${esc(n.replace(/_/g,' '))}</span><span><span class="${v[1]==='UP'?'up':v[1]==='DOWN'?'down':'dim'}">${esc(v[1]||'')}</span> <span class="tag ${esc(v[0])}">${esc(v[0])}</span></span></div>`).join(''):'<p class="note">All '+sg.length+' strategies are silent this minute.</p>')
+     +(f.lab.action&&f.lab.action!=='none'?`<div class="row"><span>Lab decision</span><span>${esc(f.lab.action)} ${esc(f.lab.side||'')}</span></div>`:''):'<p class="note">'+esc(f.lab.reason||'Waiting for the lab\'s minute row.')+'</p>';
+  $('health').innerHTML=Object.entries(f).filter(([n])=>n!=='bot_state').map(([n,v])=>`<span class="chip ${v.fresh?'ok':(v.in_grace?'':'bad')}" title="${esc(v.reason||v.source||'')}">${esc(n.replace('_',' '))}${v.fresh?'':v.in_grace?' (quiet)':' (missing)'}</span>`).join('');
+}
+function tickClock(){
+  if(!snap||!snap.window){$('cd').textContent='--:--';return;}
+  const s=Math.max(0,Math.round(snap.window.close_ts-(Date.now()/1000+skew)));
+  $('cd').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  $('cd').className='v num'+(s<=60?' down':'');
+}
+const EV={window_open:e=>`Window opened, line ${usd(e.data.strike)}`,window_close:e=>'Window closed',
+  window_settled:e=>`Settled <b class="${e.data.result==='yes'?'up':'down'}">${e.data.result==='yes'?'YES':'NO'}</b> at ${usd(e.data.final)}`,
+  window_unsettled:e=>'No result after 2 hours',
+  lab_decision:e=>`Lab: ${esc(e.data.action)} ${esc(e.data.side||'')} ${e.data.strategies?'('+esc([].concat(e.data.strategies).join(', '))+')':''}`,
+  feed_stale:e=>`<span class="down">${esc(e.data.feed)} feed stopped</span>`,feed_recovered:e=>`${esc(e.data.feed)} feed back after ${Math.round(e.data.down_s)}s`};
+async function pollEvents(){
+  try{
+    const r=await j('/api/events?after='+lastSeq); if(r.events.length){for(const e of r.events){const l=evs[evs.length-1]; if(l&&e.kind==='lab_decision'&&l.kind==='lab_decision'&&l.window===e.window&&l.data.action===e.data.action&&l.data.side===e.data.side) evs[evs.length-1]=e; else evs.push(e);} evs=evs.slice(-40); lastSeq=Math.max(lastSeq,...r.events.map(e=>e.seq));
+      if(r.events.some(e=>e.kind==='window_settled')) loadAll();}
+    if(r.service&&!evs.length){$('events').innerHTML='<p class="note">'+esc(r.service)+'</p>';return;}
+    const stale=r.status&&(Date.now()/1000+skew-r.status.ts>30);
+    $('events').innerHTML=(stale?'<p class="note down">The data feed is not running, so this list is not updating.</p>':'')+(evs.slice().reverse().slice(0,14).map(e=>`<div class="row ev"><span><time class="num">${hhmm(e.detected_ts)}</time>${(EV[e.kind]||(x=>esc(x.kind)))(e)}</span></div>`).join('')||'<p class="note">No events yet.</p>');
+  }catch(e){}
+}
+chart.subscribeCrosshairMove(p=>{
+  const d=p.seriesData&&p.seriesData.get(cs); if(!d||!p.time){$('hover').textContent='';return;}
+  const t=p.time-OFF, w=winAt(t); let s=`O ${usd(d.open)}  H ${usd(d.high)}  L ${usd(d.low)}  C ${usd(d.close)}`;
+  if(w&&w.strike!=null){const x=d.close-w.strike; s+=`   ·   ${x>=0?'+':'−'}${usd(Math.abs(x)).slice(1)} vs that window's line`+(w.result?`   ·   settled ${w.result.toUpperCase()}`:'');}
+  $('hover').textContent=s;});
+document.querySelectorAll('[data-tf]').forEach(b=>b.onclick=async()=>{tf=+b.dataset.tf;document.querySelectorAll('[data-tf]').forEach(x=>x.setAttribute('aria-pressed',x===b));await loadAll();fit();});
+function fit(){const w=snap&&snap.window; if(w){focusWindow(w.open_ts-(tf===60?3600:tf*40),w.close_ts);} else chart.timeScale().scrollToRealTime();}
+$('fit').onclick=fit;
+$('wins').onclick=e=>{const r=e.target.closest('.win'); if(r) focusWindow(+r.dataset.o,+r.dataset.c);};
+(async()=>{try{await loadAll();}catch(e){$('tick').textContent='cannot load candles: '+e.message;} await poll(); fit(); pollEvents();
+  setInterval(poll,2000); setInterval(tickClock,250); setInterval(pollEvents,5000);})();
+</script>
+</body>
+</html>
