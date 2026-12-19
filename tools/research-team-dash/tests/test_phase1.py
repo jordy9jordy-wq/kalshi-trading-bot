@@ -365,14 +365,22 @@ class ReadOnly(Base):
             self.assertIn('os.path.join(paths.data, "zones.db")', src["chart_zones.py"])
             self.assertIn("sqlite3.connect(self.path", src["chart_zones.py"])
         for f, text in src.items():
-            if f in ("store.py", "desk.py", "llm.py", "chart_zones.py"):
+            if f in ("store.py", "desk.py", "llm.py", "chart_zones.py", "ledger.py"):  # ledger.py: see tests/test_ledger.py
                 continue
             self.assertIsNone(re.search(r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|ATTACH|VACUUM)\b\s", text), f)
         for f, text in src.items():
             if f == "discord_feed.py":  # the one file allowed to reach the internet, and only Discord
                 self.assertEqual(set(re.findall(r"https://([a-z0-9.-]+)", text)) - {"github.com"}, {"discord.com"})
                 continue
-            if f != "readers.py":
+            if f == "chart_data.py":  # the chart's volume source: one public GET endpoint at Coinbase, no key, nothing sent
+                self.assertEqual(set(re.findall(r"https://", text)), {"https://"})
+                self.assertEqual(text.count('"https://"'), 1)
+                self.assertIn('HOST = "api.exchange.coinbase.com"', text)
+                self.assertEqual(len(re.findall(r"urllib\.request\.Request\(", text)), 1)
+                self.assertIn('method="GET"', text)
+                self.assertNotIn("data=", text)
+                self.assertNotIn("sqlite3", text)
+            elif f != "readers.py":
                 self.assertNotIn("urllib.request", text, f)
             for bad in ("import requests", "import socket", "http.client", "subprocess", "os.system", "websockets", "aiohttp"):
                 self.assertNotIn(bad, text, f + ": " + bad)
