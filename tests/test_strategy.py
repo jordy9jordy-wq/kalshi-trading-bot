@@ -121,15 +121,13 @@ class TestFeeCalculation:
     def test_fee_at_50_cents(self):
         """Fee is maximized at 50 cents."""
         fee = EdgeDetector.compute_fee_dollars(1, 0.50, is_maker=False)
-        # 0.07 * 1 * 0.5 * 0.5 = 0.0175 -> ceil to 0.02
-        assert fee == Decimal("0.02")
-
+        # 0.07 * 1 * 0.5 * 0.5 = 0.0175, already on the $0.0001 grid
+        assert fee == Decimal("0.0175")
     def test_fee_at_extreme_price(self):
         """Fee approaches zero at extreme prices."""
         fee = EdgeDetector.compute_fee_dollars(1, 0.95, is_maker=False)
-        # 0.07 * 1 * 0.95 * 0.05 = 0.003325 -> ceil to 0.01
-        assert fee == Decimal("0.01")
-
+        # 0.07 * 1 * 0.95 * 0.05 = 0.003325 -> rounds up to 0.0034
+        assert fee == Decimal("0.0034")
     def test_maker_fee_lower(self):
         """Maker fee is lower than taker fee."""
         taker = EdgeDetector.compute_fee_dollars(10, 0.50, is_maker=False)
@@ -143,54 +141,45 @@ class TestFeeCalculation:
         assert fee_10 >= fee_1
 
     def test_fee_positive(self):
-        """Fee should always be positive for valid inputs."""
+        """Taker fee should always be positive for valid inputs."""
         for price in [0.10, 0.25, 0.50, 0.75, 0.90]:
             fee = EdgeDetector.compute_fee_dollars(1, price)
-            assert fee >= Decimal("0.01")
-
+            assert fee >= Decimal("0.0001")
     def test_fee_decimal_precision_no_float_loss(self):
-        """Fee computation stays in Decimal — no float precision loss.
-
-        Regression: old code used math.ceil(float(raw_fee) * 100) which
-        could round incorrectly at float boundaries. New code uses
-        Decimal.to_integral_value(rounding=ROUND_CEILING).
-        """
-        # Pick values where float arithmetic might lose precision
-        # 0.0175 * 7 * 0.33 * 0.67 = exact Decimal vs float drift
-        fee = EdgeDetector.compute_fee_dollars(7, 0.33, is_maker=True)
+        """Fee computation stays in Decimal and rounds up to $0.0001."""
+        fee = EdgeDetector.compute_fee_dollars(7, 0.33, is_maker=False)
         assert isinstance(fee, Decimal)
-        # Manually: 0.0175 * 7 * 0.33 * 0.67 = 0.02709075
-        # * 100 = 2.709075, ceil = 3, / 100 = 0.03
-        assert fee == Decimal("0.03")
+        # 0.07 * 7 * 0.33 * 0.67 = 0.108339 -> rounds up to 0.1084
+        assert fee == Decimal("0.1084")
 
-        # Verify symmetry: fee(count=1, p) * count can differ from fee(count, p)
-        # because ceiling is applied per-batch, not per-contract
+        # Values already on the grid are not bumped
         fee_batch = EdgeDetector.compute_fee_dollars(10, 0.50, is_maker=False)
         fee_single = EdgeDetector.compute_fee_dollars(1, 0.50, is_maker=False)
-        # Batch: ceil(0.07 * 10 * 0.25 * 100) = ceil(17.5) = 18 -> $0.18
-        # Single: ceil(0.07 * 1 * 0.25 * 100) = ceil(1.75) = 2 -> $0.02
-        # 10 * $0.02 = $0.20 != $0.18 — ceiling is not linear
-        assert fee_batch == Decimal("0.18")
-        assert fee_single == Decimal("0.02")
-        assert fee_single * 10 != fee_batch  # Confirms non-linearity
-
+        assert fee_batch == Decimal("0.175")
+        assert fee_single == Decimal("0.0175")
     def test_fee_per_contract_vs_batch_divided(self):
-        """Per-contract fee computed directly is >= batch fee / count.
+        """Per-contract fee computed directly is >= batch fee / count."""
+        batch_fee = EdgeDetector.compute_fee_dollars(3, 0.33, is_maker=False)
+        single_fee = EdgeDetector.compute_fee_dollars(1, 0.33, is_maker=False)
+        # Single: 0.015477 -> 0.0155; batch of 3: 0.046431 -> 0.0465
+        assert single_fee == Decimal("0.0155")
+        assert batch_fee == Decimal("0.0465")
+        assert single_fee >= batch_fee / 3
 
-        Regression: take-profit code used batch fee / count which
-        underestimated the per-contract sell fee due to ceiling rounding.
-        """
-        # At price=0.30: batch of 2 has lower per-contract fee than direct
-        batch_fee = EdgeDetector.compute_fee_dollars(2, 0.30, is_maker=False)
-        single_fee = EdgeDetector.compute_fee_dollars(1, 0.30, is_maker=False)
-        batch_per_contract = batch_fee / 2
+    def test_maker_fee_is_zero_on_15min_crypto(self):
+        """KXBTC15M / KXETH15M have no maker fee (Kalshi 'quadratic' fee type)."""
+        assert EdgeDetector.compute_fee_dollars(100, 0.50, is_maker=True) == Decimal("0")
 
-        # Single: ceil(0.07 * 1 * 0.30 * 0.70 * 100) = ceil(1.47) = 2 -> $0.02
-        # Batch:  ceil(0.07 * 2 * 0.30 * 0.70 * 100) = ceil(2.94) = 3 -> $0.03
-        # Batch/2 = $0.015 < $0.02
-        assert single_fee == Decimal("0.02")
-        assert batch_fee == Decimal("0.03")
-        assert single_fee > batch_per_contract  # Direct is more accurate
+    def test_configure_fees_overrides_schedule(self):
+        """A maker-fee series or broker account can be configured."""
+        try:
+            EdgeDetector.configure_fees(0.07, 0.0175, 0.01)
+            # 0.0175 * 100 * 0.25 = 0.4375 -> $0.44 at cent rounding
+            assert EdgeDetector.compute_fee_dollars(100, 0.50, is_maker=True) == Decimal("0.44")
+            # 0.07 * 1 * 0.25 = 0.0175 -> $0.02 at cent rounding
+            assert EdgeDetector.compute_fee_dollars(1, 0.50, is_maker=False) == Decimal("0.02")
+        finally:
+            EdgeDetector.configure_fees(0.07, 0, 0.0001)
 
 
 class TestMarketMaker:

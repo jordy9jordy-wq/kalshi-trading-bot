@@ -26,7 +26,7 @@ class MarketMaker:
     Key principles:
     - Only market-make when spread is wide enough to be profitable after fees
     - Center quotes around model's fair value
-    - Use post_only orders (maker fees = 1.75% vs taker 7%)
+    - Use post_only orders (no maker fee on 15-min crypto vs taker 7%)
     - Manage inventory: widen quotes on the side where exposure is building
     """
 
@@ -209,7 +209,7 @@ class MarketMaker:
         if yes_bid_price >= yes_ask:
             yes_bid_price = yes_ask - Decimal("0.01")
 
-        # Accurate maker fee using Kalshi formula: ceil(0.0175 * C * P * (1-P))
+        # Maker fee from the configured schedule (0 on 15-min crypto series)
         yes_fee = EdgeDetector.compute_fee_dollars(1, float(yes_bid_price), is_maker=True)
         potential_profit_yes = yes_ask - yes_bid_price
 

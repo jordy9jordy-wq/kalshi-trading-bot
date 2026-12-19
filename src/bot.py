@@ -202,6 +202,11 @@ class TradingBot:
         self._outcome_skip: set[str] = set()  # tickers whose outcome lookup failed this session
         self._load_learned_model_state()
 
+        # Fee schedule (single source of truth lives on EdgeDetector)
+        EdgeDetector.configure_fees(
+            settings.fees.taker_rate, settings.fees.maker_rate, settings.fees.rounding_dollars
+        )
+
         # Risk
         self._position_sizer = PositionSizer(settings.risk, strategy_config=settings.strategy)
         self._strategy_scorecard = StrategyScorecard(settings.scorecard)
@@ -1438,7 +1443,7 @@ class TradingBot:
                             suggested_count=pos.count,
                             timestamp=datetime.now(timezone.utc),
                             signal_type="directional",
-                            post_only=True,  # TP exits use maker orders (1.75% vs 7% fee)
+                            post_only=True,  # TP exits use maker orders (no maker fee on this series vs 7% taker)
                         )
                         order_id = await self._order_manager.submit(sell_signal, pos.count)
                         if order_id:
@@ -1535,7 +1540,7 @@ class TradingBot:
                             suggested_count=pos.count,
                             timestamp=datetime.now(timezone.utc),
                             signal_type="directional",
-                            post_only=True,  # Maker order to reduce SL fee (1.75% vs 7%)
+                            post_only=True,  # Maker order to reduce SL fee (no maker fee vs 7% taker)
                         )
                         order_id = await self._order_manager.submit(sell_signal, pos.count)
                         if order_id:
@@ -2135,6 +2140,12 @@ class TradingBot:
         self._risk_manager = new_risk_mgr
         # Paper and live results are scored separately; start the new mode clean
         self._settings.scorecard = new_settings.scorecard
+        self._settings.fees = new_settings.fees
+        EdgeDetector.configure_fees(
+            new_settings.fees.taker_rate,
+            new_settings.fees.maker_rate,
+            new_settings.fees.rounding_dollars,
+        )
         self._strategy_scorecard = StrategyScorecard(new_settings.scorecard)
 
         # Update dashboard state

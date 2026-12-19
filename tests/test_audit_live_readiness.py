@@ -121,33 +121,23 @@ def _make_signal(
 # ===========================================================================
 
 class TestFeeCalculations:
-    """Verify Kalshi fee formula: ceil(rate * C * P * (1-P)) rounded to nearest cent."""
+    """Verify Kalshi fee formula: rate * C * P * (1-P), rounded up to $0.0001."""
 
-    def test_maker_rate_is_1_75_pct(self):
-        """Maker fee rate = 1.75%."""
-        # 1 contract @ $0.50: raw = 0.0175 * 1 * 0.50 * 0.50 = 0.004375
-        # In cents = 0.4375, ceil → 1 cent = $0.01
+    def test_maker_rate_is_zero_on_15min_crypto(self):
+        """KXBTC15M / KXETH15M charge no maker fee (maker multiplier 0)."""
         fee = EdgeDetector.compute_fee_dollars(1, 0.50, is_maker=True)
-        rate = Decimal("0.0175")
-        raw = rate * Decimal("1") * Decimal("0.50") * Decimal("0.50")
-        expected_cents = (raw * 100).to_integral_value(rounding=ROUND_CEILING)
-        assert fee == expected_cents / 100
-
+        assert fee == Decimal("0")
     def test_taker_rate_is_7_pct(self):
         """Taker fee rate = 7%."""
         fee = EdgeDetector.compute_fee_dollars(1, 0.50, is_maker=False)
-        rate = Decimal("0.07")
-        raw = rate * Decimal("1") * Decimal("0.50") * Decimal("0.50")
-        expected_cents = (raw * 100).to_integral_value(rounding=ROUND_CEILING)
-        assert fee == expected_cents / 100
-
-    def test_fee_formula_ceil_to_cent(self):
-        """Verify ceiling to nearest cent behavior."""
-        # 10 contracts @ $0.30: taker = ceil(0.07*10*0.30*0.70 * 100)/100
-        # = ceil(0.07*10*0.21*100)/100 = ceil(14.7)/100 = 15/100 = $0.15
-        fee = EdgeDetector.compute_fee_dollars(10, 0.30, is_maker=False)
-        assert fee == Decimal("0.15")
-
+        # 0.07 * 1 * 0.50 * 0.50 = 0.0175
+        assert fee == Decimal("0.0175")
+    def test_fee_formula_rounds_up_to_centicent(self):
+        """Fees round up to $0.0001, not to a whole cent."""
+        # 10 contracts @ $0.30: 0.07*10*0.21 = 0.147 (on the grid)
+        assert EdgeDetector.compute_fee_dollars(10, 0.30, is_maker=False) == Decimal("0.147")
+        # 1 contract @ $0.33: 0.07*0.33*0.67 = 0.015477 -> 0.0155
+        assert EdgeDetector.compute_fee_dollars(1, 0.33, is_maker=False) == Decimal("0.0155")
     @pytest.mark.parametrize(
         "price,expected_relative_to_mid",
         [
@@ -188,8 +178,8 @@ class TestFeeCalculations:
     def test_fee_at_01_cent_extreme(self):
         """At $0.01, fee is near zero: 0.07*1*0.01*0.99 = 0.000693."""
         fee = EdgeDetector.compute_fee_dollars(1, 0.01, is_maker=False)
-        # ceil(0.0693 cents) = 1 cent
-        assert fee == Decimal("0.01")
+        # 0.000693 rounds up to $0.0007
+        assert fee == Decimal("0.0007")
 
     def test_fee_at_99_cent_extreme(self):
         """At $0.99, same P*(1-P) as $0.01."""
@@ -207,12 +197,12 @@ class TestFeeCalculations:
     def test_concrete_taker_at_50(self):
         """10 contracts @ $0.50 taker: ceil(0.07*10*0.25*100)/100 = ceil(17.5)/100 = $0.18."""
         fee = EdgeDetector.compute_fee_dollars(10, 0.50, is_maker=False)
-        assert fee == Decimal("0.18")
+        assert fee == Decimal("0.175")
 
     def test_concrete_maker_at_50(self):
         """10 contracts @ $0.50 maker: ceil(0.0175*10*0.25*100)/100 = ceil(4.375)/100 = $0.05."""
         fee = EdgeDetector.compute_fee_dollars(10, 0.50, is_maker=True)
-        assert fee == Decimal("0.05")
+        assert fee == Decimal("0")
 
 
 # ===========================================================================
@@ -1213,42 +1203,35 @@ class TestOrderParameters:
 
     def test_pnl_calculation_buy_yes_win(self):
         """P&L for YES buy that wins: payout - entry_cost - fees.
-        Buy 10 YES @ $0.40 = $4.00 cost. Win → payout = 10 * $1.00 = $10.00.
-        Buy fee (maker, 10@0.40): ceil(0.0175*10*0.40*0.60*100)/100 = ceil(4.2)/100 = $0.05
-        No sell fee (settled). P&L = 10.00 - 4.00 - 0.05 = $5.95.
+        Buy 10 YES @ $0.40 = $4.00 cost. Win -> payout = 10 * $1.00 = $10.00.
+        Buy fee (maker): $0 on this series. No sell fee (settled). P&L = $6.00.
         """
         entry_cost = 10 * 0.40
         payout = 10 * 1.00
         buy_fee = float(EdgeDetector.compute_fee_dollars(10, 0.40, is_maker=True))
         pnl = payout - entry_cost - buy_fee
-        assert pnl == pytest.approx(5.95, abs=0.01)
-
+        assert pnl == pytest.approx(6.00, abs=0.001)
     def test_pnl_calculation_buy_yes_lose(self):
         """P&L for YES buy that loses: -entry_cost - fees.
-        Buy 10 YES @ $0.40 = $4.00 cost. Lose → payout = $0.
-        P&L = 0 - 4.00 - 0.05 = -$4.05.
+        Buy 10 YES @ $0.40 = $4.00 cost. Lose -> payout = $0. P&L = -$4.00.
         """
         entry_cost = 10 * 0.40
         payout = 0
         buy_fee = float(EdgeDetector.compute_fee_dollars(10, 0.40, is_maker=True))
         pnl = payout - entry_cost - buy_fee
-        assert pnl == pytest.approx(-4.05, abs=0.01)
-
+        assert pnl == pytest.approx(-4.00, abs=0.001)
     def test_pnl_calculation_sell_before_settlement(self):
         """P&L for early exit: exit_revenue - entry_cost - buy_fee - sell_fee.
-        Buy 10 @ $0.40, sell 10 @ $0.55.
-        exit_revenue = 10 * 0.55 = $5.50
-        entry_cost = 10 * 0.40 = $4.00
-        buy_fee (maker) = $0.05
-        sell_fee (taker, 10@0.55) = ceil(0.07*10*0.55*0.45*100)/100 = ceil(17.325)/100 = $0.18
-        P&L = 5.50 - 4.00 - 0.05 - 0.18 = $1.27
+        Buy 10 @ $0.40 (maker, no fee), sell 10 @ $0.55 as taker.
+        sell_fee = 0.07*10*0.55*0.45 = 0.17325 -> $0.1733
+        P&L = 5.50 - 4.00 - 0 - 0.1733 = $1.3267
         """
         exit_revenue = 10 * 0.55
         entry_cost = 10 * 0.40
         buy_fee = float(EdgeDetector.compute_fee_dollars(10, 0.40, is_maker=True))
         sell_fee = float(EdgeDetector.compute_fee_dollars(10, 0.55, is_maker=False))
         pnl = exit_revenue - entry_cost - buy_fee - sell_fee
-        assert pnl == pytest.approx(1.27, abs=0.01)
+        assert pnl == pytest.approx(1.3267, abs=0.0001)
 
 
 # ===========================================================================
@@ -1765,14 +1748,10 @@ class TestConfigDefaults:
         assert c.min_position_size == 5
 
     def test_fee_rates_match_kalshi(self):
-        """Confirm fee rates: maker=1.75%, taker=7%."""
-        # Maker: compute_fee_dollars uses Decimal("0.0175")
-        # Taker: compute_fee_dollars uses Decimal("0.07")
-        # Verify by computing at P=0.50, C=100 where P*(1-P) = 0.25
-        # Maker: 0.0175 * 100 * 0.25 = 0.4375 → ceil(43.75 cents) = $0.44
+        """Confirm fee rates for 15-min crypto: maker=0, taker=7%."""
         maker = EdgeDetector.compute_fee_dollars(100, 0.50, is_maker=True)
-        assert maker == Decimal("0.44")
-        # Taker: 0.07 * 100 * 0.25 = 1.75 → ceil(175 cents) = $1.75
+        assert maker == Decimal("0")
+        # Taker: 0.07 * 100 * 0.25 = $1.75
         taker = EdgeDetector.compute_fee_dollars(100, 0.50, is_maker=False)
         assert taker == Decimal("1.75")
 
