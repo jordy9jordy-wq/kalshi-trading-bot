@@ -972,11 +972,13 @@ class TradingBot:
                             implied_prob=signal_item.implied_probability,
                             mode=self._settings.mode,
                         )
-                    # Track buy fee in position for accurate PnL
+                    # Track buy fee in position for accurate PnL.
+                    # Orders sent with post_only=False (certainty scalp) cross the
+                    # spread and pay the taker rate, not the maker rate.
                     buy_fee = EdgeDetector.compute_fee_dollars(
                         order_state.filled_count,
                         float(signal_item.suggested_price_dollars),
-                        is_maker=True,
+                        is_maker=signal_item.post_only is not False,
                     )
                     self._total_fees += buy_fee
                     pos_after_fill = self._position_tracker.get_position(ticker)
