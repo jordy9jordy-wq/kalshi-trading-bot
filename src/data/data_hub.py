@@ -15,7 +15,7 @@ from src.data.chainlink_feed import ChainlinkFeed
 from src.data.kalshi_client import KalshiRestClient
 from src.data.kalshi_ws import KalshiWebSocket
 from src.data.market_scanner import MarketScanner
-from src.data.models import MarketSnapshot, Orderbook, OrderbookLevel
+from src.data.models import MarketSnapshot, Orderbook, OrderbookLevel, parse_book_levels
 from src.strategy.fair_value import compute_fair_value_from_prices, parse_strike_price
 
 logger = structlog.get_logger()
@@ -143,7 +143,8 @@ class DataHub:
         # Dedup: only process each message once (all callbacks fire for every msg)
         seq = msg.get("seq", 0)
         last_seq = self._ws_seq.get(actual_ticker, -1)
-        if seq <= last_seq:
+        # A snapshot starts a new sequence (e.g. after a reconnect), so never drop one
+        if seq <= last_seq and msg_type != "orderbook_snapshot":
             return
         self._ws_seq[actual_ticker] = seq
 
@@ -158,44 +159,8 @@ class DataHub:
         self, ticker: str, payload: dict, now: datetime
     ) -> None:
         """Parse a full orderbook snapshot into the cache."""
-        yes_levels: list[OrderbookLevel] = []
-        no_levels: list[OrderbookLevel] = []
-
-        # Prefer dollar format, fall back to cents
-        for entry in payload.get("yes_dollars") or []:
-            if isinstance(entry, list) and len(entry) >= 2:
-                yes_levels.append(
-                    OrderbookLevel(
-                        price_dollars=Decimal(str(entry[0])),
-                        quantity=int(entry[1]),
-                    )
-                )
-        for entry in payload.get("no_dollars") or []:
-            if isinstance(entry, list) and len(entry) >= 2:
-                no_levels.append(
-                    OrderbookLevel(
-                        price_dollars=Decimal(str(entry[0])),
-                        quantity=int(entry[1]),
-                    )
-                )
-
-        if not yes_levels and not no_levels:
-            for entry in payload.get("yes") or []:
-                if isinstance(entry, list) and len(entry) >= 2:
-                    yes_levels.append(
-                        OrderbookLevel(
-                            price_dollars=Decimal(str(entry[0])) / 100,
-                            quantity=int(entry[1]),
-                        )
-                    )
-            for entry in payload.get("no") or []:
-                if isinstance(entry, list) and len(entry) >= 2:
-                    no_levels.append(
-                        OrderbookLevel(
-                            price_dollars=Decimal(str(entry[0])) / 100,
-                            quantity=int(entry[1]),
-                        )
-                    )
+        yes_levels = parse_book_levels(payload, "yes")
+        no_levels = parse_book_levels(payload, "no")
 
         self._orderbook_cache[ticker] = Orderbook(
             ticker=ticker,
@@ -217,7 +182,7 @@ class DataHub:
             return  # No snapshot yet — can't apply delta
 
         side = payload.get("side")  # "yes" or "no"
-        delta = payload.get("delta", 0)
+        delta = float(payload.get("delta_fp") or payload.get("delta") or 0)
 
         # Parse price — prefer dollars, fall back to cents
         price_str = payload.get("price_dollars")
@@ -235,7 +200,7 @@ class DataHub:
         for i, lvl in enumerate(levels):
             if lvl.price_dollars == price:
                 new_qty = lvl.quantity + delta
-                if new_qty > 0:
+                if new_qty > 1e-6:  # Ignore float residue from fractional sizes
                     levels[i] = OrderbookLevel(
                         price_dollars=price, quantity=new_qty
                     )

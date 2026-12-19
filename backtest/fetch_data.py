@@ -136,7 +136,7 @@ async def _fetch_day(
     all_candles: list[list] = []
     current_start = start_ms
 
-    async with aiohttp.ClientSession() as session:
+    async with aiohttp.ClientSession(trust_env=True) as session:  # honor HTTPS_PROXY
         base_url = await _resolve_url(session, symbol)
         if base_url is None:
             print("  Warning: No working Binance API endpoint found")

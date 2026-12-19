@@ -140,6 +140,11 @@ class BacktestFeatureEngine:
             cross_exchange_spread=0.0,
             cross_exchange_lead=0.0,
             taker_buy_sell_ratio=taker_ratio,
+            # Path efficiency from 1-min closes (N minutes = N+1 points). Coarser
+            # than the live tick-based value, so it reads somewhat smoother.
+            path_efficiency_60s=indicators.path_efficiency(closes, window=2),
+            path_efficiency_180s=indicators.path_efficiency(closes, window=4),
+            path_efficiency_300s=indicators.path_efficiency(closes, window=6),
         )
 
 

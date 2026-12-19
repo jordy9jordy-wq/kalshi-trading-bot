@@ -27,9 +27,12 @@ from src.data.market_scanner import MarketScanner
 from src.execution.order_manager import OrderManager
 from src.execution.position_tracker import PositionTracker
 from src.features.feature_engine import FeatureEngine
+from src.data.outcomes import parse_market_outcome
+from src.model.learning import CalibrationMap, load_calibration_map, load_learned_weights
 from src.model.predict import HeuristicModel, ProbabilityModel
 from src.risk.position_sizer import PositionSizer
 from src.risk.risk_manager import RiskManager
+from src.risk.strategy_scorecard import StrategyScorecard
 from src.risk.volatility import VolatilityTracker
 from src.dashboard.server import DashboardServer, DashboardState
 from src.strategy.averager import Averager
@@ -52,6 +55,7 @@ class TradingBot:
     def __init__(self, settings: BotSettings):
         self._settings = settings
         self._running = False
+        self._shutdown_started = False
         self._cycle_count = 0
         self._start_time: datetime | None = None
 
@@ -183,6 +187,7 @@ class TradingBot:
             settings.dashboard.port,
             db=self._db,
             bot=self,
+            allow_live_switch=settings.dashboard.allow_live_switch,
         ) if settings.dashboard.enabled else None
 
         # Feature engine (pass shared settlement_history dict reference)
@@ -193,9 +198,13 @@ class TradingBot:
 
         # Model
         self._model: ProbabilityModel = HeuristicModel()
+        self._calibration_map: CalibrationMap | None = None
+        self._outcome_skip: set[str] = set()  # tickers whose outcome lookup failed this session
+        self._load_learned_model_state()
 
         # Risk
         self._position_sizer = PositionSizer(settings.risk, strategy_config=settings.strategy)
+        self._strategy_scorecard = StrategyScorecard(settings.scorecard)
         self._risk_manager = RiskManager(settings.risk)
         self._vol_tracker = VolatilityTracker()
 
@@ -225,8 +234,119 @@ class TradingBot:
             self._kalshi_rest, self._db, paper_mode=(settings.mode == "paper")
         )
 
+    def _load_learned_model_state(self) -> None:
+        """Apply learned weights / calibrator when enabled and accepted."""
+        cfg = self._settings.learning
+        weights_loaded = False
+        if cfg.use_learned_weights and isinstance(self._model, HeuristicModel):
+            try:
+                weights = load_learned_weights(cfg.weights_path)
+            except Exception:
+                logger.exception("learned_weights_load_failed", path=cfg.weights_path)
+                weights = None
+            if weights:
+                self._model.set_base_weights(weights)
+                weights_loaded = True
+                logger.info("learned_weights_loaded", path=cfg.weights_path, weights=weights)
+            else:
+                logger.warning("learned_weights_unavailable", path=cfg.weights_path)
+        if cfg.use_calibrator:
+            try:
+                cal = load_calibration_map(cfg.calibrator_path)
+            except Exception:
+                logger.exception("calibrator_load_failed", path=cfg.calibrator_path)
+                cal = None
+            if cal is None:
+                logger.warning("calibrator_unavailable", path=cfg.calibrator_path)
+            elif cal.fitted_on == "learned_weights" and not weights_loaded:
+                # A map fitted to the learned model's outputs would mis-correct the defaults
+                logger.warning("calibrator_skipped_weights_mismatch", fitted_on=cal.fitted_on)
+            else:
+                self._calibration_map = cal
+                logger.info("calibrator_loaded", path=cfg.calibrator_path, fitted_on=cal.fitted_on)
+
+    def _apply_calibration(self, prediction):
+        """Map the model's probability through the fitted calibrator, if any.
+
+        The uncalibrated value is kept in features_used so logged predictions
+        can be used to refit the calibrator later.
+        """
+        if self._calibration_map is None:
+            return prediction
+        raw = prediction.probability_yes
+        calibrated = round(self._calibration_map.apply(raw), 4)
+        features_used = dict(prediction.features_used)
+        features_used["uncalibrated_probability"] = raw
+        return prediction.model_copy(
+            update={"probability_yes": calibrated, "features_used": features_used}
+        )
+
+    async def _record_outcomes(self, settled_by_asset: dict[str, list[dict]]) -> int:
+        """Store settlements in the outcomes table so predictions can be scored.
+
+        Records every settled market in the recent lists, then backfills
+        markets the bot predicted on that still have no outcome (for example
+        from before outcome recording existed, or while the bot was down).
+        """
+        recorded = 0
+        candidates: dict[str, dict] = {}
+        for settled in settled_by_asset.values():
+            for m in settled:
+                parsed = parse_market_outcome(m)
+                if parsed is not None:
+                    candidates[parsed["market_ticker"]] = parsed
+        if candidates:
+            existing = await self._db.get_recorded_outcome_tickers(list(candidates))
+            for ticker, parsed in candidates.items():
+                if ticker in existing:
+                    continue
+                await self._db.insert_outcome(
+                    market_ticker=ticker,
+                    btc_open=parsed["btc_open"],
+                    btc_close=parsed["btc_close"],
+                    result=parsed["result"],
+                    settlement_time=parsed["settlement_time"],
+                )
+                recorded += 1
+
+        missing = await self._db.get_predicted_tickers_missing_outcome(
+            limit=20 + len(self._outcome_skip)
+        )
+        for ticker in [t for t in missing if t not in self._outcome_skip][:20]:
+            try:
+                raw = await self._kalshi_rest.get_market_raw(ticker)
+            except Exception:
+                self._outcome_skip.add(ticker)
+                continue
+            parsed = parse_market_outcome(raw)
+            if parsed is None:
+                self._outcome_skip.add(ticker)
+                continue
+            await self._db.insert_outcome(
+                market_ticker=ticker,
+                btc_open=parsed["btc_open"],
+                btc_close=parsed["btc_close"],
+                result=parsed["result"],
+                settlement_time=parsed["settlement_time"],
+            )
+            recorded += 1
+
+        if recorded:
+            await self._db.flush()
+            logger.info("outcomes_recorded", count=recorded)
+        return recorded
+
     async def start(self) -> None:
-        """Main entry point: connect, subscribe, and run concurrent loops."""
+        """Main entry point: run until a shutdown signal, then always clean up."""
+        try:
+            await self._run()
+        except asyncio.CancelledError:
+            pass
+        finally:
+            await self.shutdown()
+
+    async def _run(self) -> None:
+        """Connect, subscribe, and run concurrent loops."""
         self._running = True
         self._start_time = datetime.now(timezone.utc)
 
@@ -312,13 +432,8 @@ class TradingBot:
                 )
             )
 
-        try:
-            # Wait until shutdown signal
-            await asyncio.gather(*tasks)
-        except asyncio.CancelledError:
-            pass
-        finally:
-            await self.shutdown()
+        # Wait until shutdown signal
+        await asyncio.gather(*tasks)
 
     async def _strategy_loop(self) -> None:
         """Core trading loop — runs every poll_interval_seconds."""
@@ -480,7 +595,9 @@ class TradingBot:
             self._model.set_weight_multipliers({"chainlink": chainlink_mult})
 
         # Get model prediction
-        prediction = self._model.predict(features, market_ticker=ticker)
+        prediction = self._apply_calibration(
+            self._model.predict(features, market_ticker=ticker)
+        )
 
         local_prediction = {
             "probability": prediction.probability_yes,
@@ -509,13 +626,17 @@ class TradingBot:
 
         # Log prediction for data collection
         try:
-            implied = float(snapshot.implied_yes_prob) if snapshot.implied_yes_prob else 0.5
-            await self._db.insert_prediction(
-                market_ticker=ticker,
-                prediction=prediction,
-                implied_prob=implied,
-                edge=abs(prediction.probability_yes - implied),
-            )
+            if snapshot.implied_yes_prob is None:
+                # Skip the row: a made-up 50% price would corrupt later analysis
+                logger.warning("prediction_not_saved_no_market_price", ticker=ticker)
+            else:
+                implied = float(snapshot.implied_yes_prob)
+                await self._db.insert_prediction(
+                    market_ticker=ticker,
+                    prediction=prediction,
+                    implied_prob=implied,
+                    edge=abs(prediction.probability_yes - implied),
+                )
         except Exception:
             pass  # Non-critical
 
@@ -723,6 +844,26 @@ class TradingBot:
                 vol_tracker=self._vol_tracker,
                 time_to_expiry=snapshot.time_to_expiry_seconds,
             )
+
+            # Strategy scorecard: shrink or pause strategies that lose after fees
+            if signal_item.action == "buy" and count > 0:
+                scorecard_mult = self._strategy_scorecard.multiplier_for(
+                    signal_item.signal_type
+                )
+                if scorecard_mult <= 0:
+                    logger.info(
+                        "strategy_scorecard_paused",
+                        ticker=ticker,
+                        side=signal_item.side,
+                        signal_type=signal_item.signal_type,
+                    )
+                    ds.add_decision(
+                        self._cycle_count, "reject",
+                        f"Scorecard paused {signal_item.signal_type}: losing after fees",
+                    )
+                    continue
+                if scorecard_mult < 1.0:
+                    count = max(1, int(count * scorecard_mult))
 
             # Apply averaging tier multiplier
             if signal_item.signal_type == "averaging" and signal_item.suggested_count > 0:
@@ -1802,15 +1943,29 @@ class TradingBot:
                     for p in positions
                 ]
 
-                # Fetch recent Kalshi settlement results for dashboard
+                # Fetch recent Kalshi settlement results for dashboard + outcome log
+                settled_by_asset: dict[str, list[dict]] = {}
                 try:
                     for asset in self._settings.kalshi.assets:
                         settled = await self._kalshi_rest.get_settled_markets(
-                            asset.series_ticker, limit=5
+                            asset.series_ticker, limit=20
                         )
-                        self._dashboard_state.settlement_history[asset.symbol] = settled
+                        settled_by_asset[asset.symbol] = settled
+                        self._dashboard_state.settlement_history[asset.symbol] = settled[:5]
                 except Exception:
                     pass  # Non-critical
+
+                if self._settings.learning.record_outcomes:
+                    try:
+                        await self._record_outcomes(settled_by_asset)
+                    except Exception:
+                        logger.warning("outcome_recording_failed", exc_info=True)
+
+                # Re-score each strategy from its own closed trades (net of fees)
+                try:
+                    await self._strategy_scorecard.refresh(self._db, self._settings.mode)
+                except Exception:
+                    logger.warning("strategy_scorecard_refresh_failed", exc_info=True)
 
             except asyncio.CancelledError:
                 break
@@ -1978,6 +2133,9 @@ class TradingBot:
         # Swap in pre-built components
         self._position_sizer = new_sizer
         self._risk_manager = new_risk_mgr
+        # Paper and live results are scored separately; start the new mode clean
+        self._settings.scorecard = new_settings.scorecard
+        self._strategy_scorecard = StrategyScorecard(new_settings.scorecard)
 
         # Update dashboard state
         self._dashboard_state.mode = target_mode
@@ -2062,8 +2220,10 @@ class TradingBot:
 
     async def shutdown(self) -> None:
         """Graceful shutdown: cancel orders, close connections, persist state."""
-        if not self._running:
+        # Not keyed on _running: the signal handler clears that before we get here
+        if self._shutdown_started:
             return
+        self._shutdown_started = True
         self._running = False
 
         logger.info("bot_shutting_down")

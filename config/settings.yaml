@@ -13,6 +13,7 @@ kalshi:
       secondary_ws_url: "wss://ws.kraken.com/v2"
       secondary_symbol: "BTC/USD"
       chainlink_contract: "0xF4030086522a5bEEa4988F8cA5B36dbC97BeE88c"
+      chainlink_rpc_url: "https://ethereum-rpc.publicnode.com"
     - series_ticker: "KXETH15M"
       symbol: "ETH"
       primary_ws_url: "wss://ws-feed.exchange.coinbase.com"
@@ -20,6 +21,7 @@ kalshi:
       secondary_ws_url: "wss://ws.kraken.com/v2"
       secondary_symbol: "ETH/USD"
       chainlink_contract: "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419"
+      chainlink_rpc_url: "https://ethereum-rpc.publicnode.com"
 
 binance:
   ws_url: "wss://ws-feed.exchange.coinbase.com"
@@ -85,7 +87,7 @@ strategy:
   directional_stop_loss_pct: 0.12    # 12% SL for directional (vs global 20%) — tighter for higher-quality entries
   directional_stop_loss_max_dollar: 10.00  # $10 max loss per directional trade (vs global $20)
   asset_directional_disabled: [ETH]  # ETH: MM-only (45% directional WR was dragging BTC profits)
-  directional_kelly_fraction: 1.0    # Half global kelly (2.0) — reduce directional position sizes
+  directional_kelly_fraction: 0.125  # Half global kelly (0.25) — directional ignores the global value, so it must be cut here too
   # Zone filter: block expensive directional trades
   zone_filter_enabled: true
   max_directional_price: 0.70       # Open Zone 4 ($0.60-$0.70): 100% historical WR, 0.7x Kelly caps size
@@ -168,7 +170,7 @@ risk:
   max_total_exposure_dollars: 500.0   # Paper balance = exposure * 2 = $1000
   max_daily_loss_dollars: 3000.0      # 10x for paper testing (was 300)
   max_concurrent_positions: 5
-  kelly_fraction: 2.0            # 10x for paper testing (was 0.20)
+  kelly_fraction: 0.25           # Quarter Kelly (was 2.0 = double Kelly, a 10x paper-testing value)
   min_balance_dollars: 350.0    # Stop trading when balance drops to $700 (30% drawdown from $1000)
   max_trades_per_day: 1000       # Paper trading: no daily limit
   cooldown_after_streak_minutes: 30
@@ -223,3 +225,23 @@ logging:
 
 database:
   path: data/bot.db
+
+# Learning from recorded settlements. Fit with:
+#   .venv/bin/python scripts/learn_from_outcomes.py
+# The flags below only take effect when that fit was accepted.
+learning:
+  record_outcomes: true
+  use_learned_weights: false
+  use_calibrator: false
+  weights_path: data/learned_weights.json
+  calibrator_path: data/calibrator.json
+
+# Per-strategy scorecard: shrink or pause strategies whose own closed trades
+# (net of fees, this mode only) lose money. Only ever reduces size.
+scorecard:
+  enabled: true
+  lookback_days: 14
+  min_trades: 30
+  shrink_multiplier: 0.5
+  pause_multiplier: 0.0
+  refresh_seconds: 300

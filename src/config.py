@@ -269,8 +269,13 @@ class FeatureConfig(BaseModel):
 
 class DashboardConfig(BaseModel):
     enabled: bool = True
-    host: str = "0.0.0.0"
+    # The dashboard has no login. Keep it on this machine unless you put it
+    # behind something that does; "0.0.0.0" exposes it to the whole network.
+    host: str = "127.0.0.1"
     port: int = 8080
+    # Allow the dashboard's paper -> live switch. Off by default so nothing
+    # that can reach the dashboard can start real trading; use --mode live.
+    allow_live_switch: bool = False
 
 
 class LoggingConfig(BaseModel):
@@ -281,6 +286,37 @@ class LoggingConfig(BaseModel):
 
 class DatabaseConfig(BaseModel):
     path: str = "data/bot.db"
+
+
+class LearningConfig(BaseModel):
+    """Learning from recorded market settlements.
+
+    The bot always records settlements when ``record_outcomes`` is on. Fit the
+    weights and calibrator with ``scripts/learn_from_outcomes.py``; the bot
+    uses them only when the matching flag below is on and the fit was accepted
+    (it beat the current model on later, held-out markets).
+    """
+
+    record_outcomes: bool = True
+    use_learned_weights: bool = False
+    use_calibrator: bool = False
+    weights_path: str = "data/learned_weights.json"
+    calibrator_path: str = "data/calibrator.json"
+
+
+class ScorecardConfig(BaseModel):
+    """Per-strategy scorecard: shrink or pause strategies that lose after fees.
+
+    Scores come from the bot's own closed trades (net of fees) in the current
+    mode over the last ``lookback_days``. Multipliers only ever reduce size.
+    """
+
+    enabled: bool = False
+    lookback_days: int = 14
+    min_trades: int = 30           # Closed trades needed before judging a strategy
+    shrink_multiplier: float = 0.5  # Avg net P&L per trade <= 0
+    pause_multiplier: float = 0.0   # Losing with ~95% confidence (0 = no new entries)
+    refresh_seconds: float = 300.0
 
 
 class BinanceFuturesConfig(BaseModel):
@@ -303,6 +339,8 @@ class BotSettings(BaseModel):
     features: FeatureConfig = FeatureConfig()
     logging: LoggingConfig = LoggingConfig()
     database: DatabaseConfig = DatabaseConfig()
+    learning: LearningConfig = LearningConfig()
+    scorecard: ScorecardConfig = ScorecardConfig()
     averaging: AveragingConfig = AveragingConfig()
     dashboard: DashboardConfig = DashboardConfig()
 

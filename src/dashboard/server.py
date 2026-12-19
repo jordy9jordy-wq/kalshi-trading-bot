@@ -204,8 +204,15 @@ class DashboardServer:
     """aiohttp web server serving the dashboard UI and SSE state stream."""
 
     def __init__(
-        self, state: DashboardState, host: str, port: int, db=None, bot=None
+        self,
+        state: DashboardState,
+        host: str,
+        port: int,
+        db=None,
+        bot=None,
+        allow_live_switch: bool = True,
     ) -> None:
+        self._allow_live_switch = allow_live_switch
         self._state = state
         self._host = host
         self._port = port
@@ -387,6 +394,15 @@ class DashboardServer:
             return web.Response(
                 status=400,
                 text=json.dumps({"error": f"Invalid mode: {target_mode}"}),
+                content_type="application/json",
+            )
+        if target_mode == "live" and not self._allow_live_switch:
+            return web.Response(
+                status=403,
+                text=json.dumps({
+                    "error": "Switching to live from the dashboard is disabled "
+                             "(dashboard.allow_live_switch). Start with --mode live.",
+                }),
                 content_type="application/json",
             )
         try:

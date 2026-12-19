@@ -168,7 +168,7 @@ net_edge = raw_edge - fee_drag             # ~0.04
 
 ## Dashboard
 
-Real-time browser dashboard at `http://localhost:8080` via Server-Sent Events (SSE).
+Real-time browser dashboard at `http://localhost:8080` via Server-Sent Events (SSE). It listens on this machine only (`dashboard.host`), and its paper-to-live switch is off unless `dashboard.allow_live_switch` is true, because the dashboard has no login.
 
 **Summary bar** — Balance, Total P&L, Trades Today, Win Rate at a glance
 **Per-asset tabs** — BTC/ETH with independent market, price, prediction, and edge panels

@@ -13,6 +13,10 @@ data/*.db
 data/*.db-shm
 data/*.db-wal
 
+# Fits from scripts/learn_from_outcomes.py (specific to each bot's own data)
+data/learned_weights.json
+data/calibrator.json
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
