@@ -1010,7 +1010,10 @@ class TradingBot:
             final_count = decision.adjusted_count or count
 
             # Submit order
-            order_id = await self._order_manager.submit(signal_item, final_count)
+            # The book lets paper mode simulate realistic fills; live ignores it
+            order_id = await self._order_manager.submit(
+                signal_item, final_count, orderbook=snapshot.orderbook
+            )
 
             if order_id:
                 # Update position tracker if order filled immediately
@@ -1781,11 +1784,37 @@ class TradingBot:
                             self._thesis_break_markets[tb_ticker] = pos.strategy_tag
                             self._update_dashboard_positions()
 
-                # Check for fills on resting orders (live mode only)
-                newly_filled = await self._order_manager.check_resting_fills()
+                # Check for fills on resting orders (live: polled from Kalshi;
+                # paper: matched against the live book when realistic fills are on)
+                # ``snapshots`` only covers markets with a position, so fetch
+                # the markets that have a resting order but no position yet.
+                if self._settings.mode == "paper":
+                    for resting_order in self._order_manager.get_active_orders():
+                        resting_ticker = resting_order.signal.market_ticker
+                        if resting_ticker not in snapshots:
+                            resting_snap = await self._data_hub.get_snapshot(resting_ticker)
+                            if resting_snap:
+                                snapshots[resting_ticker] = resting_snap
+                newly_filled = await self._order_manager.check_resting_fills(
+                    {t: snap.orderbook for t, snap in snapshots.items()}
+                )
                 for filled_state in newly_filled:
                     self._position_tracker.update_on_fill(filled_state)
                     self._risk_manager._trades_today += 1
+                    fill_ticker = filled_state.signal.market_ticker
+                    if filled_state.signal.action == "buy":
+                        # Same bookkeeping an immediate fill gets
+                        if filled_state.signal.signal_type == "trend_continuation":
+                            self._signal_combiner._trend_detector.mark_entered(fill_ticker)
+                        fill_pos = self._position_tracker.get_position(fill_ticker)
+                        fill_snap = snapshots.get(fill_ticker)
+                        if (
+                            fill_pos
+                            and fill_pos.strike_price is None
+                            and fill_snap
+                            and fill_snap.strike_price is not None
+                        ):
+                            fill_pos.strike_price = fill_snap.strike_price
                     # Track buy fee for resting fills (same as immediate fills)
                     if filled_state.signal.action == "buy" and filled_state.filled_count > 0:
                         buy_fee = EdgeDetector.compute_fee_dollars(

@@ -326,6 +326,19 @@ class ScorecardConfig(BaseModel):
     refresh_seconds: float = 300.0
 
 
+class PaperConfig(BaseModel):
+    """How paper mode simulates fills.
+
+    With ``realistic_fills`` on, a resting (post_only) paper buy is not filled
+    on submission. It fills only when the live Kalshi book shows a real seller
+    at or below its price, for at most the size on offer, and is canceled like
+    a live order if that never happens. With it off, every paper order fills
+    instantly at its limit price (the old behaviour, which overstates P&L).
+    """
+
+    realistic_fills: bool = True
+
+
 class FeeConfig(BaseModel):
     """Kalshi fee schedule for the traded series.
 
@@ -363,6 +376,7 @@ class BotSettings(BaseModel):
     learning: LearningConfig = LearningConfig()
     scorecard: ScorecardConfig = ScorecardConfig()
     fees: FeeConfig = FeeConfig()
+    paper: PaperConfig = PaperConfig()
     averaging: AveragingConfig = AveragingConfig()
     dashboard: DashboardConfig = DashboardConfig()
 

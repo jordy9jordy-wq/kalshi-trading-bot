@@ -261,3 +261,10 @@ fees:
   taker_rate: 0.07
   maker_rate: 0.0
   rounding_dollars: 0.0001
+
+# Paper mode fill simulation. With realistic_fills on, a resting paper buy only
+# fills when the live Kalshi book shows a real seller at or below its price
+# (for at most the size on offer); otherwise it is canceled after 90s like a
+# live order. Off = every paper order fills instantly (overstates P&L).
+paper:
+  realistic_fills: true
