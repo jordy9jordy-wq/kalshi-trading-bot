@@ -286,6 +286,9 @@ class LoggingConfig(BaseModel):
 
 class DatabaseConfig(BaseModel):
     path: str = "data/bot.db"
+    # Seconds between market data ticks written per market (spot price, Kalshi
+    # quotes, order book depth). History for research only; 0 turns it off.
+    tick_log_interval_seconds: float = 10.0
 
 
 class LearningConfig(BaseModel):

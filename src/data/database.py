@@ -15,6 +15,19 @@ from src.data.models import CompletedTrade, FeatureVector, PredictionResult
 logger = structlog.get_logger()
 
 
+# Columns added to ``ticks`` after the first release (name, SQL type).
+TICK_EXTRA_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("asset", "TEXT"),
+    ("kalshi_no_bid", "REAL"),
+    ("yes_bid_depth", "REAL"),
+    ("no_bid_depth", "REAL"),
+    ("yes_top_qty", "REAL"),
+    ("no_top_qty", "REAL"),
+    ("time_to_expiry", "REAL"),
+    ("secondary_price", "REAL"),
+)
+
+
 class Database:
     """Async SQLite database for trade logs, predictions, and tick data.
 
@@ -128,6 +141,7 @@ class Database:
         await self._migrate_market_volume()
         await self._migrate_won_column()
         await self._migrate_mode_column()
+        await self._migrate_tick_columns()
 
     async def _migrate_strategy_tag(self) -> None:
         """Add strategy_tag column if missing (existing databases)."""
@@ -176,6 +190,19 @@ class Database:
             )
             await self._db.commit()
             logger.info("migrated_mode_column")
+
+    async def _migrate_tick_columns(self) -> None:
+        """Add order book depth and context columns to ticks if missing."""
+        assert self._db is not None
+        cursor = await self._db.execute("PRAGMA table_info(ticks)")
+        columns = {row[1] for row in await cursor.fetchall()}
+        for name, sql_type in TICK_EXTRA_COLUMNS:
+            if name not in columns:
+                await self._db.execute(f"ALTER TABLE ticks ADD COLUMN {name} {sql_type}")
+        await self._db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ticks_asset_time ON ticks(asset, timestamp)"
+        )
+        await self._db.commit()
 
     async def flush(self) -> None:
         """Commit any pending writes in a single batch."""
@@ -332,14 +359,29 @@ class Database:
         kalshi_yes_ask: float | None = None,
         kalshi_spread: float | None = None,
         market_ticker: str | None = None,
+        asset: str | None = None,
+        kalshi_no_bid: float | None = None,
+        yes_bid_depth: float | None = None,
+        no_bid_depth: float | None = None,
+        yes_top_qty: float | None = None,
+        no_top_qty: float | None = None,
+        time_to_expiry: float | None = None,
+        secondary_price: float | None = None,
     ) -> None:
-        """Insert a raw tick for backtesting data collection."""
+        """Insert a market data tick for later research.
+
+        ``btc_price`` holds the spot price of ``asset`` (the column name predates
+        multi-asset support). Depth columns are resting contracts on each side
+        of the Kalshi book; ``*_top_qty`` is the size at the best bid.
+        """
         assert self._db is not None
         await self._db.execute(
             """INSERT INTO ticks
             (timestamp, btc_price, btc_volume, kalshi_yes_bid,
-             kalshi_yes_ask, kalshi_spread, market_ticker)
-            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+             kalshi_yes_ask, kalshi_spread, market_ticker, asset,
+             kalshi_no_bid, yes_bid_depth, no_bid_depth, yes_top_qty,
+             no_top_qty, time_to_expiry, secondary_price)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 timestamp.isoformat(),
                 btc_price,
@@ -348,6 +390,14 @@ class Database:
                 kalshi_yes_ask,
                 kalshi_spread,
                 market_ticker,
+                asset,
+                kalshi_no_bid,
+                yes_bid_depth,
+                no_bid_depth,
+                yes_top_qty,
+                no_top_qty,
+                time_to_expiry,
+                secondary_price,
             ),
         )
 
