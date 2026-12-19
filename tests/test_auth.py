@@ -131,3 +131,20 @@ class TestKalshiAuth:
         """Should raise when key file doesn't exist."""
         with pytest.raises(FileNotFoundError):
             KalshiAuth("key-id", "/nonexistent/key.pem")
+
+
+def test_ed25519_key_signs_verifiably(tmp_path):
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+
+    key = ed25519.Ed25519PrivateKey.generate()
+    path = tmp_path / "ed25519.pem"
+    path.write_bytes(key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ))
+    auth = KalshiAuth("key-id", str(path))
+    sig = auth.sign(1700000000000, "get", "/trade-api/v2/markets?limit=5")
+    key.public_key().verify(
+        base64.b64decode(sig), b"1700000000000GET/trade-api/v2/markets"
+    )

@@ -332,3 +332,13 @@ def test_bot_loads_accepted_fits_only_when_enabled(tmp_path):
     # A calibrator fitted on learned weights is not applied to the built-in weights
     cal_only = make(use_calibrator=True)
     assert cal_only._calibration_map is None
+
+
+def test_fits_that_lose_to_the_market_price_are_not_accepted():
+    rows = _synthetic_rows(1200)
+    for r in rows:  # a market price that already knows the answer
+        r.implied_probability = 0.97 if r.y else 0.03
+    result = learn(rows, min_markets=100, prior_markets=0)
+    assert not result.weights_accepted
+    assert not result.calibrator_accepted
+    assert result.weights_metrics["beats_market_price"] is False

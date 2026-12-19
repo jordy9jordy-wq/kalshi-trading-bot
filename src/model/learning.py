@@ -14,7 +14,8 @@ module joins the two and fits:
    observed settlement rate.
 
 Both are checked on a time-ordered holdout of later markets and only marked
-``accepted`` when they beat what the bot does today on those markets. The bot
+``accepted`` when they beat what the bot does today *and* the market price
+alone on those markets: a model that cannot beat the price has no edge to size. The bot
 loads them only when ``learning.use_learned_weights`` /
 ``learning.use_calibrator`` are turned on in settings.
 
@@ -411,14 +412,25 @@ def learn(
             "holdout_brier_default_weights": round(brier(default_replay, y_ho, w_ho), 5),
             "holdout_brier_learned_weights": round(brier(learned_replay, y_ho, w_ho), 5),
         }
-        weights_accepted = (
+        beats_builtin = (
             weights_metrics["holdout_brier_learned_weights"]
             < weights_metrics["holdout_brier_default_weights"]
         )
+        beats_market = (
+            weights_metrics["holdout_brier_learned_weights"]
+            < baseline["market_implied_brier"]
+        )
+        weights_metrics["beats_market_price"] = beats_market
+        weights_accepted = beats_builtin and beats_market
         # Refit on every market for the saved weights
         weights_result = fit_signal_weights(rows, prior_markets=prior_markets)
-        if not weights_accepted:
+        if not beats_builtin:
             notes.append("Learned weights did not beat the built-in weights on later markets.")
+        elif not beats_market:
+            notes.append(
+                "Learned weights beat the built-in weights but not the market price "
+                "on later markets, so they are not accepted."
+            )
     except (ValueError, ImportError) as exc:
         notes.append(f"Weight fit skipped: {exc}")
 
@@ -445,14 +457,24 @@ def learn(
             "holdout_brier_uncalibrated": round(brier(source_ho, y_ho, w_ho), 5),
             "holdout_brier_calibrated": round(brier(calibrated_ho, y_ho, w_ho), 5),
         }
-        calibrator_accepted = (
+        improves = (
             calibrator_metrics["holdout_brier_calibrated"]
             < calibrator_metrics["holdout_brier_uncalibrated"]
         )
+        cal_beats_market = (
+            calibrator_metrics["holdout_brier_calibrated"] < baseline["market_implied_brier"]
+        )
+        calibrator_metrics["beats_market_price"] = cal_beats_market
+        calibrator_accepted = improves and cal_beats_market
         calibrator = fit_calibration_map(source_all, y_all, market_weights(rows), fitted_on)
         calibrator.metrics = calibrator_metrics
-        if not calibrator_accepted:
+        if not improves:
             notes.append("Calibrator did not improve later markets; leaving it off.")
+        elif not cal_beats_market:
+            notes.append(
+                "Calibrated model still scored worse than the market price on later "
+                "markets, so the calibrator is not accepted."
+            )
     except ImportError as exc:
         notes.append(f"Calibrator fit skipped: {exc}")
 

@@ -55,6 +55,7 @@ class TradingBot:
     def __init__(self, settings: BotSettings):
         self._settings = settings
         self._running = False
+        self._shutdown_started = False
         self._cycle_count = 0
         self._start_time: datetime | None = None
 
@@ -186,6 +187,7 @@ class TradingBot:
             settings.dashboard.port,
             db=self._db,
             bot=self,
+            allow_live_switch=settings.dashboard.allow_live_switch,
         ) if settings.dashboard.enabled else None
 
         # Feature engine (pass shared settlement_history dict reference)
@@ -335,7 +337,16 @@ class TradingBot:
         return recorded
 
     async def start(self) -> None:
-        """Main entry point: connect, subscribe, and run concurrent loops."""
+        """Main entry point: run until a shutdown signal, then always clean up."""
+        try:
+            await self._run()
+        except asyncio.CancelledError:
+            pass
+        finally:
+            await self.shutdown()
+
+    async def _run(self) -> None:
+        """Connect, subscribe, and run concurrent loops."""
         self._running = True
         self._start_time = datetime.now(timezone.utc)
 
@@ -421,13 +432,8 @@ class TradingBot:
                 )
             )
 
-        try:
-            # Wait until shutdown signal
-            await asyncio.gather(*tasks)
-        except asyncio.CancelledError:
-            pass
-        finally:
-            await self.shutdown()
+        # Wait until shutdown signal
+        await asyncio.gather(*tasks)
 
     async def _strategy_loop(self) -> None:
         """Core trading loop — runs every poll_interval_seconds."""
@@ -620,13 +626,17 @@ class TradingBot:
 
         # Log prediction for data collection
         try:
-            implied = float(snapshot.implied_yes_prob) if snapshot.implied_yes_prob else 0.5
-            await self._db.insert_prediction(
-                market_ticker=ticker,
-                prediction=prediction,
-                implied_prob=implied,
-                edge=abs(prediction.probability_yes - implied),
-            )
+            if snapshot.implied_yes_prob is None:
+                # Skip the row: a made-up 50% price would corrupt later analysis
+                logger.warning("prediction_not_saved_no_market_price", ticker=ticker)
+            else:
+                implied = float(snapshot.implied_yes_prob)
+                await self._db.insert_prediction(
+                    market_ticker=ticker,
+                    prediction=prediction,
+                    implied_prob=implied,
+                    edge=abs(prediction.probability_yes - implied),
+                )
         except Exception:
             pass  # Non-critical
 
@@ -2208,8 +2218,10 @@ class TradingBot:
 
     async def shutdown(self) -> None:
         """Graceful shutdown: cancel orders, close connections, persist state."""
-        if not self._running:
+        # Not keyed on _running: the signal handler clears that before we get here
+        if self._shutdown_started:
             return
+        self._shutdown_started = True
         self._running = False
 
         logger.info("bot_shutting_down")

@@ -15,10 +15,10 @@ from src.data.kalshi_auth import KalshiAuth
 from src.data.models import (
     Market,
     Orderbook,
-    OrderbookLevel,
     OrderRequest,
     OrderResponse,
     Position,
+    parse_book_levels,
 )
 
 logger = structlog.get_logger()
@@ -178,58 +178,13 @@ class KalshiRestClient:
     async def get_orderbook(self, ticker: str) -> Orderbook:
         """Get orderbook for a market. Uses dollar-denominated fields."""
         data = await self._request("GET", f"/markets/{ticker}/orderbook")
-        ob = data.get("orderbook", data)
+        ob = data.get("orderbook_fp") or data.get("orderbook") or data
         now = datetime.now(timezone.utc)
-
-        yes_levels = []
-        no_levels = []
-
-        # Parse orderbook levels.
-        # API returns two formats:
-        #   - Dollar: "yes_dollars" / "no_dollars" as [[price_str, qty], ...]
-        #   - Cent: "yes" / "no" as [[price_cents, qty], ...]
-        # Note: API may return null instead of [] for empty sides.
-        for entry in ob.get("yes_dollars") or []:
-            if isinstance(entry, list) and len(entry) >= 2:
-                yes_levels.append(
-                    OrderbookLevel(
-                        price_dollars=Decimal(str(entry[0])),
-                        quantity=int(entry[1]),
-                    )
-                )
-
-        for entry in ob.get("no_dollars") or []:
-            if isinstance(entry, list) and len(entry) >= 2:
-                no_levels.append(
-                    OrderbookLevel(
-                        price_dollars=Decimal(str(entry[0])),
-                        quantity=int(entry[1]),
-                    )
-                )
-
-        # Fallback: parse cent-based fields
-        if not yes_levels and not no_levels:
-            for entry in ob.get("yes") or []:
-                if isinstance(entry, list) and len(entry) >= 2:
-                    yes_levels.append(
-                        OrderbookLevel(
-                            price_dollars=Decimal(str(entry[0])) / 100,
-                            quantity=int(entry[1]),
-                        )
-                    )
-            for entry in ob.get("no") or []:
-                if isinstance(entry, list) and len(entry) >= 2:
-                    no_levels.append(
-                        OrderbookLevel(
-                            price_dollars=Decimal(str(entry[0])) / 100,
-                            quantity=int(entry[1]),
-                        )
-                    )
 
         return Orderbook(
             ticker=ticker,
-            yes_levels=yes_levels,
-            no_levels=no_levels,
+            yes_levels=parse_book_levels(ob, "yes"),
+            no_levels=parse_book_levels(ob, "no"),
             timestamp=now,
         )
 
@@ -413,9 +368,9 @@ class KalshiRestClient:
             last_price=_parse_decimal(
                 m.get("last_price_dollars", m.get("last_price"))
             ),
-            volume=m.get("volume", 0),
-            volume_24h=m.get("volume_24h", 0),
-            open_interest=m.get("open_interest", 0),
+            volume=int(float(m.get("volume_fp") or m.get("volume") or 0)),
+            volume_24h=int(float(m.get("volume_24h_fp") or m.get("volume_24h") or 0)),
+            open_interest=int(float(m.get("open_interest_fp") or m.get("open_interest") or 0)),
             open_time=_parse_dt(m.get("open_time")),
             close_time=_parse_dt(m.get("close_time")),
             expiration_time=_parse_dt(m.get("expiration_time")),

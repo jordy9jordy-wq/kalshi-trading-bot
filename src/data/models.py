@@ -22,7 +22,7 @@ class OrderbookLevel(BaseModel):
     """A single price level in a Kalshi orderbook."""
 
     price_dollars: Decimal
-    quantity: int
+    quantity: float  # Kalshi sizes can be fractional
 
 
 class Orderbook(BaseModel):
@@ -80,14 +80,33 @@ class Orderbook(BaseModel):
         return None
 
     @property
-    def yes_bid_depth(self) -> int:
+    def yes_bid_depth(self) -> float:
         """Total quantity on YES bid side."""
         return sum(level.quantity for level in self.yes_levels)
 
     @property
-    def no_bid_depth(self) -> int:
+    def no_bid_depth(self) -> float:
         """Total quantity on NO bid side."""
         return sum(level.quantity for level in self.no_levels)
+
+
+def parse_book_levels(book: dict, side: str) -> list[OrderbookLevel]:
+    """Parse one side ("yes" or "no") of a Kalshi book, best bid first.
+
+    Kalshi has sent prices as "<side>_dollars_fp" or "<side>_dollars" (dollar strings)
+    and as "<side>" (cents), sorted worst price first. Empty sides may be null.
+    """
+    for key, divisor in ((f"{side}_dollars_fp", 1), (f"{side}_dollars", 1), (side, 100)):
+        levels = [
+            OrderbookLevel(
+                price_dollars=Decimal(str(entry[0])) / divisor, quantity=float(entry[1])
+            )
+            for entry in book.get(key) or []
+            if isinstance(entry, list) and len(entry) >= 2
+        ]
+        if levels:
+            return sorted(levels, key=lambda lvl: lvl.price_dollars, reverse=True)
+    return []
 
 
 class Market(BaseModel):

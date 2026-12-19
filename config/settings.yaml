@@ -13,6 +13,7 @@ kalshi:
       secondary_ws_url: "wss://ws.kraken.com/v2"
       secondary_symbol: "BTC/USD"
       chainlink_contract: "0xF4030086522a5bEEa4988F8cA5B36dbC97BeE88c"
+      chainlink_rpc_url: "https://ethereum-rpc.publicnode.com"
     - series_ticker: "KXETH15M"
       symbol: "ETH"
       primary_ws_url: "wss://ws-feed.exchange.coinbase.com"
@@ -20,6 +21,7 @@ kalshi:
       secondary_ws_url: "wss://ws.kraken.com/v2"
       secondary_symbol: "ETH/USD"
       chainlink_contract: "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419"
+      chainlink_rpc_url: "https://ethereum-rpc.publicnode.com"
 
 binance:
   ws_url: "wss://ws-feed.exchange.coinbase.com"

@@ -11,7 +11,7 @@ fits on the earlier markets, checks on the later ones, and writes:
 - data/learned_weights.json  (HeuristicModel signal weights)
 - data/calibrator.json       (isotonic probability map)
 
-Each file says whether it was ``accepted`` (beat what the bot does today on
+Each file says whether it was ``accepted`` (beat what the bot does today and the market price alone on
 the held-out markets). The bot uses them only when ``learning.use_learned_weights``
 / ``learning.use_calibrator`` are true in config/settings.yaml, and only if
 accepted. Restart the bot after refitting.
