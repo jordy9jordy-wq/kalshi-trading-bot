@@ -252,3 +252,11 @@ async def test_scorecard_script_by_move_and_session(db, tmp_path):
     by_session = run("--by", "session")
     assert "CT" in by_session and "Total net $-4.50" in by_session
     assert "Strategy scorecard" in run()
+
+
+async def test_log_tick_records_spot_source(db, sample_snapshot):
+    snap = sample_snapshot.model_copy(update={"spot_source": "secondary"})
+    await TradingBot._log_tick(_fake_bot(db, interval=10), snap)
+    await db.flush()
+    cursor = await db._db.execute("SELECT spot_source FROM ticks")
+    assert [row[0] for row in await cursor.fetchall()] == ["secondary"]

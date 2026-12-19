@@ -14,6 +14,7 @@ import pytest
 from src.bot import TradingBot
 from src.config import BinanceConfig, BotSettings, RiskConfig
 from src.data.binance_feed import BinanceFeed
+from src.data.data_hub import DataHub
 from src.data.models import Orderbook, OrderbookLevel, TradeSignal
 from src.execution.order_manager import OrderManager
 
@@ -181,3 +182,62 @@ async def test_feed_reconnects_when_socket_goes_silent(monkeypatch):
     feed._running = False
     feed._task.cancel()
     assert connects >= 2
+
+
+# --- fallback to the secondary exchange ---------------------------------------------
+
+
+def _feed(age: float | None, price: str | None = "47000") -> SimpleNamespace:
+    return SimpleNamespace(
+        seconds_since_last_tick=age,
+        latest_price=Decimal(price) if price else None,
+    )
+
+
+def _hub(primary, secondary, limit: float = 20.0) -> DataHub:
+    return DataHub(
+        None,  # type: ignore[arg-type]
+        None,  # type: ignore[arg-type]
+        feeds={"BTC": primary},
+        scanners={},
+        secondary_feeds={"BTC": secondary} if secondary else None,
+        max_spot_age_seconds=limit,
+    )
+
+
+def test_fresh_primary_is_used():
+    primary, backup = _feed(2.0), _feed(1.0)
+    assert _hub(primary, backup)._spot_feed("BTC") == (primary, "primary")
+
+
+def test_frozen_primary_falls_back_to_fresh_secondary():
+    primary, backup = _feed(6000.0, "47159.99"), _feed(1.0, "46852")
+    assert _hub(primary, backup)._spot_feed("BTC") == (backup, "secondary")
+
+
+def test_returns_to_primary_when_it_trades_again():
+    primary, backup = _feed(6000.0), _feed(1.0)
+    hub = _hub(primary, backup)
+    assert hub._spot_feed("BTC")[1] == "secondary"
+    primary.seconds_since_last_tick = 0.5
+    assert hub._spot_feed("BTC") == (primary, "primary")
+
+
+@pytest.mark.parametrize(
+    "backup",
+    [None, _feed(500.0), _feed(None), _feed(1.0, price=None)],
+    ids=["no backup", "backup stale too", "backup never ticked", "backup has no price"],
+)
+def test_no_usable_backup_keeps_stale_primary(backup):
+    # The stale guard in the strategy cycle then skips the prediction
+    primary = _feed(6000.0)
+    assert _hub(primary, backup)._spot_feed("BTC") == (primary, "primary")
+
+
+def test_fallback_off_when_limit_is_zero():
+    primary, backup = _feed(6000.0), _feed(1.0)
+    assert _hub(primary, backup, limit=0)._spot_feed("BTC") == (primary, "primary")
+
+
+def test_snapshot_says_which_exchange(sample_snapshot):
+    assert sample_snapshot.spot_source == "primary"

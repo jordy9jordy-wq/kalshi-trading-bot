@@ -206,6 +206,9 @@ class MarketSnapshot(BaseModel):
     spot_price: Decimal
     # Seconds since the spot feed last delivered a tick (None = unknown)
     spot_age_seconds: float | None = None
+    # "primary", or "secondary" when the main feed was frozen and the backup
+    # exchange's price was used instead
+    spot_source: str = "primary"
     spot_prices_1min: list[Decimal] = Field(default_factory=list)
     spot_prices_5min: list[Decimal] = Field(default_factory=list)
     spot_prices_30min: list[Decimal] = Field(default_factory=list)
