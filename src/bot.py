@@ -7,7 +7,7 @@ import asyncio
 import math
 import signal
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -24,6 +24,7 @@ from src.data.kalshi_auth import KalshiAuth
 from src.data.kalshi_client import KalshiRestClient
 from src.data.kalshi_ws import KalshiWebSocket
 from src.data.market_scanner import MarketScanner
+from src.data.models import MarketSnapshot
 from src.execution.order_manager import OrderManager
 from src.execution.position_tracker import PositionTracker
 from src.features.feature_engine import FeatureEngine
@@ -201,6 +202,9 @@ class TradingBot:
         self._calibration_map: CalibrationMap | None = None
         self._outcome_skip: set[str] = set()  # tickers whose outcome lookup failed this session
         self._load_learned_model_state()
+
+        # Last time a research tick was written, per market
+        self._last_tick_logged: dict[str, datetime] = {}
 
         # Fee schedule (single source of truth lives on EdgeDetector)
         EdgeDetector.configure_fees(
@@ -440,6 +444,51 @@ class TradingBot:
         # Wait until shutdown signal
         await asyncio.gather(*tasks)
 
+    async def _log_tick(self, snapshot: MarketSnapshot) -> None:
+        """Write a throttled market data tick (spot, quotes, book depth) for research.
+
+        Never raises: a logging failure must not interrupt trading.
+        """
+        interval = self._settings.database.tick_log_interval_seconds
+        if interval <= 0:
+            return
+        ticker = snapshot.market_ticker
+        now = snapshot.timestamp
+        last = self._last_tick_logged.get(ticker)
+        if last is not None and (now - last).total_seconds() < interval:
+            return
+        try:
+            ob = snapshot.orderbook
+            await self._db.insert_tick(
+                timestamp=now,
+                btc_price=float(snapshot.spot_price),
+                kalshi_yes_bid=float(ob.best_yes_bid) if ob.best_yes_bid is not None else None,
+                kalshi_yes_ask=float(ob.best_yes_ask) if ob.best_yes_ask is not None else None,
+                kalshi_spread=float(snapshot.spread) if snapshot.spread is not None else None,
+                market_ticker=ticker,
+                asset=FeatureEngine._extract_asset_symbol(ticker.upper()),
+                kalshi_no_bid=float(ob.best_no_bid) if ob.best_no_bid is not None else None,
+                yes_bid_depth=ob.yes_bid_depth,
+                no_bid_depth=ob.no_bid_depth,
+                yes_top_qty=ob.yes_levels[0].quantity if ob.yes_levels else None,
+                no_top_qty=ob.no_levels[0].quantity if ob.no_levels else None,
+                time_to_expiry=snapshot.time_to_expiry_seconds,
+                secondary_price=(
+                    float(snapshot.secondary_spot_price)
+                    if snapshot.secondary_spot_price is not None
+                    else None
+                ),
+            )
+            self._last_tick_logged[ticker] = now
+            if len(self._last_tick_logged) > 200:
+                # Drop markets that expired long ago
+                cutoff = now - timedelta(hours=1)
+                self._last_tick_logged = {
+                    t: ts for t, ts in self._last_tick_logged.items() if ts >= cutoff
+                }
+        except Exception:
+            logger.warning("tick_log_failed", ticker=ticker, exc_info=True)
+
     async def _strategy_loop(self) -> None:
         """Core trading loop — runs every poll_interval_seconds."""
         interval = self._settings.strategy.poll_interval_seconds
@@ -532,6 +581,8 @@ class TradingBot:
         if snapshot is None:
             ds.add_decision(self._cycle_count, "no_market", f"No snapshot for {ticker}")
             return
+
+        await self._log_tick(snapshot)
 
         ob = snapshot.orderbook
         try:

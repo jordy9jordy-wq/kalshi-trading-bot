@@ -219,6 +219,9 @@ logging:
 
 database:
   path: data/bot.db
+  # Log spot price, Kalshi quotes and order book depth every N seconds per
+  # market into the ticks table (research history only; 0 = off)
+  tick_log_interval_seconds: 10
 
 # Per-strategy scorecard: shrink or pause strategies whose own closed trades
 # (net of fees, this mode only) lose money. Only ever reduces size.
