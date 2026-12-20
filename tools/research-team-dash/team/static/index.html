@@ -30,7 +30,7 @@ button.tog[aria-pressed=true]{background:transparent;border-color:var(--accent);
 #tfbadge small{display:block;font-size:11px;font-weight:400;color:var(--dim);margin-top:3px}
 #keys{position:absolute;left:20px;bottom:34px;z-index:4;font-size:12px;color:var(--dim);background:rgba(14,17,22,.92);border:1px solid var(--line);border-radius:6px;padding:10px 14px;display:none;line-height:1.7}
 #keys b{color:var(--text);font-weight:600;display:inline-block;min-width:74px}
-#keyhint{position:absolute;left:20px;bottom:34px;z-index:3;font-size:11px;color:var(--dim);pointer-events:none}
+#keyhint{position:absolute;left:58px;bottom:38px;z-index:3;font-size:11px;color:var(--dim);pointer-events:none}
 #chartwrap{position:relative;flex:1;min-height:260px}
 #chart{position:absolute;inset:0}
 #hover{position:absolute;left:20px;top:10px;z-index:3;font-size:12px;color:var(--dim);pointer-events:none}
@@ -277,7 +277,9 @@ function showSpan(a,b){const x=L(a),y=L(b); if(x!=null&&y!=null) chart.timeScale
 // The candle size that puts a stretch of time on screen as 40 to 260 candles; the current size wins when it already fits.
 function pickTf(span){ const fits=n=>span/n>=40&&span/n<=260; if(fits(tf)) return tf;
   return TFS.slice().sort((x,y)=>Math.abs(Math.log(span/x/110))-Math.abs(Math.log(span/y/110)))[0]; }
-function focusWindow(o,c){const a=o-900,b=c+240,n=auto?pickTf(b-a):tf; if(n!==tf) setTf(n,a,b); else showSpan(a,b);}
+function focusWindow(o,c){const a=o-900,b=c+240, now=Date.now()/1000+skew; let n=auto?pickTf(b-a):tf;
+  while(now-a>HOURS[n]*3600&&TFS.indexOf(n)<TFS.length-1) n=TFS[TFS.indexOf(n)+1];   // an older window: use a size whose loaded history reaches it
+  if(n!==tf) setTf(n,a,b); else showSpan(a,b);}
 
 async function poll(){
   try{
