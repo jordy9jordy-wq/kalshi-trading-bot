@@ -76,6 +76,7 @@ select{background:var(--bg);color:var(--text);border:1px solid var(--line);borde
       <span class="sep"></span>
       <button id="tvol" class="tog" aria-pressed="true" title="BTC traded on Coinbase per candle (trade count under 1m). Brighter bars are busier than the 20 candles before them.">Volume</button>
       <button id="tkal" class="tog" aria-pressed="true" title="Kalshi market: contracts traded per candle, and resting bids within 3 cents of the best price for YES and for NO">Kalshi liquidity</button>
+      <button id="trule" class="tog" aria-pressed="true" title="Zones your drawing rules produce by themselves on 5m and 15m candles: the last candle against a move of 2 average ranges within 3 candles. Dashed outline. Your own stamps are solid.">Rule zones</button>
       <button id="tlev" class="tog" aria-pressed="true" title="Prior 5m and 15m highs above price and lows below it that have not been traded through in the last day">Highs and lows</button>
       <span id="legend"><span class="strike">━</span> Kalshi line &nbsp; ▲▼ result &nbsp; <span class="dim">│</span> window open &nbsp; <span class="strike">┊</span> minute 10</span>
     </div>
@@ -85,6 +86,7 @@ select{background:var(--bg);color:var(--text);border:1px solid var(--line);borde
     <h2>Zones</h2>
     <p class="note" id="zmsg">Hold Alt (Option) and click a candle to stamp a zone.</p>
     <div id="zones"></div>
+    <p class="note">Dashed zones are drawn by your rules without you (last candle against a move of two average ranges within three candles; that number is an assumption). Solid zones are your own stamps.</p>
     <p class="note">Tap counts follow your rules: retired on the third tap, on a 5-minute close through the far edge, or after 90 minutes untouched for 1m and 5m zones. In a year of BTC data, zones held about as often on a third tap as on a first.</p>
     <h2>Volume and liquidity</h2>
     <div id="liq"><p class="note">Waiting for data.</p></div>
@@ -114,7 +116,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 let skew=0, tf=60, wins=[], lastCandle=null, snap=null, lastSeq=0, evs=[], markers=null;
 const TFS=[10,15,60,180,300,900,3600], HTF={10:60,15:60,60:300,180:900,300:900,900:3600,3600:null}, HOURS={10:6,15:8,60:8,180:16,300:24,900:48,3600:96};
 const TFNAME={10:'10s',15:'15s',60:'1m',180:'3m',300:'5m',900:'15m',3600:'1h'};
-let zones=[], levels=[], LQ=new Map(), show={vol:true,kal:true,lev:true}, vs=null, kt=null, ky=null, kn=null;
+let zones=[], levels=[], LQ=new Map(), show={vol:true,kal:true,lev:true,rule:true}, rzones=[], vs=null, kt=null, ky=null, kn=null;
 let K=[], groups=[], auto=true, nest=true, busy=false, zt=null;   // K = the candles on screen, in real (unshifted) time
 
 const chart=LightweightCharts.createChart($('chart'),{autoSize:true,
@@ -187,20 +189,20 @@ function drawOverlay(ctx,size){
       ctx.fillStyle=`rgba(${col},.045)`; ctx.fillRect(x0+1,yh,x1-x0-2,yl-yh);
       ctx.fillStyle=`rgba(${col},.09)`; ctx.fillRect(x0+1,Math.min(yo,yc),x1-x0-2,Math.max(1,Math.abs(yc-yo)));
       ctx.strokeStyle=`rgba(${col},.5)`; ctx.lineWidth=1; ctx.strokeRect(Math.round(x0)+1.5,Math.round(Math.min(yo,yc))+.5,Math.round(x1-x0)-3,Math.max(1,Math.round(Math.abs(yc-yo)))); } }
-  for(const z of zones){                                     // stamped zones: kept in real price and time, so they sit still at every size
+  for(const z of (show.rule?rzones.map(r=>({...r,rule:true})):[]).concat(zones)){   // rule-drawn zones (dashed) under your stamped zones: kept in real price and time, so they sit still at every size
     const live=z.status==='active', l0=L(z.t0); if(l0==null) continue; let x0=XL(l0); if(x0==null) continue;
     let x1=W; if(!live&&z.status_ts){const le=L(z.status_ts), xe=le==null?null:XL(le); if(xe!=null) x1=Math.min(W,xe);}
     if(x1<0||x0>W||x1<=x0) continue; x0=Math.max(-2,x0);
     const yh=cs.priceToCoordinate(z.hi), yl=cs.priceToCoordinate(z.lo); if(yh==null||yl==null) continue;
     const col=z.kind==='demand'?'47,191,138':'239,95,107', h=Math.max(2,yl-yh);
-    ctx.fillStyle=`rgba(${col},${live?.14:.05})`; ctx.fillRect(x0,yh,x1-x0,h);
-    ctx.setLineDash(live?[]:[3,3]); ctx.strokeStyle=`rgba(${col},${live?.8:.4})`; ctx.lineWidth=1; ctx.strokeRect(Math.round(x0)+.5,Math.round(yh)+.5,Math.round(x1-x0)-1,Math.round(h)-1);
+    ctx.fillStyle=`rgba(${col},${z.rule?(live?.06:.025):live?.14:.05})`; ctx.fillRect(x0,yh,x1-x0,h);
+    ctx.setLineDash(z.rule?[6,4]:live?[]:[3,3]); ctx.strokeStyle=`rgba(${col},${z.rule?(live?.55:.3):live?.8:.4})`; ctx.lineWidth=1; ctx.strokeRect(Math.round(x0)+.5,Math.round(yh)+.5,Math.round(x1-x0)-1,Math.round(h)-1);
     const ym=Math.round((yh+yl)/2)+.5; ctx.setLineDash([2,4]); ctx.beginPath(); ctx.moveTo(x0,ym); ctx.lineTo(x1,ym); ctx.stroke(); ctx.setLineDash([]);
     const near=z.kind==='demand'?yh:yl, up=z.kind==='demand'?-1:1; ctx.fillStyle=`rgba(${col},.95)`;
     for(const t of z.tap_times){const lt=L(t), x=lt==null?null:XL(lt); if(x==null||x<0||x>W) continue; ctx.beginPath(); ctx.moveTo(x,near); ctx.lineTo(x-4,near+up*7); ctx.lineTo(x+4,near+up*7); ctx.closePath(); ctx.fill();}
     if(z.hindsight_s>900){const lc=L(z.created_ts), xc=lc==null?null:XL(lc); if(xc!=null&&xc>x0&&xc<x1){ctx.setLineDash([1,3]); ctx.strokeStyle='rgba(230,233,238,.6)'; ctx.beginPath(); ctx.moveTo(Math.round(xc)+.5,yh); ctx.lineTo(Math.round(xc)+.5,yl); ctx.stroke(); ctx.setLineDash([]);}}
     if(x1-x0>90){ctx.font='10px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif'; ctx.textBaseline='top'; ctx.fillStyle=`rgba(${col},${live?1:.6})`;
-      ctx.fillText(zlabel(z),Math.max(x0,0)+5,yh+3);} }
+      ctx.fillText((z.rule?'Rule · ':'')+zlabel(z),Math.max(x0,0)+5,yh+3);} }
   if(show.lev){                                              // prior highs and lows not yet traded through
     ctx.font='10px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif'; ctx.textBaseline='bottom'; ctx.textAlign='right';
     for(const v of levels){ const y=cs.priceToCoordinate(v.price), l0=L(v.t); if(y==null||l0==null) continue; const x0=Math.max(0,XL(l0)||0), yy=Math.round(y)+.5;
@@ -367,8 +369,8 @@ chart.subscribeClick(async p=>{ const ev=p.sourceEvent; if(!ev||!ev.altKey||!K.l
   const pick=$('ztf').value, ztf=pick==='auto'?({10:60,15:60,60:300,180:900,300:900,900:900,3600:900})[tf]:+pick;
   try{ const r=await post('/api/zones',{t,tf:ztf,anchor:$('zanchor').value}); zsay(r.duplicate?'That zone is already stamped.':`Stamped a zone from the ${TFNAME[ztf]} candle at ${hhmm(Math.floor(t/ztf)*ztf)}.`); await pollZones(); }
   catch(err){zsay('Not stamped: '+err.message,true);} });
-for(const [id,key] of [['tvol','vol'],['tkal','kal'],['tlev','lev']]) $(id).onclick=()=>{show[key]=!show[key];$(id).setAttribute('aria-pressed',show[key]); if(key==='lev') overlay.redraw(); else drawPanes();};
-async function pollLevels(){ try{ levels=(await j('/api/levels')).levels; overlay.redraw(); }catch(e){} }
+for(const [id,key] of [['tvol','vol'],['tkal','kal'],['tlev','lev'],['trule','rule']]) $(id).onclick=()=>{show[key]=!show[key];$(id).setAttribute('aria-pressed',show[key]); if(key==='lev'||key==='rule') overlay.redraw(); else drawPanes();};
+async function pollLevels(){ try{ const r=await j('/api/levels'); levels=r.levels; rzones=r.rule_zones||[]; overlay.redraw(); }catch(e){} }
 $('auto').onclick=()=>{auto=!auto;$('auto').setAttribute('aria-pressed',auto);};
 $('nest').onclick=()=>{nest=!nest;$('nest').setAttribute('aria-pressed',nest);overlay.redraw();};
 function fit(){const w=snap&&snap.window; if(w){showSpan(w.open_ts-(tf>=300?tf*60:tf===60?3600:tf*40),w.close_ts+240);} else chart.timeScale().scrollToRealTime();}

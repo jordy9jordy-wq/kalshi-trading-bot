@@ -24,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import chart_data as D
 from . import chart_zones as Z
+from . import zones as RZ
 from . import snapshot as S
 from .config import Paths
 from .readers import Readers, many
@@ -106,20 +107,42 @@ def candles(paths: Paths, tf: int, start: float, end: float, minutes: D.Minutes 
     return out
 
 
-def levels(paths: Paths, now: float, minutes: D.Minutes | None) -> list[dict]:
-    """Prior 5m and 15m highs and lows from the last day that price has not traded through. See chart_data.levels."""
-    start = now - D.LEVEL_HOURS * 3600
-    rows = _ticks(paths, 60, (int(start) // 900) * 900, now)
+RULE_KEEP = 4          # rule-drawn zones shown per side, nearest to the price first
+RULE_DEAD_S = 7200     # and zones that died in the last two hours, so a fresh break or third tap can be seen
+
+
+def structure(paths: Paths, now: float, minutes: D.Minutes | None) -> dict:
+    """Things read off the last day of candles: prior highs and lows (chart_data.levels) and the zones the owner's
+    drawing rules produce by themselves (team/zones.py, the same detector the prediction ledger uses).
+
+    Rule zones are computed fresh from candles each time and never stored here. Nothing later than `now` is read.
+    """
+    start = (int(now - D.LEVEL_HOURS * 3600) // 900) * 900
+    rows = _ticks(paths, 60, start, now)
     c1 = build_candles(rows, 60)
+    if minutes is not None:
+        minutes.load(start, now)
     by = {}
-    for tf in (60,) + D.LEVEL_TFS:
+    for tf in (60, 300, 900):
         cs = c1 if tf == 60 else build_candles(rows, tf)
-        if minutes is not None:
-            minutes.load(start, now)
-            cs = D.fill(cs, c1, tf, (int(start) // 900) * 900, now, minutes)
-        by[tf] = cs
-    fine = by.pop(60)
-    return D.levels(by, fine, now)
+        by[tf] = D.fill(cs, c1, tf, start, now, minutes) if minutes is not None else cs
+    lv = D.levels({tf: by[tf] for tf in D.LEVEL_TFS}, by[60], now)
+    rz = []
+    if by[60]:
+        price = by[60][-1]["close"]
+        zs = RZ.live_zones(by[900], by[300], by[60], now)
+        for side in ("supply", "demand"):
+            live = [z for z in zs if z["alive"] and z["side"] == side]
+            live.sort(key=lambda z: abs((z["low"] + z["high"]) / 2 - price))
+            rz += live[:RULE_KEEP]
+        dead = [z for z in zs if not z["alive"] and z["dead_ts"] and now - z["dead_ts"] <= RULE_DEAD_S]
+        rz += sorted(dead, key=lambda z: z["dead_ts"])[-6:]
+        rz = [{"id": z["id"], "kind": z["side"], "tf": z["tf"], "t0": z["base_ts"], "created_ts": z["created_ts"],
+               "lo": z["low"], "hi": z["high"], "mid": round((z["low"] + z["high"]) / 2, 2), "taps": z["taps"],
+               "tap_times": z["tap_ts"], "status": "active" if z["alive"] else "dead", "reason": z["dead_reason"],
+               "status_ts": z["dead_ts"], "unseen_s": z["gap_s"], "nested_in": z.get("nested_in")} for z in rz]
+    return {"levels": lv, "rule_zones": rz,
+            "rule": {"version": RZ.RULE_VERSION, "impulse_atr": RZ.IMPULSE_ATR, "impulse_candles": RZ.IMPULSE_CANDLES}}
 
 
 def windows(paths: Paths, start: float, end: float) -> list[dict]:
@@ -177,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
     readers: Readers = Readers(Paths())
     zones: Z.Zones = Z.Zones(Paths())
     minutes: D.Minutes | None = None  # Coinbase 1-minute candles; None keeps the dashboard off the internet
-    _levels: tuple = (0, [])
+    _structure: tuple = (0, {})
     server_version = "research-team-dash/3"
     clock_offset: float = 0.0  # only set by --as-of, to look at recorded data as if it were that moment
 
@@ -228,9 +251,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"tf": tf, "now": now, "rows": D.liquidity(self.paths.recorder_db(), tf, max(since, now - cap * 3600), now)})
             if u.path == "/api/levels":
                 key = int(now // 15)
-                if Handler._levels[0] != key:
-                    Handler._levels = (key, levels(self.paths, now, self.minutes))
-                return self._json({"now": now, "levels": Handler._levels[1]})
+                if Handler._structure[0] != key:
+                    Handler._structure = (key, structure(self.paths, now, self.minutes))
+                return self._json(dict(Handler._structure[1], now=now))
             if u.path == "/api/windows":
                 hours = min(float(q.get("hours", 6)), MAX_HOURS)
                 return self._json({"now": now, "windows": windows(self.paths, now - hours * 3600, now + 900)})

@@ -164,5 +164,44 @@ class Levels(unittest.TestCase):
         self.assertEqual([x["price"] for x in out if x["side"] == "high"], [150])
 
 
+class RuleZones(unittest.TestCase):
+    """The chart shows the zones the ledger's detector (team/zones.py) draws; it adds no rule of its own."""
+
+    def ticks(self):
+        rows, p = [], 47000.0
+        for s in range(0, 6 * 3600, 5):                       # quiet market: a small zigzag, then one sharp move up
+            m = s // 300
+            if m == 60:
+                p = 47000.0 - (s % 300) / 30.0                # a down 5m candle, the base
+            elif m in (61, 62):
+                p += 0.9                                      # then price leaves upward fast
+            else:
+                p += 0.02 if (s // 150) % 2 == 0 else -0.02
+            rows.append({"ts": T0 + s + 0.4, "price": round(p, 2), "trade_id": None})
+        return rows
+
+    def run_at(self, now):
+        from team import dash
+        rows = [r for r in self.ticks() if r["ts"] <= now]
+        keep = dash._ticks
+        dash._ticks = lambda paths, tf, start, end: [r for r in rows if start <= r["ts"] <= end]
+        try:
+            return dash.structure(None, now, None)
+        finally:
+            dash._ticks = keep
+
+    def test_zone_appears_only_after_the_move_completes(self):
+        base = T0 + 60 * 300
+        late = self.run_at(T0 + 6 * 3600 - 1)
+        mine = [z for z in late["rule_zones"] if z["tf"] == 300 and z["t0"] == base]
+        self.assertEqual(len(mine), 1)
+        z = mine[0]
+        self.assertEqual((z["kind"], z["status"]), ("demand", "active"))
+        self.assertLess(z["lo"], z["hi"])
+        self.assertGreater(z["created_ts"], base + 300)
+        self.assertEqual([x for x in self.run_at(z["created_ts"] - 30)["rule_zones"] if x["t0"] == base], [])
+        self.assertEqual(late["rule"]["impulse_atr"], 2.0)
+
+
 if __name__ == "__main__":
     unittest.main()
