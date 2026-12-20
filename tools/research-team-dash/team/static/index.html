@@ -95,6 +95,9 @@ select{background:var(--bg);color:var(--text);border:1px solid var(--line);borde
     <div id="zones"></div>
     <p class="note">Dashed zones are drawn by your rules without you (last candle against a move of two average ranges within three candles; that number is an assumption). Solid zones are your own stamps.</p>
     <p class="note">Tap counts follow your rules: retired on the third tap, on a 5-minute close through the far edge, or after 90 minutes untouched for 1m and 5m zones. In a year of BTC data, zones held about as often on a third tap as on a first.</p>
+    <h2>Late flips</h2>
+    <div id="fliplist"><p class="note">Waiting for data.</p></div>
+    <p class="note">A flip is a window whose Kalshi price was 95% or more on the losing side in its last five minutes. In a year of quotes there was about one every 14 hours, and a recent flip did not make the next window more or less likely to flip (1.72% after one, 1.79% without). Windows closing on the hour flipped least (1.23%), those closing at :15 most (2.24%). Buying either side of them lost money after fees, so this is for watching, not for timing a trade.</p>
     <h2>Volume and liquidity</h2>
     <div id="liq"><p class="note">Waiting for data.</p></div>
     <p class="note">Dotted lines mark earlier highs and lows that price has not traded through; stop orders often rest just past them. The BTC order book is not recorded yet, so their size is unknown. Fading or riding breaks of such levels lost money after fees in earlier tests.</p>
@@ -387,6 +390,7 @@ $('nest').onclick=()=>{nest=!nest;$('nest').setAttribute('aria-pressed',nest);ov
 function fit(){const w=snap&&snap.window; if(w){showSpan(w.open_ts-(tf>=300?tf*60:tf===60?3600:tf*40),w.close_ts+240);} else chart.timeScale().scrollToRealTime();}
 $('fit').onclick=fit;
 $('wins').onclick=e=>{const r=e.target.closest('.win'); if(r) focusWindow(+r.dataset.o,+r.dataset.c);};
+$('fliplist').onclick=$('wins').onclick;
 // ---- no buttons: the chart is driven by zoom, drag and keys. The hidden controls above are pressed by these keys.
 const KEYS={a:['auto','size follows zoom'],b:['nest','larger candles behind'],v:['tvol','BTC volume pane'],k:['tkal','Kalshi liquidity pane'],r:['trule','rule zones'],h:['tlev','highs and lows'],f:['fit','jump to the current window']};
 function cycle(id){const e=$(id); e.selectedIndex=(e.selectedIndex+1)%e.options.length; zsay(`${id==='ztf'?'Alt+Click stamps from':'Zone covers'}: ${e.options[e.selectedIndex].text}.`); renderKeys();}
@@ -407,7 +411,8 @@ function renderFlips(){ const r=flipInfo; if(!r) return; const now=Date.now()/10
   const fresh=r.last_flip_ts&&now-r.last_flip_ts<900;
   $('flipv').textContent=r.last_flip_ts?ago(now-r.last_flip_ts):'none seen'; $('flipv').className='v num'+(fresh?' warn':'');
   $('flips').textContent=`${r.in_span?r.in_span+' in':'none in'} the last ${r.hours}h`+(miss>0?` · ${miss} of ${r.windows_expected} windows not recorded`:'');
-  document.title=(fresh?'FLIP · ':'')+'BTC 15-minute desk'; }
+  document.title=(fresh?'FLIP · ':'')+'BTC 15-minute desk';
+  $('fliplist').innerHTML=flips.slice(-5).reverse().map(f=>`<div class="row win" data-o="${f.close_ts-900}" data-c="${f.close_ts}"><span class="num">${new Date(f.close_ts*1000).toLocaleDateString([], {month:'short',day:'numeric'})} ${hhmm(f.close_ts)}</span><span class="num warn">${Math.round(f.peak_wrong*100)}% wrong, ${f.minutes_left}m left</span><span class="${f.result==='yes'?'up':'down'}">${f.result.toUpperCase()}</span></div>`).join('')||'<p class="note">None in the recorded windows of the last two days.</p>'; }
 async function pollFlips(){ try{ const r=await j('/api/flips'); flipInfo=r; flips=r.flips; renderFlips(); overlay.redraw();
     if(flipSeen!==null&&r.last_flip_ts&&r.last_flip_ts>flipSeen){ const f=flips[flips.length-1];
       const msg=`The ${hhmm(f.close_ts)} window was ${Math.round(f.peak_wrong*100)}% on the wrong side with ${f.minutes_left}m left and settled ${f.result.toUpperCase()}.`;
