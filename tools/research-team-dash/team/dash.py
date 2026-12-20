@@ -29,10 +29,10 @@ from .config import Paths
 from .readers import Readers, many
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-TFS = (10, 15, 60, 300, 900)
+TFS = (10, 15, 60, 180, 300, 900, 3600)
 MAX_HOURS = 48.0
 # Small candles are many: a 10-second view is capped so one request never builds more than a few thousand of them.
-TF_MAX_HOURS = {10: 6.0, 15: 8.0}
+TF_MAX_HOURS = {10: 6.0, 15: 8.0, 3600: 96.0}
 TRADE_GAP_S = 5.0  # two prices further apart than this are not used to count the trades between them
 
 

@@ -64,7 +64,7 @@ select{background:var(--bg);color:var(--text);border:1px solid var(--line);borde
 <main>
   <section id="left">
     <div id="bar">
-      <button data-tf="10" aria-pressed="false">10s</button><button data-tf="15" aria-pressed="false">15s</button><button data-tf="60" aria-pressed="true">1m</button><button data-tf="300" aria-pressed="false">5m</button><button data-tf="900" aria-pressed="false">15m</button>
+      <button data-tf="10" aria-pressed="false">10s</button><button data-tf="15" aria-pressed="false">15s</button><button data-tf="60" aria-pressed="true">1m</button><button data-tf="180" aria-pressed="false">3m</button><button data-tf="300" aria-pressed="false">5m</button><button data-tf="900" aria-pressed="false">15m</button><button data-tf="3600" aria-pressed="false">1h</button>
       <span class="sep"></span>
       <button id="auto" class="tog" aria-pressed="true" title="Zooming in or out changes the candle size by itself. Turn off to hold the size you picked.">Auto size</button>
       <button id="nest" class="tog" aria-pressed="true" title="Draw the next larger candles as outlines behind the candles">Larger candles behind</button>
@@ -112,8 +112,8 @@ const cents=v=>v==null?'--':(v*100).toFixed(1)+'¢';
 const hhmm=ts=>new Date(ts*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let skew=0, tf=60, wins=[], lastCandle=null, snap=null, lastSeq=0, evs=[], markers=null;
-const TFS=[10,15,60,300,900], HTF={10:60,15:60,60:300,300:900,900:null}, HOURS={10:6,15:8,60:8,300:24,900:48};
-const TFNAME={10:'10s',15:'15s',60:'1m',300:'5m',900:'15m'};
+const TFS=[10,15,60,180,300,900,3600], HTF={10:60,15:60,60:300,180:900,300:900,900:3600,3600:null}, HOURS={10:6,15:8,60:8,180:16,300:24,900:48,3600:96};
+const TFNAME={10:'10s',15:'15s',60:'1m',180:'3m',300:'5m',900:'15m',3600:'1h'};
 let zones=[], levels=[], LQ=new Map(), show={vol:true,kal:true,lev:true}, vs=null, kt=null, ky=null, kn=null;
 let K=[], groups=[], auto=true, nest=true, busy=false, zt=null;   // K = the candles on screen, in real (unshifted) time
 
@@ -248,7 +248,7 @@ function drawStrike(){
 }
 function drawWindows(){
   drawStrike();
-  const m=wins.filter(w=>w.result).map(w=>({time:Math.floor((w.close_ts-1)/tf)*tf+OFF,position:w.result==='yes'?'belowBar':'aboveBar',
+  const m=(tf>900?[]:wins.filter(w=>w.result)).map(w=>({time:Math.floor((w.close_ts-1)/tf)*tf+OFF,position:w.result==='yes'?'belowBar':'aboveBar',
      color:w.result==='yes'?'#2fbf8a':'#ef5f6b',shape:w.result==='yes'?'arrowUp':'arrowDown',text:tf===60?(w.result==='yes'?'YES':'NO'):''}));
   if(markers) markers.setMarkers(m); else markers=LightweightCharts.createSeriesMarkers(cs,m);
   $('wins').innerHTML=wins.slice(-9).reverse().map(w=>`<div class="row win" data-o="${w.open_ts}" data-c="${w.close_ts}"><span class="num">${hhmm(w.open_ts)} to ${hhmm(w.close_ts)}</span><span class="num strike">${usd(w.strike)}</span><span class="${w.result==='yes'?'up':w.result==='no'?'down':'dim'}">${w.result?(w.result==='yes'?'YES':'NO'):'open'}</span></div>`).join('')||'<p class="note">No windows in range.</p>';
@@ -364,7 +364,7 @@ $('zones').onclick=async e=>{ const row=e.target.closest('.zrow'); if(!row) retu
   try{ await post(`/api/zones/${row.dataset.id}/${b.dataset.a}`); zsay(b.dataset.a==='delete'?'Zone deleted.':'Zone updated.'); await pollZones(); }catch(err){zsay(err.message,true);} };
 chart.subscribeClick(async p=>{ const ev=p.sourceEvent; if(!ev||!ev.altKey||!K.length) return;
   const t=p.logical!=null?T(p.logical):(p.time!=null?p.time-OFF:null); if(t==null) return;
-  const pick=$('ztf').value, ztf=pick==='auto'?({10:60,15:60,60:300,300:900,900:900})[tf]:+pick;
+  const pick=$('ztf').value, ztf=pick==='auto'?({10:60,15:60,60:300,180:900,300:900,900:900,3600:900})[tf]:+pick;
   try{ const r=await post('/api/zones',{t,tf:ztf,anchor:$('zanchor').value}); zsay(r.duplicate?'That zone is already stamped.':`Stamped a zone from the ${TFNAME[ztf]} candle at ${hhmm(Math.floor(t/ztf)*ztf)}.`); await pollZones(); }
   catch(err){zsay('Not stamped: '+err.message,true);} });
 for(const [id,key] of [['tvol','vol'],['tkal','kal'],['tlev','lev']]) $(id).onclick=()=>{show[key]=!show[key];$(id).setAttribute('aria-pressed',show[key]); if(key==='lev') overlay.redraw(); else drawPanes();};

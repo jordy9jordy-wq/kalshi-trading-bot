@@ -33,12 +33,12 @@ def merge(cs, tf):
 
 class Candles(unittest.TestCase):
     def test_sizes(self):
-        self.assertEqual(TFS, (10, 15, 60, 300, 900))
+        self.assertEqual(TFS, (10, 15, 60, 180, 300, 900, 3600))
 
     def test_larger_equals_smaller_put_together(self):
         rows = ticks(1797660000, 3 * 3600)
         built = {tf: build_candles(rows, tf) for tf in TFS}
-        for small, big in ((10, 60), (15, 60), (60, 300), (300, 900), (10, 900), (15, 300)):
+        for small, big in ((10, 60), (15, 60), (60, 180), (60, 300), (180, 900), (300, 900), (10, 900), (15, 300), (900, 3600), (180, 3600)):
             self.assertEqual(merge(built[small], big), built[big], "%s -> %s" % (small, big))
 
     def test_trade_count_is_exact_without_gaps(self):
