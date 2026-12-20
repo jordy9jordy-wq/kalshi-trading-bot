@@ -164,6 +164,51 @@ class Levels(unittest.TestCase):
         self.assertEqual([x["price"] for x in out if x["side"] == "high"], [150])
 
 
+class LateFlips(unittest.TestCase):
+    def book(self, close, mids):
+        """One row a second for the last five minutes; mids[m] is the mid during minute m before the close."""
+        return [{"ts": close - left + 0.5, "yes_bid": mids[(left - 1) // 60 + 1] - 0.005, "yes_ask": mids[(left - 1) // 60 + 1] + 0.005}
+                for left in range(300, 0, -1) if (left - 1) // 60 + 1 in mids]
+
+    def test_flip_needs_95_on_the_losing_side_at_a_minute_end(self):
+        c = T0 + 900
+        up = self.book(c, {5: 0.60, 4: 0.90, 3: 0.97, 2: 0.80, 1: 0.10})
+        f = D.flip_of(up, c, "no")
+        self.assertEqual((f["flip"], f["peak_wrong"], f["minutes_left"]), (True, 0.97, 3))
+        self.assertFalse(D.flip_of(up, c, "yes")["flip"])              # it was never 95% against YES
+        self.assertFalse(D.flip_of(self.book(c, {5: .6, 4: .9, 3: .94, 2: .8, 1: .1}), c, "no")["flip"])
+        down = self.book(c, {5: 0.5, 4: 0.2, 3: 0.04, 2: 0.03, 1: 0.6})
+        f = D.flip_of(down, c, "yes")
+        self.assertEqual((f["flip"], f["peak_wrong"], f["minutes_left"]), (True, 0.97, 2))
+
+    def test_unrecorded_window_is_not_called_no_flip(self):
+        c = T0 + 900
+        f = D.flip_of(self.book(c, {5: 0.99, 4: 0.99}), c, "no")
+        self.assertEqual((f["seen"], f["flip"]), (False, False))
+        self.assertFalse(D.flip_of([], c, "yes")["seen"])
+
+    def test_recent_counts_only_closed_settled_windows(self):
+        d = tempfile.mkdtemp()
+        db = os.path.join(d, "live_v2_202612.db")
+        con = sqlite3.connect(db)
+        con.execute("CREATE TABLE book (ts_recv REAL, ticker TEXT, yes_bid REAL, yes_ask REAL)")
+        wins = []
+        for i, (res, mid) in enumerate((("no", 0.97), ("yes", 0.97), (None, 0.97), ("no", 0.97))):
+            close = T0 + 900 * (i + 1)
+            wins.append({"ticker": "W%d" % i, "open_ts": close - 900, "close_ts": close, "result": res})
+            for r in self.book(close, {m: mid for m in range(1, 6)}):
+                con.execute("INSERT INTO book VALUES (?,?,?,?)", (r["ts"], "W%d" % i, r["yes_bid"], r["yes_ask"]))
+        con.commit(); con.close()
+        fl = D.Flips()
+        r = fl.recent(db, wins, T0 + 900 * 3 + 10)                     # the fourth window has not closed yet
+        self.assertEqual([f["ticker"] for f in r["flips"]], ["W0"])
+        self.assertEqual((r["last_flip_ts"], r["in_span"], r["windows_seen"], r["windows_expected"]), (T0 + 900, 1, 2, 56))
+        self.assertNotIn("W2", fl.done)                                # no result yet: asked again next time
+        r = fl.recent(db, wins, T0 + 900 * 4 + 10)
+        self.assertEqual([f["ticker"] for f in r["flips"]], ["W0", "W3"])
+        self.assertEqual(fl.recent(db, wins, T0 + 900 * 4 + 10 + 15 * 3600)["in_span"], 0)   # both older than 14 hours
+
+
 class RuleZones(unittest.TestCase):
     """The chart shows the zones the ledger's detector (team/zones.py) draws; it adds no rule of its own."""
 

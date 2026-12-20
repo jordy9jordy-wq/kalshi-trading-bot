@@ -25,7 +25,12 @@ button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);co
 #legend{margin-left:auto;color:var(--dim);font-size:12px}
 .sep{width:1px;height:20px;background:var(--line);margin:0 6px}
 button.tog[aria-pressed=true]{background:transparent;border-color:var(--accent);color:var(--accent);font-weight:500}
-#bar{flex-wrap:wrap}
+#bar{display:none}
+#tfbadge{position:absolute;right:92px;bottom:34px;z-index:3;pointer-events:none;text-align:right;font-size:26px;font-weight:600;color:rgba(230,233,238,.85);line-height:1}
+#tfbadge small{display:block;font-size:11px;font-weight:400;color:var(--dim);margin-top:3px}
+#keys{position:absolute;left:20px;bottom:34px;z-index:4;font-size:12px;color:var(--dim);background:rgba(14,17,22,.92);border:1px solid var(--line);border-radius:6px;padding:10px 14px;display:none;line-height:1.7}
+#keys b{color:var(--text);font-weight:600;display:inline-block;min-width:74px}
+#keyhint{position:absolute;left:20px;bottom:34px;z-index:3;font-size:11px;color:var(--dim);pointer-events:none}
 #chartwrap{position:relative;flex:1;min-height:260px}
 #chart{position:absolute;inset:0}
 #hover{position:absolute;left:20px;top:10px;z-index:3;font-size:12px;color:var(--dim);pointer-events:none}
@@ -59,6 +64,7 @@ select{background:var(--bg);color:var(--text);border:1px solid var(--line);borde
   <div class="stat"><div class="k">Kalshi YES price</div><div class="v num" id="yes">--</div><div class="s num" id="no"></div></div>
   <div class="stat"><div class="k">Lab fair value</div><div class="v num" id="labp">--</div><div class="s" id="labs"></div></div>
   <div class="stat"><div class="k">Bot model</div><div class="v num" id="botp">--</div><div class="s" id="bots"></div></div>
+  <div class="stat" id="flipstat"><div class="k">Last late flip</div><div class="v num" id="flipv">--</div><div class="s" id="flips"></div></div>
   <div class="stat"><div class="k">Settlement avg (BRTI 60s)</div><div class="v num" id="brti">--</div><div class="s" id="brtis"></div></div>
 </header>
 <main>
@@ -80,11 +86,12 @@ select{background:var(--bg);color:var(--text);border:1px solid var(--line);borde
       <button id="tlev" class="tog" aria-pressed="true" title="Prior 5m and 15m highs above price and lows below it that have not been traded through in the last day">Highs and lows</button>
       <span id="legend"><span class="strike">━</span> Kalshi line &nbsp; ▲▼ result &nbsp; <span class="dim">│</span> window open &nbsp; <span class="strike">┊</span> minute 10</span>
     </div>
-    <div id="chartwrap"><div id="hover" class="num"></div><div id="gapnote"></div><div id="chart"></div></div>
+    <div id="chartwrap"><div id="hover" class="num"></div><div id="gapnote"></div><div id="chart"></div>
+      <div id="tfbadge" class="num"></div><div id="keyhint">press ? for keys</div><div id="keys"></div></div>
   </section>
   <aside>
     <h2>Zones</h2>
-    <p class="note" id="zmsg">Hold Alt (Option) and click a candle to stamp a zone.</p>
+    <p class="note" id="zmsg">Hold Alt (Option) and click a candle to stamp a zone. Press ? on the chart for all keys.</p>
     <div id="zones"></div>
     <p class="note">Dashed zones are drawn by your rules without you (last candle against a move of two average ranges within three candles; that number is an assumption). Solid zones are your own stamps.</p>
     <p class="note">Tap counts follow your rules: retired on the third tap, on a 5-minute close through the far edge, or after 90 minutes untouched for 1m and 5m zones. In a year of BTC data, zones held about as often on a third tap as on a first.</p>
@@ -116,7 +123,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 let skew=0, tf=60, wins=[], lastCandle=null, snap=null, lastSeq=0, evs=[], markers=null;
 const TFS=[10,15,60,180,300,900,3600], HTF={10:60,15:60,60:300,180:900,300:900,900:3600,3600:null}, HOURS={10:6,15:8,60:8,180:16,300:24,900:48,3600:96};
 const TFNAME={10:'10s',15:'15s',60:'1m',180:'3m',300:'5m',900:'15m',3600:'1h'};
-let zones=[], levels=[], LQ=new Map(), show={vol:true,kal:true,lev:true,rule:true}, rzones=[], vs=null, kt=null, ky=null, kn=null;
+let zones=[], levels=[], LQ=new Map(), show={vol:true,kal:true,lev:true,rule:true}, rzones=[], flips=[], flipInfo=null, flipSeen=null, vs=null, kt=null, ky=null, kn=null;
 let K=[], groups=[], auto=true, nest=true, busy=false, zt=null;   // K = the candles on screen, in real (unshifted) time
 
 const chart=LightweightCharts.createChart($('chart'),{autoSize:true,
@@ -219,6 +226,9 @@ function drawOverlay(ctx,size){
     for(const w of wins){ line(w.open_ts,[],'rgba(139,149,163,.55)',wide?hhmm(w.open_ts):'');
       if(roomy) line(w.open_ts+600,[4,4],'rgba(242,184,75,.75)',wide?'min 10':''); }
     const last=wins[wins.length-1]; if(last) line(last.close_ts,[],'rgba(139,149,163,.55)',wide?'close':'');
+    for(const f of flips){ const l=L(f.close_ts); if(l==null) continue; const x=X(l); if(x==null||x<0||x>W) continue;       // windows that flipped late
+      ctx.setLineDash([]); ctx.fillStyle='rgba(242,184,75,.95)'; ctx.textAlign='right'; ctx.fillText(`flip ${Math.round(f.peak_wrong*100)}% wrong, ${f.minutes_left}m left`,x-4,48); ctx.textAlign='left';
+      ctx.strokeStyle='rgba(242,184,75,.9)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(Math.round(x),0); ctx.lineTo(Math.round(x),62); ctx.stroke(); ctx.lineWidth=1; }
     ctx.setLineDash([]); }
   ctx.restore();
 }
@@ -336,13 +346,14 @@ chart.subscribeCrosshairMove(p=>{
     const r=LQ.get(t); if(r) s+=`   ·   Kalshi ${r.traded_yes!=null?Math.round(r.traded_yes+r.traded_no).toLocaleString()+' traded, ':''}bids YES ${r.yes_3c==null?'--':Math.round(r.yes_3c).toLocaleString()} / NO ${r.no_3c==null?'--':Math.round(r.no_3c).toLocaleString()}`; }
   if(w&&w.strike!=null){const x=d.close-w.strike; s+=`   ·   ${x>=0?'+':'−'}${usd(Math.abs(x)).slice(1)} vs that window's line`+(w.result?`   ·   settled ${w.result.toUpperCase()}`:'');}
   $('hover').textContent=s;});
-function press(){document.querySelectorAll('[data-tf]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.tf===tf));}
+function press(){document.querySelectorAll('[data-tf]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.tf===tf)); badge();}
+function badge(){ $('tfbadge').innerHTML=`${TFNAME[tf]}<small>${auto?'size follows zoom':'size held'}</small>`; }
 // Change candle size and keep the same stretch of time on screen (a, b in real seconds).
 async function setTf(n,a,b){ if(busy) return; busy=true; try{ tf=n; press(); await loadAll(); if(a!=null) showSpan(a,b); else fit(); }
   finally{ setTimeout(()=>{busy=false;},300); } }
 document.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{const r=chart.timeScale().getVisibleLogicalRange(); const a=r?T(r.from):null, z=r?T(r.to):null;
   const n=+b.dataset.tf, bars=a!=null?(z-a)/n:0;
-  if(bars<40||bars>260){auto=false;$('auto').setAttribute('aria-pressed',false);}   // a hand-picked size outside the auto range is held
+  if(bars<40||bars>260){auto=false;$('auto').setAttribute('aria-pressed',false);badge();}   // a hand-picked size outside the auto range is held
   setTf(n, bars>=20&&bars<=1500?a:null, z);});
 // Zoom that changes candle size: aim for 40 to 260 candles on screen, step to the next size when outside that.
 chart.timeScale().subscribeVisibleLogicalRangeChange(r=>{ if(!auto||busy||!r||!K.length) return; clearTimeout(zt);
@@ -371,13 +382,42 @@ chart.subscribeClick(async p=>{ const ev=p.sourceEvent; if(!ev||!ev.altKey||!K.l
   catch(err){zsay('Not stamped: '+err.message,true);} });
 for(const [id,key] of [['tvol','vol'],['tkal','kal'],['tlev','lev'],['trule','rule']]) $(id).onclick=()=>{show[key]=!show[key];$(id).setAttribute('aria-pressed',show[key]); if(key==='lev'||key==='rule') overlay.redraw(); else drawPanes();};
 async function pollLevels(){ try{ const r=await j('/api/levels'); levels=r.levels; rzones=r.rule_zones||[]; overlay.redraw(); }catch(e){} }
-$('auto').onclick=()=>{auto=!auto;$('auto').setAttribute('aria-pressed',auto);};
+$('auto').onclick=()=>{auto=!auto;$('auto').setAttribute('aria-pressed',auto);badge();};
 $('nest').onclick=()=>{nest=!nest;$('nest').setAttribute('aria-pressed',nest);overlay.redraw();};
 function fit(){const w=snap&&snap.window; if(w){showSpan(w.open_ts-(tf>=300?tf*60:tf===60?3600:tf*40),w.close_ts+240);} else chart.timeScale().scrollToRealTime();}
 $('fit').onclick=fit;
 $('wins').onclick=e=>{const r=e.target.closest('.win'); if(r) focusWindow(+r.dataset.o,+r.dataset.c);};
-(async()=>{try{await loadAll();}catch(e){$('tick').textContent='cannot load candles: '+e.message;} await poll(); fit(); pollEvents();
-  setInterval(poll,2000); setInterval(tickClock,250); setInterval(pollEvents,5000); pollZones(); setInterval(pollZones,5000); pollLevels(); setInterval(pollLevels,15000);})();
+// ---- no buttons: the chart is driven by zoom, drag and keys. The hidden controls above are pressed by these keys.
+const KEYS={a:['auto','size follows zoom'],b:['nest','larger candles behind'],v:['tvol','BTC volume pane'],k:['tkal','Kalshi liquidity pane'],r:['trule','rule zones'],h:['tlev','highs and lows'],f:['fit','jump to the current window']};
+function cycle(id){const e=$(id); e.selectedIndex=(e.selectedIndex+1)%e.options.length; zsay(`${id==='ztf'?'Alt+Click stamps from':'Zone covers'}: ${e.options[e.selectedIndex].text}.`); renderKeys();}
+function renderKeys(){ const on=id=>$(id).getAttribute('aria-pressed')==='true'?'on':'off';
+  $('keys').innerHTML=`<div><b>scroll</b> zoom; the candle size follows (10s to 1h)</div><div><b>drag</b> move through time</div><div><b>1 to 7</b> pick a size: 10s 15s 1m 3m 5m 15m 1h</div>`
+   +Object.entries(KEYS).map(([k,[id,t]])=>`<div><b>${k.toUpperCase()}</b> ${t}${id==='fit'?'':' ('+on(id)+')'}</div>`).join('')
+   +`<div><b>Alt+Click</b> stamp a zone</div><div><b>Z</b> stamp from: ${esc($('ztf').selectedOptions[0].text)}</div><div><b>X</b> zone covers: ${esc($('zanchor').selectedOptions[0].text)}</div>`
+   +`<div><b>?</b> show or hide this list</div><div style="margin-top:6px"><span class="strike">━</span> Kalshi line · ▲▼ result · <span class="dim">│</span> window open · <span class="strike">┊</span> minute 10 · <span class="strike">▌</span> late flip</div>`; }
+document.addEventListener('keydown',e=>{ if(e.metaKey||e.ctrlKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; const k=e.key.toLowerCase();
+  if(k==='?'||k==='/'){const el=$('keys'), open=el.style.display==='block'; renderKeys(); el.style.display=open?'none':'block'; $('keyhint').style.display=open?'':'none'; return;}
+  if(k==='escape'){$('keys').style.display='none'; $('keyhint').style.display=''; return;}
+  if(k>='1'&&k<='7'){const b=document.querySelector(`[data-tf="${TFS[+k-1]}"]`); if(b) b.click(); return;}
+  if(k==='z') return cycle('ztf'); if(k==='x') return cycle('zanchor');
+  if(KEYS[k]){ $(KEYS[k][0]).click(); renderKeys(); } });
+// ---- late flips: a window whose Kalshi price was 95% or more on the losing side in its last five minutes.
+const ago=s=>s<3600?Math.max(0,Math.round(s/60))+'m ago':Math.floor(s/3600)+'h '+String(Math.round(s%3600/60)).padStart(2,'0')+'m ago';
+function renderFlips(){ const r=flipInfo; if(!r) return; const now=Date.now()/1000+skew, miss=r.windows_expected-r.windows_seen;
+  const fresh=r.last_flip_ts&&now-r.last_flip_ts<900;
+  $('flipv').textContent=r.last_flip_ts?ago(now-r.last_flip_ts):'none seen'; $('flipv').className='v num'+(fresh?' warn':'');
+  $('flips').textContent=`${r.in_span?r.in_span+' in':'none in'} the last ${r.hours}h`+(miss>0?` · ${miss} of ${r.windows_expected} windows not recorded`:'');
+  document.title=(fresh?'FLIP · ':'')+'BTC 15-minute desk'; }
+async function pollFlips(){ try{ const r=await j('/api/flips'); flipInfo=r; flips=r.flips; renderFlips(); overlay.redraw();
+    if(flipSeen!==null&&r.last_flip_ts&&r.last_flip_ts>flipSeen){ const f=flips[flips.length-1];
+      const msg=`The ${hhmm(f.close_ts)} window was ${Math.round(f.peak_wrong*100)}% on the wrong side with ${f.minutes_left}m left and settled ${f.result.toUpperCase()}.`;
+      zsay('Late flip: '+msg); try{ if(window.Notification&&Notification.permission==='granted') new Notification('Late flip on Kalshi BTC 15m',{body:msg}); }catch(e){} }
+    flipSeen=r.last_flip_ts||0; }catch(e){} }
+// The browser only lets a page ask for notifications after you click or press a key on it, so the first one asks.
+const askNotify=()=>{ try{ if(window.Notification&&Notification.permission==='default') Notification.requestPermission(); }catch(e){} };
+document.addEventListener('pointerdown',askNotify,{once:true}); document.addEventListener('keydown',askNotify,{once:true});
+(async()=>{press(); try{await loadAll();}catch(e){$('tick').textContent='cannot load candles: '+e.message;} await poll(); fit(); pollEvents();
+  setInterval(poll,2000); setInterval(tickClock,250); setInterval(pollEvents,5000); pollZones(); setInterval(pollZones,5000); pollLevels(); setInterval(pollLevels,15000); pollFlips(); setInterval(pollFlips,20000); setInterval(renderFlips,15000);})();
 </script>
 </body>
 </html>

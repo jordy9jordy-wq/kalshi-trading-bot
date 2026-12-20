@@ -201,6 +201,7 @@ class Handler(BaseHTTPRequestHandler):
     zones: Z.Zones = Z.Zones(Paths())
     minutes: D.Minutes | None = None  # Coinbase 1-minute candles; None keeps the dashboard off the internet
     _structure: tuple = (0, {})
+    flips: D.Flips = D.Flips()
     server_version = "research-team-dash/3"
     clock_offset: float = 0.0  # only set by --as-of, to look at recorded data as if it were that moment
 
@@ -249,6 +250,8 @@ class Handler(BaseHTTPRequestHandler):
                 cap = TF_MAX_HOURS.get(tf, MAX_HOURS)
                 since = float(q["since"]) if "since" in q else now - min(float(q.get("hours", 6)), cap) * 3600
                 return self._json({"tf": tf, "now": now, "rows": D.liquidity(self.paths.recorder_db(), tf, max(since, now - cap * 3600), now)})
+            if u.path == "/api/flips":
+                return self._json(dict(self.flips.recent(self.paths.recorder_db(), windows(self.paths, now - MAX_HOURS * 3600, now), now), now=now))
             if u.path == "/api/levels":
                 key = int(now // 15)
                 if Handler._structure[0] != key:

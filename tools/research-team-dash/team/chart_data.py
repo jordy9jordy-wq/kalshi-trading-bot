@@ -26,6 +26,9 @@ PIVOT_SIDE = 2       # a high counts as a swing high when the 2 candles on each 
 LEVEL_TFS = (300, 900)
 LEVEL_HOURS = 24.0
 LEVEL_TOL = 0.0003   # highs within 0.03% of each other are shown as one level
+FLIP_WRONG = 0.95    # a flip: the market's mid price was at least 95% on the side that lost ...
+FLIP_LAST_S = 300    # ... at the end of one of the last 5 minutes before the close
+FLIP_MIN_MINUTES = 3 # a window with fewer recorded minutes than this in that stretch is "not seen", not "no flip"
 
 
 def _get(start: int, end: int) -> list:
@@ -223,3 +226,59 @@ def levels(by_tf: dict[int, list[dict]], fine: list[dict], now: float, keep: int
             out.append({"side": g["side"], "price": g["price"], "t": g["t"], "tf": g["tf"], "count": g["count"],
                         "away": round(abs(g["price"] - price), 2)})
     return out
+
+
+def flip_of(rows: list[dict], close_ts: float, result: str) -> dict:
+    """Whether one settled window was a late flip, from its Kalshi book rows ({"ts", "yes_bid", "yes_ask"}).
+
+    The same test as the one-year catalog (late_flips.csv): the mid quote at the end of each of the last five
+    minutes, against the side that lost. `seen` is False when too few of those minutes were recorded to say.
+    """
+    last = {}
+    for r in rows:
+        left = close_ts - r["ts"]
+        if 0 < left <= FLIP_LAST_S and r["yes_bid"] is not None and r["yes_ask"] is not None:
+            m = int((left - 1e-9) // 60) + 1                      # 1 = the final minute
+            if m not in last or r["ts"] > last[m][0]:
+                last[m] = (r["ts"], (r["yes_bid"] + r["yes_ask"]) / 2)
+    if len(last) < FLIP_MIN_MINUTES:
+        return {"seen": False, "flip": False, "peak_wrong": None, "minutes_left": None}
+    wrong = {m: (1 - mid if result == "yes" else mid) for m, (_, mid) in last.items()}
+    m = max(wrong, key=lambda k: (wrong[k], -k))
+    return {"seen": True, "flip": wrong[m] >= FLIP_WRONG, "peak_wrong": round(wrong[m], 4), "minutes_left": m}
+
+
+class Flips:
+    """Late flips among recently settled windows. A settled window never changes, so each is worked out once."""
+
+    def __init__(self) -> None:
+        self.done: dict[str, dict] = {}
+        self._lock = threading.Lock()
+
+    def recent(self, db: str | None, windows: list[dict], now: float, hours: float = 14.0) -> dict:
+        """`windows` as dash.windows gives them (ticker, open_ts, close_ts, result). Only closed windows count."""
+        out = []
+        for w in windows:
+            if w["close_ts"] > now or not db:
+                continue
+            with self._lock:
+                e = self.done.get(w["ticker"])
+            if e is None:
+                if w.get("result") not in ("yes", "no"):
+                    out.append({"ticker": w["ticker"], "close_ts": w["close_ts"], "result": None, "seen": False,
+                                "flip": False, "peak_wrong": None, "minutes_left": None})
+                    continue
+                rows = many(db, "SELECT ts_recv AS ts, yes_bid, yes_ask FROM book WHERE ticker = ? AND ts_recv >= ? "
+                                "AND ts_recv < ? ORDER BY ts_recv", (w["ticker"], w["close_ts"] - FLIP_LAST_S, w["close_ts"]))
+                e = dict(flip_of(rows, w["close_ts"], w["result"]), ticker=w["ticker"], close_ts=w["close_ts"],
+                         result=w["result"])
+                with self._lock:
+                    self.done[w["ticker"]] = e
+            out.append(e)
+        flips = [e for e in out if e["flip"]]
+        span = [e for e in out if e["close_ts"] > now - hours * 3600]
+        last = max((e["close_ts"] for e in flips), default=None)
+        return {"hours": hours, "flips": flips, "last_flip_ts": last,
+                "in_span": sum(1 for e in span if e["flip"]),
+                "windows_expected": int(hours * 4), "windows_seen": sum(1 for e in span if e["seen"]),
+                "rule": {"wrong": FLIP_WRONG, "last_s": FLIP_LAST_S}}
