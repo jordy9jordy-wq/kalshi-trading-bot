@@ -126,7 +126,6 @@ class TestConsensusGate:
     def test_disagreeing_signals_dampened(self):
         """When signals split roughly 50/50, adjustment should be dampened vs undampened."""
         model_dampened = HeuristicModel()
-        model_raw = HeuristicModel()
         # Mix of bullish and bearish signals — near 50/50 split
         fv = self._make_feature_vector(
             momentum_15s=0.005,   # bullish
@@ -202,7 +201,7 @@ class TestEMASnap:
         model = HeuristicModel()
         # First call: establish baseline
         fv_neutral = self._make_feature_vector()
-        r1 = model.predict(fv_neutral)
+        model.predict(fv_neutral)
         # Second call: slightly bullish (small change)
         fv_slight = self._make_feature_vector(
             momentum_15s=0.002,
@@ -347,7 +346,7 @@ class TestQualityScoreGate:
             confidence=0.60,       # Low confidence
             model_name="test",
         )
-        signal = detector.detect(prediction, sample_snapshot)
+        detector.detect(prediction, sample_snapshot)
         # quality_score = (net_edge/min_threshold)*0.5 + (0.60)*0.5
         # With ~0.10 net edge and 0.03 threshold: (3.33)*0.5 + 0.30 = ~1.97
         # Actually net_edge after fees is smaller. If it passes edge but quality_score < 1.20

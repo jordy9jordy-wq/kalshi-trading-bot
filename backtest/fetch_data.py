@@ -21,6 +21,8 @@ BINANCE_URLS = [
 CACHE_DIR = Path("data/candles")
 MS_PER_MINUTE = 60_000
 MS_PER_DAY = 86_400_000
+MINUTES_PER_DAY = 1440
+MAX_FETCH_TRIES = 4
 CANDLES_PER_REQUEST = 1000
 REQUEST_DELAY_S = 0.25  # 250ms between requests to respect rate limits
 
@@ -58,7 +60,7 @@ async def fetch_candles(
         cache_file = CACHE_DIR / f"{symbol}_{day_date}.csv"
         if cache_file.exists():
             df = pd.read_csv(cache_file, parse_dates=["timestamp"])
-            if len(df) > 0:
+            if len(df) >= MINUTES_PER_DAY:
                 all_frames.append(df)
                 continue
 
@@ -69,7 +71,10 @@ async def fetch_candles(
         day_candles = await _fetch_day(symbol, day_start_ms, day_end_ms)
         if day_candles:
             df = _candles_to_dataframe(day_candles)
-            df.to_csv(cache_file, index=False)
+            if len(df) >= MINUTES_PER_DAY:
+                df.to_csv(cache_file, index=False)
+            else:
+                print(f"  Warning: {day_date} has {len(df)} of {MINUTES_PER_DAY} minutes, not cached")
             all_frames.append(df)
 
     if not all_frames:
@@ -142,6 +147,7 @@ async def _fetch_day(
             print("  Warning: No working Binance API endpoint found")
             return []
 
+        failures = 0
         while current_start < end_ms:
             params = {
                 "symbol": symbol,
@@ -162,9 +168,14 @@ async def _fetch_day(
                     resp.raise_for_status()
                     candles = await resp.json()
             except Exception as e:
-                print(f"  Warning: Binance API error: {e}")
-                break
+                failures += 1
+                print(f"  Warning: Binance API error ({failures}/{MAX_FETCH_TRIES}): {e}")
+                if failures >= MAX_FETCH_TRIES:
+                    raise
+                await asyncio.sleep(2**failures)
+                continue
 
+            failures = 0
             if not candles:
                 break
 

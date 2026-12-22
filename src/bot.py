@@ -1645,6 +1645,7 @@ class TradingBot:
             exit_price=sell_price,
             pnl=float(pnl),
             fee=float(sell_fee),
+            entry_fees=float(entry_fees),
             spot_price=spot,
             strike=strike,
             mode=self._settings.mode,

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
-from decimal import Decimal
 
 import structlog
 
@@ -14,6 +13,7 @@ from src.data.database import Database
 from src.data.kalshi_auth import KalshiAuth
 from src.data.kalshi_client import KalshiRestClient
 from src.data.market_scanner import MarketScanner
+from src.data.outcomes import parse_market_outcome
 
 logger = structlog.get_logger()
 
@@ -135,19 +135,14 @@ class DataCollector:
                     if ticker not in self._scanner.active_markets:
                         # Market may have settled
                         try:
-                            market = await self._kalshi.get_market(ticker)
-                            if market.status in ("settled", "closed"):
-                                await self._db.insert_outcome(
-                                    market_ticker=ticker,
-                                    btc_open=None,
-                                    btc_close=None,
-                                    result=market.status,
-                                    settlement_time=datetime.now(timezone.utc),
-                                )
+                            market = await self._kalshi.get_market_raw(ticker)
+                            outcome = parse_market_outcome(market)
+                            if outcome is not None:
+                                await self._db.insert_outcome(**outcome)
                                 tracked_tickers.discard(ticker)
                                 logger.info("outcome_recorded", ticker=ticker)
                         except Exception:
-                            pass
+                            logger.warning("outcome_fetch_failed", ticker=ticker, exc_info=True)
 
             except Exception:
                 logger.exception("outcome_collection_error")

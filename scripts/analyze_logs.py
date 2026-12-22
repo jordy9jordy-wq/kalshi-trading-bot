@@ -45,7 +45,11 @@ def get_events(event_name):
 # ================================================================
 # 1. trade_filled events
 # ================================================================
-fills = get_events("trade_filled")
+# Orders that filled right away, and orders that filled after waiting in the book
+fills = get_events("trade_filled") + [
+    {**e, "count": e.get("filled")} for e in get_events("resting_order_fill_detected")
+]
+fills.sort(key=lambda e: e.get("timestamp", ""))
 print(f"{'='*60}")
 print(f"1. TRADE FILLS: {len(fills)} events")
 print(f"{'='*60}")
@@ -63,7 +67,7 @@ print()
 # 2. position_settled events (actual + estimated) & P&L
 # ================================================================
 settled_actual = get_events("position_settled_actual")
-settled_estimated = get_events("position_settled_estimated")
+settled_estimated = get_events("position_settled_paper")  # older logs only
 settled_all = settled_actual + settled_estimated
 
 print(f"{'='*60}")
@@ -98,6 +102,7 @@ print()
 tp = get_events("take_profit_executed")
 pe = get_events("pre_expiry_exit_executed")
 tb = get_events("thesis_break_exit")
+sl = get_events("stop_loss_executed")
 
 print(f"{'='*60}")
 print("3. EXIT TYPES")
@@ -105,7 +110,10 @@ print(f"{'='*60}")
 print(f"  take_profit_executed:      {len(tp)}")
 print(f"  pre_expiry_exit_executed:  {len(pe)}")
 print(f"  thesis_break_exit:         {len(tb)}")
-for label, evts in [("Take Profit", tp), ("Pre-Expiry", pe), ("Thesis Break", tb)]:
+print(f"  stop_loss_executed:        {len(sl)}")
+for label, evts in [
+    ("Take Profit", tp), ("Pre-Expiry", pe), ("Thesis Break", tb), ("Stop Loss", sl)
+]:
     if evts:
         exit_pnls = [e.get("pnl", 0) for e in evts]
         print(f"  {label} total P&L: ${sum(exit_pnls):.2f}  avg: ${mean(exit_pnls):.4f}")
@@ -307,11 +315,12 @@ print(f"  Positions settled:     {len(settled_all)}")
 print(f"  Take profits:          {len(tp)}")
 print(f"  Pre-expiry exits:      {len(pe)}")
 print(f"  Thesis break exits:    {len(tb)}")
+print(f"  Stop losses:           {len(sl)}")
 print(f"  Rejections:            {len(rejections)}")
 print(f"  Cooldowns:             {len(cooldowns)}")
 print(f"  Thesis-break blocks:   {len(thesis_blocks)}")
 
-all_pnl_events = settled_all + tp + pe + tb
+all_pnl_events = settled_all + tp + pe + tb + sl
 if all_pnl_events:
     total_pnl = sum(e.get("pnl", 0) for e in all_pnl_events)
     print(f"\n  TOTAL P&L (all exits): ${total_pnl:.2f}")
