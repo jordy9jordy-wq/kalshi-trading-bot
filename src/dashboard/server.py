@@ -9,6 +9,7 @@ from collections import deque
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from typing import Any
+from urllib.parse import urlsplit
 
 import structlog
 from aiohttp import web
@@ -200,6 +201,21 @@ class DashboardState:
         return json.dumps(payload, default=str)
 
 
+@web.middleware
+async def _reject_cross_site_posts(request: web.Request, handler) -> web.StreamResponse:
+    """Refuse POSTs sent by other websites open in the same browser.
+
+    The dashboard has no login, so without this any page could flip its switches.
+    Requests without an Origin header (curl, scripts) are let through.
+    """
+    origin = request.headers.get("Origin")
+    if request.method == "POST" and origin is not None:
+        if urlsplit(origin).netloc != request.host:
+            logger.warning("dashboard_cross_site_post_rejected", origin=origin)
+            return web.json_response({"error": "Cross-site request refused"}, status=403)
+    return await handler(request)
+
+
 class DashboardServer:
     """aiohttp web server serving the dashboard UI and SSE state stream."""
 
@@ -223,7 +239,7 @@ class DashboardServer:
 
     async def start(self) -> None:
         """Start the web server (non-blocking)."""
-        self._app = web.Application()
+        self._app = web.Application(middlewares=[_reject_cross_site_posts])
         self._app.router.add_get("/", self._handle_index)
         self._app.router.add_get("/events", self._handle_sse)
         self._app.router.add_get("/api/state", self._handle_api_state)
@@ -236,7 +252,9 @@ class DashboardServer:
         self._app.router.add_get("/api/pnl-summary", self._handle_pnl_summary)
         self._app.router.add_post("/api/switch-mode", self._handle_switch_mode)
 
-        self._runner = web.AppRunner(self._app)
+        # macOS refuses the keep-alive option on sockets the browser already closed,
+        # which only fills the log with errors
+        self._runner = web.AppRunner(self._app, tcp_keepalive=False)
         await self._runner.setup()
         site = web.TCPSite(self._runner, self._host, self._port)
         await site.start()
@@ -288,16 +306,8 @@ class DashboardServer:
         )
 
     async def _handle_toggle_trading(self, _request: web.Request) -> web.Response:
-        if self._state.positions:
-            return web.Response(
-                status=409,
-                text=json.dumps({
-                    "error": "Cannot toggle trading with open positions",
-                    "trading_paused": self._state.trading_paused,
-                    "open_positions": len(self._state.positions),
-                }),
-                content_type="application/json",
-            )
+        # Always allowed, also with a position open: a pause only stops new entries,
+        # and exits keep running
         self._state.trading_paused = not self._state.trading_paused
         # Master off → force quiet hours override off
         if self._state.trading_paused:

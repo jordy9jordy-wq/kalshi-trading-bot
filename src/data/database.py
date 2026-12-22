@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 
 import aiosqlite
@@ -414,6 +415,35 @@ class Database:
         )
         row = await cursor.fetchone()
         return float(row[0]) if row else 0.0
+
+    async def get_results_since(
+        self, since: datetime, mode: str
+    ) -> tuple[list[tuple[datetime, Decimal]], int]:
+        """Closed positions and number of buys in ``mode`` since ``since``.
+
+        Returns:
+            ([(exit time, net P&L), ...] oldest first, number of buy rows)
+        """
+        assert self._db is not None
+        start = since.astimezone(timezone.utc).isoformat()
+        cursor = await self._db.execute(
+            """SELECT exit_time, pnl_dollars FROM trades
+            WHERE pnl_dollars IS NOT NULL AND exit_time IS NOT NULL AND mode = ?
+              AND datetime(exit_time) >= datetime(?)
+            ORDER BY datetime(exit_time), id""",
+            (mode, start),
+        )
+        closed = [
+            (datetime.fromisoformat(exit_time), Decimal(str(pnl)))
+            for exit_time, pnl in await cursor.fetchall()
+        ]
+        cursor = await self._db.execute(
+            """SELECT COUNT(*) FROM trades
+            WHERE action = 'buy' AND mode = ? AND datetime(entry_time) >= datetime(?)""",
+            (mode, start),
+        )
+        row = await cursor.fetchone()
+        return closed, int(row[0]) if row else 0
 
     async def get_trade_count_today(self) -> int:
         """Get number of trades placed today."""

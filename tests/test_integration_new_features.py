@@ -284,19 +284,18 @@ class TestTradingPausePositionGate:
         return app
 
     @pytest.mark.asyncio
-    async def test_pause_rejected_with_open_positions(self):
-        """Cannot pause trading when positions are open."""
+    async def test_pause_works_with_open_positions(self):
+        """A pause only stops new entries, so holding a position must not block it."""
         state = DashboardState()
         state.positions = [{"ticker": TICKER, "side": "yes", "count": 5}]
         app = self._build_app(state)
 
         async with TestClient(TestServer(app)) as client:
             resp = await client.post("/api/toggle-trading")
-            assert resp.status == 409
-            data = await resp.json()
-            assert "error" in data
-            assert "open positions" in data["error"].lower()
-            # State should NOT have changed
+            assert resp.status == 200
+            assert state.trading_paused is True
+            resp = await client.post("/api/toggle-trading")
+            assert resp.status == 200
             assert state.trading_paused is False
 
     @pytest.mark.asyncio
@@ -311,20 +310,6 @@ class TestTradingPausePositionGate:
             assert resp.status == 200
             data = await resp.json()
             assert data["trading_paused"] is True
-            assert state.trading_paused is True
-
-    @pytest.mark.asyncio
-    async def test_unpause_rejected_with_open_positions(self):
-        """Cannot unpause trading when positions are open."""
-        state = DashboardState()
-        state.trading_paused = True
-        state.positions = [{"ticker": TICKER, "side": "no", "count": 3}]
-        app = self._build_app(state)
-
-        async with TestClient(TestServer(app)) as client:
-            resp = await client.post("/api/toggle-trading")
-            assert resp.status == 409
-            # Should remain paused
             assert state.trading_paused is True
 
 

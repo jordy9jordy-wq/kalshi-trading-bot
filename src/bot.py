@@ -14,7 +14,7 @@ from pathlib import Path
 
 import structlog
 
-from src.config import BinanceConfig, BotSettings, load_settings
+from src.config import BinanceConfig, BotSettings, StrategyConfig, load_settings
 from src.data.binance_feed import BinanceFeed
 from src.data.binance_futures_feed import BinanceFuturesFeed
 from src.data.chainlink_feed import ChainlinkFeed
@@ -43,6 +43,9 @@ from src.strategy.signal_combiner import SignalCombiner
 from src.strategy.wiki_blocklist import WikiBlocklist, load_wiki_blocklist
 
 logger = structlog.get_logger()
+
+PAPER_SETTINGS = "config/settings.yaml"
+LIVE_SETTINGS = "config/settings.live.yaml"
 
 
 class TradingBot:
@@ -219,7 +222,8 @@ class TradingBot:
         self._position_sizer = PositionSizer(settings.risk, strategy_config=settings.strategy)
         self._strategy_scorecard = StrategyScorecard(settings.scorecard)
         self._risk_manager = RiskManager(settings.risk)
-        self._vol_tracker = VolatilityTracker()
+        # One per asset: BTC must not be judged by ETH's volatility
+        self._vol_trackers = {a.symbol: VolatilityTracker() for a in settings.kalshi.assets}
 
         # Time profiler (optional, controlled by config)
         self._time_profiler: TimeProfiler | None = None
@@ -228,13 +232,8 @@ class TradingBot:
                 lookback_days=settings.strategy.time_profile_lookback_days
             )
 
-        # Strategy (needs vol_tracker, so must come after risk)
-        self._signal_combiner = SignalCombiner(
-            settings.strategy,
-            vol_tracker=self._vol_tracker,
-            time_profiler=self._time_profiler,
-            settlement_history=self._dashboard_state.settlement_history,
-        )
+        # Strategy (needs vol_trackers, so must come after risk)
+        self._signal_combiners = self._build_signal_combiners(settings.strategy)
 
         # Failed-strategy blocklist (frozen wiki snapshot). Off unless the flag is set.
         self._wiki_blocklist: WikiBlocklist | None = None
@@ -259,6 +258,21 @@ class TradingBot:
         self._position_tracker = PositionTracker(
             self._kalshi_rest, self._db, paper_mode=(settings.mode == "paper")
         )
+
+    def _build_signal_combiners(self, strategy: StrategyConfig) -> dict[str, SignalCombiner]:
+        """One signal combiner per asset, each with that asset's volatility."""
+        return {
+            symbol: SignalCombiner(
+                strategy,
+                vol_tracker=tracker,
+                time_profiler=self._time_profiler,
+                settlement_history=self._dashboard_state.settlement_history,
+            )
+            for symbol, tracker in self._vol_trackers.items()
+        }
+
+    def _combiner_for(self, ticker: str) -> SignalCombiner:
+        return self._signal_combiners[self._data_hub._ticker_to_symbol(ticker)]
 
     def _load_learned_model_state(self) -> None:
         """Apply learned weights / calibrator when enabled and accepted."""
@@ -394,6 +408,8 @@ class TradingBot:
         if self._dashboard_server:
             await self._dashboard_server.start()
 
+        await self._restore_risk_state()
+
         # Connect data sources
         await self._data_hub.start()
 
@@ -460,6 +476,15 @@ class TradingBot:
 
         # Wait until shutdown signal
         await asyncio.gather(*tasks)
+
+    async def _restore_risk_state(self) -> None:
+        """Load today's P&L and trade count so a restart keeps the daily limits."""
+        midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        try:
+            closed, entries = await self._db.get_results_since(midnight, self._settings.mode)
+            self._risk_manager.restore_today(closed, entries)
+        except Exception:
+            logger.exception("risk_state_restore_failed")
 
     def _spot_is_stale(self, snapshot: MarketSnapshot) -> bool:
         """True when the spot price is too old to predict or trade on."""
@@ -559,13 +584,14 @@ class TradingBot:
             ds.add_decision(self._cycle_count, "no_market", "No active market")
             return
 
-        # Check trading pause toggle (dashboard UI)
+        # Paused from the dashboard: pull waiting orders, open nothing new, but keep
+        # recording prices and predictions (see _entries_off)
         if self._dashboard_state.trading_paused:
-            ds.add_decision(self._cycle_count, "reject", "Trading paused from dashboard")
-            return
+            await self._order_manager.cancel_all()
 
-        # Sync quiet hours override from dashboard to signal combiner
-        self._signal_combiner.quiet_hours_override = self._dashboard_state.quiet_hours_override
+        # Sync quiet hours override from dashboard to the signal combiners
+        for combiner in self._signal_combiners.values():
+            combiner.quiet_hours_override = self._dashboard_state.quiet_hours_override
 
         # Sync strategy toggles from dashboard to config
         st = self._dashboard_state.strategy_toggles
@@ -586,6 +612,17 @@ class TradingBot:
         await asyncio.gather(*(self._process_market(m) for m in markets_to_process))
         await self._db.flush()
 
+    def _entries_off(self, asset_symbol: str) -> str | None:
+        """Why new entries are switched off from the dashboard, or None."""
+        ds = self._dashboard_state
+        if ds.trading_paused:
+            return "Trading paused from dashboard"
+        if (asset_symbol == "BTC" and ds.btc_disabled) or (
+            asset_symbol == "ETH" and ds.eth_disabled
+        ):
+            return f"{asset_symbol} switched off from dashboard"
+        return None
+
     async def _process_market(self, market) -> None:
         """Process a single market within a strategy cycle."""
         ds = self._dashboard_state
@@ -593,11 +630,9 @@ class TradingBot:
         # Resolve asset symbol for per-asset dashboard state
         asset_symbol = self._data_hub._ticker_to_symbol(ticker)
 
-        # Asset killswitches: skip markets when disabled from dashboard
-        if self._dashboard_state.btc_disabled and asset_symbol == "BTC":
-            return
-        if self._dashboard_state.eth_disabled and asset_symbol == "ETH":
-            return
+        entries_off = self._entries_off(asset_symbol)
+        if entries_off:
+            await self._order_manager.cancel_market_orders(ticker)
         close_time = market.close_time or market.expected_expiration_time or market.expiration_time
         # Use local variables to avoid race conditions with asyncio.gather
         local_market = {
@@ -618,6 +653,8 @@ class TradingBot:
             return
 
         if self._spot_is_stale(snapshot):
+            # Orders still waiting were priced on the old spot price
+            await self._order_manager.cancel_market_orders(ticker)
             ds.add_decision(
                 self._cycle_count, "reject",
                 f"Spot price stale ({snapshot.spot_age_seconds:.0f}s old): no prediction",
@@ -677,12 +714,14 @@ class TradingBot:
         }
         ds.features = local_features
 
-        # Update volatility tracker
-        self._vol_tracker.update(features.realized_vol_5min)
+        # Update this asset's volatility tracker
+        vol_tracker = self._vol_trackers[asset_symbol]
+        combiner = self._signal_combiners[asset_symbol]
+        vol_tracker.update(features.realized_vol_5min)
 
         # Dampen Chainlink in high vol (stale oracle creates false signals)
         chainlink_mult = {"low": 1.0, "normal": 1.0, "high": 0.5, "extreme": 0.25}.get(
-            self._vol_tracker.current_regime, 1.0
+            vol_tracker.current_regime, 1.0
         )
         multipliers: dict[str, float] = {}
         if self._time_profiler is not None and self._time_profiler.loaded:
@@ -736,14 +775,16 @@ class TradingBot:
                     edge=abs(prediction.probability_yes - implied),
                 )
         except Exception:
-            pass  # Non-critical
+            logger.warning("prediction_save_failed", ticker=ticker, exc_info=True)
 
         # Get current position for this market
         current_position = self._position_tracker.get_market_position_count(ticker)
 
         # Generate signals
-        signals = self._signal_combiner.evaluate(
-            prediction, snapshot, current_position, features=features
+        signals = (
+            []
+            if entries_off
+            else combiner.evaluate(prediction, snapshot, current_position, features=features)
         )
 
         # Failed-strategy blocklist: drop entries from blocked strategies, log the snapshot used
@@ -757,13 +798,13 @@ class TradingBot:
             )
 
         # Update edge analysis from the internal edge detector
-        edge_analysis = self._signal_combiner._edge_detector.last_analysis
+        edge_analysis = combiner._edge_detector.last_analysis
         if edge_analysis:
             ds.edge = edge_analysis
 
         # Update FOMO analysis from the internal FOMO detector
-        if self._signal_combiner._fomo_detector is not None:
-            fomo_analysis = self._signal_combiner._fomo_detector.last_analysis
+        if combiner._fomo_detector is not None:
+            fomo_analysis = combiner._fomo_detector.last_analysis
             if fomo_analysis:
                 ds.fomo = fomo_analysis
 
@@ -777,6 +818,10 @@ class TradingBot:
             "edge": dict(ds.edge) if ds.edge else {},
             "fomo": dict(ds.fomo) if ds.fomo else {},
         }
+
+        if entries_off:
+            ds.add_decision(self._cycle_count, "reject", entries_off)
+            return
 
         # Take-profit cooldown: block all re-entry after TP (except MM, certainty scalp, trend cont)
         tp_cooldown = self._settings.strategy.take_profit_cooldown_seconds
@@ -840,7 +885,7 @@ class TradingBot:
 
             if not signals:
                 reason = edge_analysis.get("decision", "No signal generated") if edge_analysis else "No signal generated"
-                block_reasons = self._signal_combiner.last_block_reasons
+                block_reasons = combiner.last_block_reasons
                 if block_reasons:
                     reason = " | ".join(block_reasons)
                     logger.info(
@@ -989,9 +1034,10 @@ class TradingBot:
             count = self._position_sizer.size(
                 signal_item,
                 balance,
-                self._position_tracker.total_exposure_dollars,
+                self._position_tracker.total_exposure_dollars
+                + self._order_manager.resting_exposure_dollars,
                 effective_position,
-                vol_tracker=self._vol_tracker,
+                vol_tracker=vol_tracker,
                 time_to_expiry=snapshot.time_to_expiry_seconds,
             )
 
@@ -1060,7 +1106,10 @@ class TradingBot:
                 balance,
                 position_models,
                 snapshot.time_to_expiry_seconds,
-                current_exposure_dollars=self._position_tracker.total_exposure_dollars,
+                current_exposure_dollars=(
+                    self._position_tracker.total_exposure_dollars
+                    + self._order_manager.resting_exposure_dollars
+                ),
             )
 
             if not decision.approved:
@@ -1084,12 +1133,12 @@ class TradingBot:
             )
 
             if order_id:
+                if signal_item.action == "buy":
+                    cycle_contracts_placed += final_count
                 # Update position tracker if order filled immediately
                 order_state = self._order_manager.get_order(order_id)
                 if order_state and order_state.filled_count > 0:
                     filled = self._position_tracker.update_on_fill(order_state)
-                    if signal_item.action == "buy":
-                        cycle_contracts_placed += filled
                     logger.info(
                         "trade_filled",
                         ticker=ticker,
@@ -1147,7 +1196,7 @@ class TradingBot:
         ticker = signal.market_ticker
         self._risk_manager._trades_today += 1
         if signal.signal_type == "trend_continuation":
-            self._signal_combiner._trend_detector.mark_entered(ticker)
+            self._combiner_for(ticker)._trend_detector.mark_entered(ticker)
         if signal.signal_type == "market_making":
             logger.info(
                 "mm_fill",
@@ -1214,7 +1263,7 @@ class TradingBot:
         Two triggers for fast polling:
         1. Clock-based: first 30s after :00/:15/:30/:45 boundaries
         2. Event-based: when active market count drops (expiry detected)
-        Fast poll runs every 1s until a new market is found.
+        Fast poll runs every 1s until each asset has a new market, for at most 90s.
         """
         from datetime import datetime, timedelta, timezone
 
@@ -1255,18 +1304,23 @@ class TradingBot:
                 # If a market disappeared (expired), start fast polling
                 lost = prev_tickers - new_tickers
                 if lost:
-                    fast_poll_until = datetime.now(timezone.utc) + timedelta(seconds=30)
+                    fast_poll_until = datetime.now(timezone.utc) + timedelta(seconds=90)
                     logger.debug(
                         "fast_poll_triggered",
                         expired=list(lost),
                         until=fast_poll_until.isoformat(),
                     )
 
-                # Subscribe to new markets
+                    for ticker in lost:
+                        await self._data_hub.forget_market(ticker)
+
                 for ticker in new_tickers - prev_tickers:
-                    await self._data_hub.subscribe_market(ticker)
                     logger.info("new_market_found", ticker=ticker)
-                    # Found new market, stop fast polling
+                # Every active market, not only new ones: the first subscribe may have
+                # failed. Markets already subscribed are skipped.
+                for ticker in new_tickers:
+                    await self._data_hub.subscribe_market(ticker)
+                if all(scanner.active_markets for scanner in self._scanners.values()):
                     fast_poll_until = None
 
             except asyncio.CancelledError:
@@ -1282,6 +1336,10 @@ class TradingBot:
                 await asyncio.sleep(10)
                 if not self._running:
                     break
+
+                # Fills first: a waiting buy that filled is part of the position
+                # the exit checks below have to judge
+                await self._process_resting_orders()
 
                 # Sync with exchange
                 await self._position_tracker.sync_from_exchange()
@@ -1406,41 +1464,6 @@ class TradingBot:
                         if pos:
                             self._thesis_break_markets[tb_ticker] = pos.strategy_tag
 
-                # Check for fills on resting orders (live: polled from Kalshi;
-                # paper: matched against the live book when realistic fills are on)
-                # ``snapshots`` only covers markets with a position, so fetch
-                # the markets that have a resting order but no position yet.
-                if self._settings.mode == "paper":
-                    for resting_order in self._order_manager.get_active_orders():
-                        resting_ticker = resting_order.signal.market_ticker
-                        if resting_ticker not in snapshots:
-                            resting_snap = await self._data_hub.get_snapshot(resting_ticker)
-                            if resting_snap:
-                                snapshots[resting_ticker] = resting_snap
-                newly_filled = await self._order_manager.check_resting_fills(
-                    {t: snap.orderbook for t, snap in snapshots.items()}
-                )
-                for filled_state in newly_filled:
-                    filled = self._position_tracker.update_on_fill(filled_state)
-                    if filled <= 0:
-                        continue
-                    logger.info(
-                        "resting_order_fill_detected",
-                        ticker=filled_state.signal.market_ticker,
-                        side=filled_state.signal.side,
-                        filled=filled,
-                        mode=self._settings.mode,
-                    )
-                    if filled_state.signal.action == "buy":
-                        fill_snap = snapshots.get(filled_state.signal.market_ticker)
-                        await self._book_entry_fill(
-                            filled_state,
-                            filled,
-                            is_maker=True,
-                            strike_price=fill_snap.strike_price if fill_snap else None,
-                            market_volume=fill_snap.volume if fill_snap else None,
-                        )
-
                 # Compute and push unrealized PNL to dashboard
                 unrealized_pnl = self._position_tracker.compute_unrealized_pnl(snapshots)
                 self._dashboard_state.risk["unrealized_pnl"] = float(unrealized_pnl)
@@ -1454,10 +1477,12 @@ class TradingBot:
 
                 # Quote refresh: cancel and re-quote when fair value moves >$0.03
                 for qticker, pred in self._last_predictions.items():
-                    mm = self._signal_combiner._market_maker
+                    mm = self._combiner_for(qticker)._market_maker
                     fair_value = Decimal(str(round(pred.probability_yes, 2)))
                     if mm.should_requote(qticker, fair_value):
-                        await self._order_manager.cancel_market_orders(qticker)
+                        await self._order_manager.cancel_market_orders(
+                            qticker, signal_type="market_making"
+                        )
                         mm.clear_quote_state(qticker)
                         logger.info(
                             "mm_requote_triggered",
@@ -1478,6 +1503,55 @@ class TradingBot:
                 break
             except Exception:
                 logger.exception("position_monitor_error")
+
+    async def _process_resting_orders(self) -> None:
+        """Book new fills on resting orders and pull orders too close to the end.
+
+        Live mode polls Kalshi. Paper mode matches the orders against the live
+        books, but only while the market is open: a closed market fills nothing.
+        """
+        snapshots: dict[str, MarketSnapshot] = {}
+        if self._settings.mode == "paper":
+            for order in self._order_manager.get_active_orders():
+                ticker = order.signal.market_ticker
+                if ticker not in snapshots:
+                    snap = await self._data_hub.get_snapshot(ticker)
+                    if snap and snap.time_to_expiry_seconds > 0:
+                        snapshots[ticker] = snap
+        newly_filled = await self._order_manager.check_resting_fills(
+            {t: snap.orderbook for t, snap in snapshots.items()}
+        )
+        for filled_state in newly_filled:
+            signal = filled_state.signal
+            filled = self._position_tracker.update_on_fill(filled_state)
+            if filled <= 0:
+                continue
+            logger.info(
+                "resting_order_fill_detected",
+                ticker=signal.market_ticker,
+                side=signal.side,
+                filled=filled,
+                mode=self._settings.mode,
+            )
+            if signal.action == "buy":
+                snap = snapshots.get(signal.market_ticker)
+                await self._book_entry_fill(
+                    filled_state,
+                    filled,
+                    is_maker=True,
+                    strike_price=snap.strike_price if snap else None,
+                    market_volume=snap.volume if snap else None,
+                )
+
+        # Near the close only better informed sellers still hit a waiting order
+        for ticker in {o.signal.market_ticker for o in self._order_manager.get_active_orders()}:
+            snap = snapshots.get(ticker) or await self._data_hub.get_snapshot(ticker)
+            if (
+                snap is None
+                or snap.time_to_expiry_seconds
+                < SignalCombiner.CANCEL_BEFORE_EXPIRY_SECONDS
+            ):
+                await self._order_manager.cancel_market_orders(ticker)
 
     async def _time_profile_refresh_loop(self) -> None:
         """Re-fetch Binance klines every 6 hours to keep profiles fresh."""
@@ -1515,6 +1589,8 @@ class TradingBot:
         pos = self._position_tracker.get_position(ticker)
         if not pos:
             return None
+        # Getting out means out: a buy still waiting here would open it again
+        await self._order_manager.cancel_market_orders(ticker, side=pos.side)
         order_id = await self._order_manager.submit(
             TradeSignal(
                 market_ticker=ticker,
@@ -1752,7 +1828,7 @@ class TradingBot:
                     cycles=self._cycle_count,
                     feed_prices=feed_prices,
                     chainlink_prices=chainlink_prices,
-                    vol_regime=self._vol_tracker.current_regime,
+                    vol_regime=self._vol_regimes(),
                     consecutive_losses=self._risk_manager.consecutive_losses,
                 )
 
@@ -1837,13 +1913,20 @@ class TradingBot:
             market = scanner.get_current_market()
             if market is None:
                 continue
-            ob = self._data_hub._orderbook_cache.get(market.ticker)
+            ob = self._data_hub.latest_book(market.ticker)
             if ob is None:
                 continue
             implied = ob.implied_yes_prob
             if implied is not None:
                 return float(implied)
         return None
+
+    def _vol_regimes(self) -> str:
+        """Volatility regime per asset, for example "BTC normal, ETH high"."""
+        regimes = {s: t.current_regime for s, t in self._vol_trackers.items()}
+        if len(regimes) == 1:
+            return next(iter(regimes.values()))
+        return ", ".join(f"{symbol} {regime}" for symbol, regime in regimes.items())
 
     def _push_risk_to_dashboard(self, balance: float | None = None) -> None:
         """Build and push risk stats to dashboard state.
@@ -1874,7 +1957,7 @@ class TradingBot:
             "win_rate": self._risk_manager.win_rate,
             "total_settled": self._risk_manager.total_settled,
             "last_pnl": float(self._risk_manager.last_pnl) if self._risk_manager.last_pnl is not None else None,
-            "vol_regime": self._vol_tracker.current_regime,
+            "vol_regime": self._vol_regimes(),
             "exposure": float(self._position_tracker.total_exposure_dollars),
             "total_fees": float(self._total_fees),
             "daily_pnl_peak": float(self._risk_manager.daily_pnl_peak),
@@ -1912,10 +1995,7 @@ class TradingBot:
         old_mode = self._settings.mode
 
         # Load appropriate settings file
-        config_path = (
-            "config/settings.live.yaml" if target_mode == "live"
-            else "config/settings.yaml"
-        )
+        config_path = LIVE_SETTINGS if target_mode == "live" else PAPER_SETTINGS
         try:
             new_settings = load_settings(config_path)
         except Exception:
@@ -1946,6 +2026,8 @@ class TradingBot:
         self._settings.mode = target_mode
         self._settings.strategy = new_settings.strategy
         self._settings.risk = new_settings.risk
+        self._data_hub._strategy_config = new_settings.strategy
+        self._data_hub._max_spot_age_seconds = new_settings.risk.max_spot_age_seconds
 
         # Flip paper_mode on execution components
         self._order_manager._paper_mode = (target_mode == "paper")
@@ -2004,7 +2086,9 @@ class TradingBot:
         self._dashboard_state.trade_history = {}
         self._dashboard_state.active_trading_seconds = 0.0
         self._dashboard_state.recent_decisions.clear()
-        self._dashboard_state.settlement_history = {}
+        # Clear in place: the feature engine and signal code hold this same dict
+        self._dashboard_state.settlement_history.clear()
+        self._signal_combiners = self._build_signal_combiners(new_settings.strategy)
         self._dashboard_state.positions = []
         self._dashboard_state.last_trade = {}
         self._dashboard_state.signals = []
@@ -2167,8 +2251,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "-c", "--config",
-        default="config/settings.yaml",
-        help="path to settings YAML file (default: config/settings.yaml)",
+        default=None,
+        help="path to settings YAML file (default: config/settings.live.yaml with "
+        "--mode live, otherwise config/settings.yaml)",
     )
     parser.add_argument(
         "-m", "--mode",
@@ -2207,8 +2292,10 @@ def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
 
-    # Load config from YAML
-    settings = load_settings(args.config)
+    # Load config from YAML. Live mode gets the live limits: the paper file allows
+    # ten times the position size and a hundred times the daily loss.
+    config_path = args.config or (LIVE_SETTINGS if args.mode == "live" else PAPER_SETTINGS)
+    settings = load_settings(config_path)
 
     # Apply --dry-run default (overridden by explicit --mode)
     if args.dry_run:
@@ -2231,6 +2318,7 @@ def main() -> None:
     logger.info(
         "kalshi_btc_bot_starting",
         mode=settings.mode,
+        config=config_path,
         assets=[a.symbol for a in settings.kalshi.assets],
         min_edge=settings.strategy.min_edge_threshold,
         kelly_fraction=settings.risk.kelly_fraction,

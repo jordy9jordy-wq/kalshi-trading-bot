@@ -258,10 +258,9 @@ class MarketMaker:
                     action="buy",
                     raw_edge=float(potential_profit_no),
                     net_edge=float(potential_profit_no - no_fee),
-                    model_probability=1.0 - prediction.probability_yes,
-                    implied_probability=float(
-                        Decimal("1") - (snapshot.implied_yes_prob or Decimal("0.5"))
-                    ),
+                    # P(YES), as on every other signal: the sizer flips it for NO
+                    model_probability=prediction.probability_yes,
+                    implied_probability=float(snapshot.implied_yes_prob or Decimal("0.5")),
                     confidence=prediction.confidence,
                     suggested_price_dollars=f"{no_bid_price:.2f}",
                     suggested_count=0,

@@ -1171,12 +1171,8 @@ body.live-mode{border-top:3px solid #f85149}
   // Trading toggle
   window.toggleTrading = function() {
     fetch('/api/toggle-trading', {method: 'POST'})
-      .then(r => {
-        if (r.status === 409) return r.json().then(d => { alert(d.error); return null; });
-        return r.json();
-      })
+      .then(r => r.json())
       .then(d => {
-        if (!d) return;
         updateToggleButton(d.trading_paused);
         updateQHToggle(d.quiet_hours_override, d.trading_paused);
       })

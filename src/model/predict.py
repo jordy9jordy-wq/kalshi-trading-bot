@@ -456,7 +456,8 @@ class HeuristicModel(ProbabilityModel):
         implied = features.implied_probability
         model_bullish = probability > 0.50
         market_bullish = implied > 0.50
-        if probability != 0.50:
+        has_opinion = probability != 0.50
+        if has_opinion:
             if model_bullish == market_bullish:
                 anchor_w = self.MARKET_ANCHOR_WEIGHT
             else:
@@ -508,6 +509,7 @@ class HeuristicModel(ProbabilityModel):
             confidence=round(confidence, 4),
             model_name=self.name(),
             features_used=features_used,
+            has_opinion=has_opinion,
         )
 
     @staticmethod

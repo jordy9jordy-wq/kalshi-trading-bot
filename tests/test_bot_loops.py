@@ -131,7 +131,7 @@ def _taker_fee(count: int, price: float) -> Decimal:
 
 
 async def _run_strategy_with(bot, signals: list[TradeSignal]) -> None:
-    bot._signal_combiner.evaluate = MagicMock(return_value=signals)
+    bot._signal_combiners["BTC"].evaluate = MagicMock(return_value=signals)
     market = SimpleNamespace(
         ticker=TICKER, event_ticker="E", title="t", yes_sub_title="", volume=1000,
         close_time=datetime.now(timezone.utc) + timedelta(minutes=10),
@@ -301,6 +301,110 @@ async def test_market_result_reads_the_statuses_kalshi_really_sends(market, expe
 async def test_chainlink_damping_ends_when_volatility_calms(bot, monkeypatch):
     bot._time_profiler = None
     for regime, expected in (("extreme", 0.25), ("normal", 1.0)):
-        monkeypatch.setattr(type(bot._vol_tracker), "current_regime", regime)
+        monkeypatch.setattr(type(bot._vol_trackers["BTC"]), "current_regime", regime)
         await _run_strategy_with(bot, [])
         assert bot._model._weight_multipliers["chainlink"] == expected
+
+
+async def test_each_asset_is_judged_by_its_own_volatility(bot):
+    btc, eth = bot._vol_trackers["BTC"], bot._vol_trackers["ETH"]
+    assert btc is not eth
+    assert bot._signal_combiners["BTC"]._edge_detector._vol_tracker is btc
+    assert bot._signal_combiners["ETH"]._edge_detector._vol_tracker is eth
+    assert bot._combiner_for("KXETH15M-26DEC221215-15") is bot._signal_combiners["ETH"]
+
+
+# ---- orders left waiting ----
+
+
+async def _rest_buy(bot, price: str = "0.44", count: int = 20, **changes) -> None:
+    signal = _buy(price).model_copy(update=changes)
+    await bot._order_manager.submit(signal, count, orderbook=_snapshot().orderbook)
+    assert bot._order_manager.get_active_orders()
+
+
+async def test_waiting_orders_count_as_exposure(bot):
+    await _rest_buy(bot, "0.40", 50)
+    assert bot._order_manager.resting_exposure_dollars == Decimal("20.00")
+
+
+async def test_exit_also_cancels_buys_still_waiting(bot):
+    await _open(bot)
+    await _rest_buy(bot)
+    await bot._exit_position(
+        TICKER, "0.30", _snapshot("0.30", "0.68"), action="stop_loss", event="t", label="t"
+    )
+    assert bot._order_manager.get_active_orders() == []
+
+
+@pytest.mark.parametrize(("tte", "left"), [(29.0, 0), (45.0, 1)])
+async def test_waiting_orders_are_pulled_before_the_close(bot, tte, left):
+    await _rest_buy(bot)
+    bot._data_hub.get_snapshot = AsyncMock(return_value=_snapshot(tte=tte))
+    await bot._process_resting_orders()
+    assert len(bot._order_manager.get_active_orders()) == left
+
+
+async def test_closed_market_fills_nothing(bot, monkeypatch):
+    await _rest_buy(bot)
+    # The last book of a closed market still shows a seller at our price
+    closed = _snapshot(no_bid="0.60", tte=0.0)
+    bot._data_hub.get_snapshot = AsyncMock(return_value=closed)
+    await _run_monitor_once(bot, monkeypatch)
+    assert await _trades(bot) == []
+    assert bot._order_manager.get_active_orders() == []
+
+
+async def test_requote_leaves_other_strategies_orders_alone(bot):
+    await _rest_buy(bot)
+    await _rest_buy(bot, "0.43", signal_type="market_making")
+    await bot._order_manager.cancel_market_orders(TICKER, signal_type="market_making")
+    [left] = bot._order_manager.get_active_orders()
+    assert left.signal.signal_type == "directional"
+
+
+async def test_paper_order_ids_are_unique_across_restarts(bot):
+    ids = {await bot._order_manager.submit(_buy("0.44"), 5) for _ in range(3)}
+    assert len(ids) == 3
+    assert not ids & {"paper-1", "paper-2", "paper-3"}
+
+
+# ---- switched off from the dashboard ----
+
+
+@pytest.mark.parametrize("switch", ["trading_paused", "btc_disabled"])
+async def test_switched_off_means_no_entries_but_still_recording(bot, switch):
+    await _rest_buy(bot)
+    setattr(bot._dashboard_state, switch, True)
+    await _run_strategy_with(bot, [_buy("0.44")])
+    assert bot._order_manager.get_active_orders() == []
+    bot._signal_combiners["BTC"].evaluate.assert_not_called()
+
+    await bot._db.flush()
+    for table in ("ticks", "predictions"):
+        cursor = await bot._db._db.execute(f"SELECT COUNT(*) FROM {table}")
+        assert (await cursor.fetchone())[0] == 1, table
+
+
+# ---- restarts ----
+
+
+async def test_restart_remembers_todays_losses(bot, monkeypatch):
+    pos = await _open(bot, "0.46", 100)
+    pos.entry_time -= timedelta(seconds=300)
+    bot._data_hub.get_snapshot = AsyncMock(return_value=_snapshot("0.30", "0.68"))
+    await _run_monitor_once(bot, monkeypatch)
+    before = bot._risk_manager
+    assert before.daily_pnl < 0
+
+    bot._risk_manager = type(before)(bot._settings.risk)
+    assert bot._risk_manager.daily_pnl == 0
+    await bot._restore_risk_state()
+    assert float(bot._risk_manager.daily_pnl) == pytest.approx(float(before.daily_pnl))
+    assert bot._risk_manager.consecutive_losses == 1
+    assert bot._risk_manager.trades_today == 1
+
+    # Live and paper results are kept apart
+    bot._settings.mode = "live"
+    await bot._restore_risk_state()
+    assert bot._risk_manager.daily_pnl == 0

@@ -134,6 +134,21 @@ class EdgeDetector:
 
         model_prob = prediction.probability_yes
 
+        if not prediction.has_opinion:
+            # A shrug is not a disagreement: without this, "don't know" (50%)
+            # against a 43-cent market looks like a 7-cent edge
+            self.last_analysis = {
+                "model_prob": round(model_prob, 4),
+                "implied_prob": round(implied, 4),
+                "confidence": round(prediction.confidence, 4),
+                "edge_passed": False,
+                "confidence_ok": False,
+                "passed": False,
+                "using_fair_value": using_fair_value,
+                "decision": "NO TRADE: model has no opinion",
+            }
+            return None
+
         # Determine direction
         if model_prob > implied:
             # Model thinks YES is underpriced -> buy YES
@@ -310,6 +325,11 @@ class EdgeDetector:
                     min_threshold *= mult
                     max_threshold *= mult
                     break
+
+        # The multipliers above ask for more edge; they must not also let bigger,
+        # more suspicious edges through
+        if self._vol_tracker is not None:
+            max_threshold = min(max_threshold, 0.20)
 
         # Capture analysis state for dashboard
         fv_label = " [fair value]" if using_fair_value else ""

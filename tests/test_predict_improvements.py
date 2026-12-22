@@ -296,7 +296,6 @@ class TestQualityScoreGate:
         return StrategyConfig(
             min_edge_threshold=0.03,
             max_edge_threshold=0.25,
-            confidence_weight=0.7,
             min_quality_score=0.80,
         )
 

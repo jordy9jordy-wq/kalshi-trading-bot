@@ -65,7 +65,6 @@ class OrderManager:
         self._settings = settings
         self._paper_mode = settings.mode == "paper"
         self._pending_orders: dict[str, OrderState] = {}
-        self._paper_order_counter = 0
 
     async def submit(
         self, signal: TradeSignal, count: int, orderbook: Orderbook | None = None
@@ -199,8 +198,9 @@ class OrderManager:
                 fill_now = 0
                 rests = True
 
-        self._paper_order_counter += 1
-        order_id = f"paper-{self._paper_order_counter}"
+        # From the order's own UUID: a counter restarts at 1 with the bot, and the
+        # same id would then name different trades in the database
+        order_id = f"paper-{order_req.client_order_id[:13]}"
 
         state = OrderState(
             order_id=order_id,
@@ -521,10 +521,23 @@ class OrderManager:
                 return True
         return False
 
+    @property
+    def resting_exposure_dollars(self) -> Decimal:
+        """Cost of every buy still waiting to fill, if all of them filled."""
+        return sum(
+            (
+                Decimal(s.signal.suggested_price_dollars)
+                * max(0, s.requested_count - s.filled_count)
+                for s in self._pending_orders.values()
+                if not s.is_terminal and s.signal.action == "buy"
+            ),
+            Decimal("0"),
+        )
+
     async def cancel_market_orders(
-        self, ticker: str, side: str | None = None
+        self, ticker: str, side: str | None = None, signal_type: str | None = None
     ) -> int:
-        """Cancel all resting orders for a ticker, optionally filtered by side.
+        """Cancel resting orders for a ticker, optionally one side or strategy only.
 
         Returns number of orders canceled.
         """
@@ -535,6 +548,8 @@ class OrderManager:
             if state.signal.market_ticker != ticker:
                 continue
             if side and state.signal.side != side:
+                continue
+            if signal_type and state.signal.signal_type != signal_type:
                 continue
             if await self.cancel(order_id):
                 canceled += 1

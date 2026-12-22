@@ -7,10 +7,16 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator
 
 
-class AssetConfig(BaseModel):
+class SettingsModel(BaseModel):
+    """Base for every settings block. A misspelled setting is an error, not ignored."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class AssetConfig(SettingsModel):
     series_ticker: str        # "KXBTC15M" or "KXETH15M"
     symbol: str               # "BTC" or "ETH"
     primary_ws_url: str       # Coinbase WS for this asset
@@ -21,7 +27,7 @@ class AssetConfig(BaseModel):
     chainlink_rpc_url: str = ""
 
 
-class KalshiConfig(BaseModel):
+class KalshiConfig(SettingsModel):
     api_key_id: str = ""
     private_key_path: str = ""
     series_ticker: str = "KXBTC15M"
@@ -37,18 +43,18 @@ class KalshiConfig(BaseModel):
         return "wss://api.elections.kalshi.com/trade-api/ws/v2"
 
 
-class BinanceConfig(BaseModel):
+class BinanceConfig(SettingsModel):
     ws_url: str = "wss://stream.binance.com:9443/ws/btcusdt@trade"
     symbol: str = "BTCUSDT"
 
 
-class SecondaryFeedConfig(BaseModel):
+class SecondaryFeedConfig(SettingsModel):
     enabled: bool = True
     ws_url: str = "wss://ws.kraken.com/v2"
     symbol: str = "BTC/USD"
 
 
-class AveragingConfig(BaseModel):
+class AveragingConfig(SettingsModel):
     enabled: bool = True
     discount_tiers: list[float] = [0.10, 0.20, 0.35]  # % below avg entry
     size_multipliers: list[float] = [1.0, 1.5, 2.0]    # multiplier per tier
@@ -58,11 +64,10 @@ class AveragingConfig(BaseModel):
     dead_zone: float = 0.02  # buffer around 0.50 for thesis check
 
 
-class StrategyConfig(BaseModel):
+class StrategyConfig(SettingsModel):
     poll_interval_seconds: float = 4.0
     min_edge_threshold: float = 0.03
     max_edge_threshold: float = 0.25
-    confidence_weight: float = 0.7
     confidence_min: float = 0.55  # Minimum model confidence to trade
     directional_max_spread: float = 0.15  # Skip directional trades when spread > this
     directional_min_depth: int = 5  # Require at least this many contracts in orderbook
@@ -124,7 +129,7 @@ class StrategyConfig(BaseModel):
     asset_min_entry_price: dict[str, float] = {}
     # YES-side edge penalty: require more edge for YES (NO side is more profitable empirically)
     yes_side_edge_multiplier: float = 1.4
-    # NO-side edge penalty: require more edge for NO (16.7% WR in backtest, model fights market)
+    # NO-side edge penalty: require more edge for NO
     no_side_edge_multiplier: float = 1.5
     # Per-asset edge multipliers: require more edge for noisier assets
     # Keys are asset symbols (e.g. "ETH"), values are multipliers applied to edge thresholds
@@ -155,12 +160,8 @@ class StrategyConfig(BaseModel):
     overreaction_enabled: bool = True
     overreaction_extreme_threshold: float = 0.20
     overreaction_momentum_reversal_threshold: float = 0.002
-    # Settlement bias: use recent settlement outcomes as a directional signal
-    settlement_bias_enabled: bool = True
-    settlement_bias_weight: float = 0.08
     # Cross-asset divergence: use other asset's implied prob as a lead signal
     cross_asset_divergence_enabled: bool = True
-    cross_asset_divergence_weight: float = 0.06
     # Path efficiency (PPE) filter: block fakeout entries with choppy price paths
     ppe_filter_enabled: bool = True
     ppe_min_threshold: float = 0.30  # Block directional if 300s PPE < this
@@ -229,7 +230,7 @@ class StrategyConfig(BaseModel):
     hold_to_settle_min_profit_cents: float = 0.15  # Min profit/contract to qualify
 
 
-class RiskConfig(BaseModel):
+class RiskConfig(SettingsModel):
     max_position_per_market: int = 15
     # Never open or add to a position above this price, on either side (YES or
     # NO). Applies to every strategy. 0 = off.
@@ -262,7 +263,7 @@ class RiskConfig(BaseModel):
     time_scale_full_seconds: float = 480.0  # Full size above this time remaining
     time_scale_min_multiplier: float = 0.4  # Minimum scaling at expiry
     min_position_size: int = 5  # Don't enter with fewer than this many contracts
-    # Directional high-price boost: size up directional at $0.50+ (92-99% WR zone)
+    # Directional high-price boost: size up directional at $0.50+
     directional_high_price_boost: float = 1.0  # Disabled: kelly_fraction controls sizing
     directional_high_price_threshold: float = 0.50
     # Per-asset position limits: noisier assets get smaller positions
@@ -270,14 +271,12 @@ class RiskConfig(BaseModel):
     asset_max_per_cycle: dict[str, int] = {}
 
 
-class FeatureConfig(BaseModel):
-    lookback_seconds: int = 900
+class FeatureConfig(SettingsModel):
     momentum_windows: list[int] = [15, 60, 180, 600, 1800]
     volatility_window: int = 300
-    orderbook_depth: int = 10
 
 
-class DashboardConfig(BaseModel):
+class DashboardConfig(SettingsModel):
     enabled: bool = True
     # The dashboard has no login. Keep it on this machine unless you put it
     # behind something that does; "0.0.0.0" exposes it to the whole network.
@@ -288,20 +287,20 @@ class DashboardConfig(BaseModel):
     allow_live_switch: bool = False
 
 
-class LoggingConfig(BaseModel):
+class LoggingConfig(SettingsModel):
     level: str = "INFO"
     file: str = "logs/bot.log"
     format: str = "json"
 
 
-class DatabaseConfig(BaseModel):
+class DatabaseConfig(SettingsModel):
     path: str = "data/bot.db"
     # Seconds between market data ticks written per market (spot price, Kalshi
     # quotes, order book depth). History for research only; 0 turns it off.
     tick_log_interval_seconds: float = 10.0
 
 
-class LearningConfig(BaseModel):
+class LearningConfig(SettingsModel):
     """Learning from recorded market settlements.
 
     The bot always records settlements when ``record_outcomes`` is on. Fit the
@@ -317,7 +316,7 @@ class LearningConfig(BaseModel):
     calibrator_path: str = "data/calibrator.json"
 
 
-class ScorecardConfig(BaseModel):
+class ScorecardConfig(SettingsModel):
     """Per-strategy scorecard: shrink or pause strategies that lose after fees.
 
     Scores come from the bot's own closed trades (net of fees) in the current
@@ -332,7 +331,7 @@ class ScorecardConfig(BaseModel):
     refresh_seconds: float = 300.0
 
 
-class PaperConfig(BaseModel):
+class PaperConfig(SettingsModel):
     """How paper mode simulates fills.
 
     With ``realistic_fills`` on, a resting (post_only) paper buy is not filled
@@ -345,7 +344,7 @@ class PaperConfig(BaseModel):
     realistic_fills: bool = True
 
 
-class FeeConfig(BaseModel):
+class FeeConfig(SettingsModel):
     """Kalshi fee schedule for the traded series.
 
     Fee = rate * contracts * price * (1 - price), rounded up to
@@ -359,7 +358,7 @@ class FeeConfig(BaseModel):
     rounding_dollars: float = 0.0001
 
 
-class BinanceFuturesConfig(BaseModel):
+class BinanceFuturesConfig(SettingsModel):
     enabled: bool = True
     symbols: list[str] = ["BTCUSDT", "ETHUSDT"]
     funding_poll_interval: float = 45.0
@@ -367,7 +366,7 @@ class BinanceFuturesConfig(BaseModel):
     funding_api_base: str = "https://api.bybit.com"
 
 
-class BotSettings(BaseModel):
+class BotSettings(SettingsModel):
     mode: Literal["paper", "live"] = "paper"
     kalshi: KalshiConfig = KalshiConfig()
     binance: BinanceConfig = BinanceConfig()
@@ -424,9 +423,9 @@ class BotSettings(BaseModel):
 def load_settings(config_path: str = "config/settings.yaml") -> BotSettings:
     """Load settings from YAML file with environment variable overrides."""
     path = Path(config_path)
-    if path.exists():
-        with open(path) as f:
-            data = yaml.safe_load(f) or {}
-    else:
-        data = {}
+    if not path.exists():
+        # Falling back to built-in defaults would trade with limits nobody chose
+        raise FileNotFoundError(f"Settings file not found: {path.resolve()}")
+    with open(path) as f:
+        data = yaml.safe_load(f) or {}
     return BotSettings(**data)

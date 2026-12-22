@@ -35,7 +35,7 @@ class SignalCombiner:
     """
 
     MIN_TIME_TO_TRADE_SECONDS = 60.0  # No new positions < 60s to expiry
-    MM_CANCEL_BEFORE_EXPIRY_SECONDS = 30.0  # Cancel MM orders 30s before expiry
+    CANCEL_BEFORE_EXPIRY_SECONDS = 30.0  # Pull waiting orders this close to the end
 
     def __init__(
         self,
@@ -146,9 +146,8 @@ class SignalCombiner:
                 )
 
         # 1. Check for directional edge (highest priority)
-        # Skip directional if globally disabled via config toggle
-        directional_disabled = not self._config.directional_enabled
         # Skip directional for disabled assets (MM-only mode)
+        directional_disabled = False
         if self._config.asset_directional_disabled:
             ticker_upper = snapshot.market_ticker.upper()
             for asset in self._config.asset_directional_disabled:
@@ -157,9 +156,15 @@ class SignalCombiner:
                     break
 
         # Beta-led override: allow directional for disabled assets when BTC
-        # gives a strong lead signal (btc_beta_signal on the features)
+        # gives a strong lead signal (btc_beta_signal on the features). It lifts
+        # the per-asset block only, never the directional switch itself.
         btc_beta_override = False
-        if directional_disabled and features is not None:
+        if (
+            directional_disabled
+            and self._config.directional_enabled
+            and self._config.btc_beta_enabled
+            and features is not None
+        ):
             btc_beta_threshold = self._config.btc_beta_min_signal
             if abs(features.btc_beta_signal) >= btc_beta_threshold:
                 btc_beta_override = True
@@ -169,7 +174,23 @@ class SignalCombiner:
                     btc_beta_signal=round(features.btc_beta_signal, 4),
                 )
 
-        directional = None if ((directional_disabled and not btc_beta_override) or quiet_hours_active) else self._edge_detector.detect(prediction, snapshot)
+        directional = None
+        if (
+            self._config.directional_enabled
+            and (btc_beta_override or not directional_disabled)
+            and not quiet_hours_active
+        ):
+            directional = self._edge_detector.detect(prediction, snapshot)
+
+        # The override trades on BTC's lead, so the trade must go BTC's way
+        if (
+            directional is not None
+            and btc_beta_override
+            and features is not None
+            and (features.btc_beta_signal > 0) != (directional.side == "yes")
+        ):
+            self.last_block_reasons.append("btc_beta_opposite_side")
+            directional = None
 
         if directional is not None:
             # Trend guard: if majority of momentum timeframes agree on a
@@ -638,6 +659,7 @@ class SignalCombiner:
                 strike_price=float(snapshot.strike_price),
                 price_history=price_arr,
                 time_to_expiry_seconds=ttx,
+                price_window_seconds=snapshot.spot_prices_5min_span or 300.0,
             )
 
             if fair_value_prob is not None:

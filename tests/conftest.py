@@ -135,7 +135,6 @@ def bot_settings() -> BotSettings:
             poll_interval_seconds=4,
             min_edge_threshold=0.03,
             max_edge_threshold=0.25,
-            confidence_weight=0.7,
             use_market_maker=True,
             mm_min_spread=0.05,
         ),
