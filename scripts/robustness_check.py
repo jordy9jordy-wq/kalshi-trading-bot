@@ -28,10 +28,11 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.config import load_settings  # noqa: E402
+from src.config import BotSettings, load_settings  # noqa: E402
 from src.strategy.edge_detector import EdgeDetector  # noqa: E402
 
-SETTINGS = load_settings(str(Path(__file__).resolve().parents[1] / "config/settings.yaml"))
+CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
+SETTINGS_FILES = {"paper": "settings.yaml", "live": "settings.live.yaml"}
 
 
 # ---------------------------------------------------------------------------
@@ -60,43 +61,40 @@ class Metrics:
     profit_factor: float
 
 
-SWEEPS = [
-    ParamSweep(
-        "min_edge_threshold", SETTINGS.strategy.min_edge_threshold,
-        [0.01, 0.02, 0.03, 0.04, 0.05, 0.06],
-        "entry_gate", "Minimum net edge to enter a trade",
-    ),
-    ParamSweep(
-        "confidence_min", SETTINGS.strategy.confidence_min,
-        [0.45, 0.50, 0.55, 0.60, 0.65, 0.70],
-        "entry_gate", "Minimum model confidence (proxy: |prob - 0.50| * 2)",
-    ),
-    ParamSweep(
-        "yes_side_edge_multiplier", SETTINGS.strategy.yes_side_edge_multiplier,
-        [1.0, 1.2, 1.4, 1.6, 1.8, 2.0],
-        "entry_gate", "Extra edge required for YES-side trades",
-    ),
-    ParamSweep(
-        "min_entry_price", SETTINGS.strategy.min_entry_price,
-        [0.15, 0.20, 0.25, 0.30, 0.35, 0.40],
-        "entry_gate", "Minimum contract price to enter",
-    ),
-    ParamSweep(
-        "min_quality_score", SETTINGS.strategy.min_quality_score,
-        [0.60, 0.70, 0.80, 0.90, 0.95],
-        "entry_gate", "Minimum combined edge + confidence quality gate",
-    ),
-    ParamSweep(
-        "kelly_fraction", SETTINGS.risk.kelly_fraction,
-        [0.05, 0.10, 0.15, 0.20, 0.25],
-        "sizing", "Fractional Kelly sizing multiplier",
-    ),
-]
-
-# Baseline config values used across replay functions
-BASELINE_EDGE = SETTINGS.strategy.min_edge_threshold
-BASELINE_YES_MULT = SETTINGS.strategy.yes_side_edge_multiplier
-BASELINE_KELLY = SETTINGS.risk.kelly_fraction
+def build_sweeps(settings: BotSettings) -> list[ParamSweep]:
+    """The settings to vary, with the values of this settings file as the baseline."""
+    return [
+        ParamSweep(
+            "min_edge_threshold", settings.strategy.min_edge_threshold,
+            [0.01, 0.02, 0.03, 0.04, 0.05, 0.06],
+            "entry_gate", "Minimum net edge to enter a trade",
+        ),
+        ParamSweep(
+            "confidence_min", settings.strategy.confidence_min,
+            [0.45, 0.50, 0.55, 0.60, 0.65, 0.70],
+            "entry_gate", "Minimum model confidence (proxy: |prob - 0.50| * 2)",
+        ),
+        ParamSweep(
+            "yes_side_edge_multiplier", settings.strategy.yes_side_edge_multiplier,
+            [1.0, 1.2, 1.4, 1.6, 1.8, 2.0],
+            "entry_gate", "Extra edge required for YES-side trades",
+        ),
+        ParamSweep(
+            "min_entry_price", settings.strategy.min_entry_price,
+            [0.15, 0.20, 0.25, 0.30, 0.35, 0.40],
+            "entry_gate", "Minimum contract price to enter",
+        ),
+        ParamSweep(
+            "min_quality_score", settings.strategy.min_quality_score,
+            [0.60, 0.70, 0.80, 0.90, 0.95],
+            "entry_gate", "Minimum combined edge + confidence quality gate",
+        ),
+        ParamSweep(
+            "kelly_fraction", settings.risk.kelly_fraction,
+            [0.05, 0.10, 0.15, 0.20, 0.25],
+            "sizing", "Fractional Kelly sizing multiplier",
+        ),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -164,8 +162,9 @@ def load_trades(db_path: str, mode: str = "paper") -> pd.DataFrame:
     trades["raw_edge"] = (
         trades["model_probability"] - trades["implied_probability"]
     ).abs()
+    # Maker fee, like the bot's own entry check. The exit fee is already in pnl_dollars
     trades["fee_drag"] = trades["entry_price"].apply(
-        lambda p: float(EdgeDetector.compute_fee_dollars(1, p, is_maker=False))
+        lambda p: float(EdgeDetector.compute_fee_dollars(1, p, is_maker=True))
     )
     trades["net_edge"] = trades["raw_edge"] - trades["fee_drag"]
     trades["confidence_proxy"] = (
@@ -179,50 +178,54 @@ def load_trades(db_path: str, mode: str = "paper") -> pd.DataFrame:
 # Replay functions
 # ---------------------------------------------------------------------------
 
-def replay_min_edge(trades: pd.DataFrame, threshold: float) -> pd.DataFrame:
+def replay_min_edge(
+    trades: pd.DataFrame, threshold: float, settings: BotSettings
+) -> pd.DataFrame:
     """Filter trades by minimum net edge threshold."""
     effective = np.where(
         trades["side"] == "yes",
-        threshold * BASELINE_YES_MULT,
+        threshold * settings.strategy.yes_side_edge_multiplier,
         threshold,
     )
     mask = trades["net_edge"].values >= effective
     return trades[mask]
 
 
-def replay_confidence(trades: pd.DataFrame, min_conf: float) -> pd.DataFrame:
+def replay_confidence(
+    trades: pd.DataFrame, min_conf: float, settings: BotSettings
+) -> pd.DataFrame:
     """Filter trades by confidence proxy."""
     return trades[trades["confidence_proxy"] >= min_conf]
 
 
 def replay_yes_multiplier(
-    trades: pd.DataFrame, multiplier: float
+    trades: pd.DataFrame, multiplier: float, settings: BotSettings
 ) -> pd.DataFrame:
     """Filter trades by YES-side edge multiplier."""
     effective = np.where(
         trades["side"] == "yes",
-        BASELINE_EDGE * multiplier,
-        BASELINE_EDGE,
+        settings.strategy.min_edge_threshold * multiplier,
+        settings.strategy.min_edge_threshold,
     )
     mask = trades["net_edge"].values >= effective
     return trades[mask]
 
 
 def replay_min_price(
-    trades: pd.DataFrame, min_price: float
+    trades: pd.DataFrame, min_price: float, settings: BotSettings
 ) -> pd.DataFrame:
     """Filter trades by minimum entry price."""
     return trades[trades["entry_price"] >= min_price]
 
 
 def replay_quality_score(
-    trades: pd.DataFrame, min_quality: float
+    trades: pd.DataFrame, min_quality: float, settings: BotSettings
 ) -> pd.DataFrame:
     """Filter trades by quality score proxy."""
     effective_threshold = np.where(
         trades["side"] == "yes",
-        BASELINE_EDGE * BASELINE_YES_MULT,
-        BASELINE_EDGE,
+        settings.strategy.min_edge_threshold * settings.strategy.yes_side_edge_multiplier,
+        settings.strategy.min_edge_threshold,
     )
     edge_ratio = trades["net_edge"].values / effective_threshold
     quality = edge_ratio * 0.5 + trades["confidence_proxy"].values * 0.5
@@ -230,11 +233,11 @@ def replay_quality_score(
 
 
 def replay_kelly(
-    trades: pd.DataFrame, kelly: float
+    trades: pd.DataFrame, kelly: float, settings: BotSettings
 ) -> pd.DataFrame:
     """Scale P&L proportionally to Kelly fraction change."""
     result = trades.copy()
-    scale = kelly / BASELINE_KELLY
+    scale = kelly / settings.risk.kelly_fraction
     result["pnl_dollars"] = result["pnl_dollars"] * scale
     return result
 
@@ -473,6 +476,9 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    settings = load_settings(str(CONFIG_DIR / SETTINGS_FILES[args.mode]))
+    sweeps = build_sweeps(settings)
+
     # Load trades
     print(f"Loading {args.mode} trades from {args.db}...")
     trades = load_trades(args.db, args.mode)
@@ -488,12 +494,12 @@ def main() -> None:
     # Run all parameter sweeps
     all_results: list[tuple[ParamSweep, list[tuple[float, Metrics]]]] = []
 
-    for sweep in SWEEPS:
+    for sweep in sweeps:
         replay_fn = REPLAY_FUNCTIONS[sweep.name]
         results: list[tuple[float, Metrics]] = []
 
         for val in sweep.values:
-            adjusted = replay_fn(trades, val)
+            adjusted = replay_fn(trades, val, settings)
             metrics = compute_metrics(adjusted)
             results.append((val, metrics))
 
@@ -517,7 +523,7 @@ def main() -> None:
             fragile_count += 1
         print(f"{sweep.name:<32} | {sens:>+10.2f} $/u | {frag_str:>8}")
 
-    print(f"\n  {fragile_count}/{len(SWEEPS)} parameters are fragile")
+    print(f"\n  {fragile_count}/{len(sweeps)} parameters are fragile")
 
     # Write markdown report
     output_path = Path(args.output)

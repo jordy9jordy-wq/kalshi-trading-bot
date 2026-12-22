@@ -6,7 +6,7 @@ If the user provides a filter argument like "trades", "mm", "errors", "edges", o
 - **mm**: Show `mm_quotes_generated`, `mm_fill`, `mm_skipped_extreme_vol`, `mm_requote_triggered`, `signal_market_making` events
 - **errors**: Show `error` and `exception` level events plus `fatal_error`
 - **edges**: Show `edge_detected`, `trend_guard_blocked`, `edge_streak_building`, `signal_directional` events
-- **settlements**: Show `position_settled_paper`, `position_settled_actual`, `settlement_ride_signal` events
+- **settlements**: Show `position_settled_actual`, `settlement_ride_signal` events
 - **signals**: Show all `signal_*` events and `*_blocked` events
 - **health**: Show `health_check` events
 

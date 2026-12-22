@@ -14,7 +14,7 @@ import pytest
 
 from backtest.backtester import Backtester
 from scripts.calibration_report import fetch_calibration_data
-from scripts.robustness_check import load_trades
+from scripts.robustness_check import CONFIG_DIR, SETTINGS_FILES, build_sweeps, load_trades
 from scripts.verify_trades import Exit, check_exit, parse_log, verify_trades
 from src.config import load_settings
 
@@ -79,6 +79,17 @@ class TestRobustnessCheck:
         db = _db(tmp_path, [_row("buy"), _row("sell"), _row("sell", side="no")], [])
         assert len(load_trades(db)) == 1
         assert "1 of 2 exits have no saved buy" in capsys.readouterr().out
+
+    def test_edge_uses_the_same_fee_as_the_entry_check(self, tmp_path):
+        """Entries rest in the book and pay no fee, so 0.6 against 0.5 is a full 10 cents."""
+        trades = load_trades(_db(tmp_path, [_row("buy"), _row("sell")], []))
+        assert trades["net_edge"].tolist() == pytest.approx([0.10])
+
+    @pytest.mark.parametrize("mode", ["paper", "live"])
+    def test_baselines_come_from_the_settings_of_that_mode(self, mode):
+        settings = load_settings(str(CONFIG_DIR / SETTINGS_FILES[mode]))
+        kelly = next(s for s in build_sweeps(settings) if s.name == "kelly_fraction")
+        assert kelly.baseline == {"paper": 0.25, "live": 0.20}[mode]
 
 
 class TestVerifyTrades:
@@ -150,3 +161,18 @@ class TestBacktestWindows:
         gap = candles.drop(index=20).reset_index(drop=True)
         assert len(self._backtester()._build_windows(candles)) == 3
         assert len(self._backtester()._build_windows(gap)) == 2
+
+    def test_same_time_on_another_day_is_another_market(self, monkeypatch):
+        """The model smooths per ticker, so yesterday's 12:15 must not leak into today's."""
+        backtester = self._backtester()
+        seen: list[str] = []
+        real_predict = backtester._model.predict
+
+        def predict(features, market_ticker=""):
+            seen.append(market_ticker)
+            return real_predict(features, market_ticker=market_ticker)
+
+        monkeypatch.setattr(backtester._model, "predict", predict)
+        candles = self._candles(2 * 24 * 60).assign(volume=1.0, taker_buy_volume=0.5)
+        backtester.run(candles)
+        assert len(set(seen)) > 96  # one day has 96 windows

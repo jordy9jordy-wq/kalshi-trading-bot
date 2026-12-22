@@ -222,7 +222,10 @@ class RiskManager:
         )
 
     def restore_today(
-        self, closed: list[tuple[datetime, Decimal]], entries_today: int
+        self,
+        closed: list[tuple[datetime, Decimal]],
+        entries_today: int,
+        day_start: datetime | None = None,
     ) -> None:
         """Pick up today's results after a restart.
 
@@ -230,8 +233,11 @@ class RiskManager:
         drawdown and losing-streak limits all start again from zero.
 
         Args:
-            closed: (exit time, net P&L) of each position closed today, oldest first.
+            closed: (exit time, net P&L) of each recently closed position, oldest first.
             entries_today: Number of buys filled today.
+            day_start: Start of today. Positions closed before it count toward the
+                losing streak, which runs on past midnight, but not toward today's
+                P&L. None = all of ``closed`` is from today.
         """
         self._reset_daily_if_needed()
         self._daily_pnl = self._daily_pnl_peak = Decimal("0")
@@ -239,8 +245,13 @@ class RiskManager:
         self._cooldown_until = None
         self._trades_today = entries_today
         for exit_time, pnl in closed:
-            self._daily_pnl += pnl
-            self._daily_pnl_peak = max(self._daily_pnl_peak, self._daily_pnl)
+            if day_start is None or exit_time >= day_start:
+                self._daily_pnl += pnl
+                self._daily_pnl_peak = max(self._daily_pnl_peak, self._daily_pnl)
+            if self._cooldown_until is not None and exit_time > self._cooldown_until:
+                # A finished cooldown starts a new streak (see check)
+                self._consecutive_losses = 0
+                self._cooldown_until = None
             if pnl > 0:
                 self._consecutive_losses = 0
                 self._consecutive_wins += 1

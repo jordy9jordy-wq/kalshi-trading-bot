@@ -417,7 +417,8 @@ class Backtester:
                     fair_value = max(0.05, min(0.95, fair_value))
 
                 # --- Build synthetic orderbook ---
-                ticker = f"{self._ticker_prefix}{window.start.strftime('%H%M')}"
+                # With the date, like real tickers: the model smooths per ticker
+                ticker = f"{self._ticker_prefix}{window.start.strftime('%y%b%d%H%M').upper()}"
                 orderbook = build_synthetic_orderbook(
                     fair_value=fair_value,
                     spread=0.04,

@@ -408,7 +408,7 @@ class TradingBot:
         if self._dashboard_server:
             await self._dashboard_server.start()
 
-        await self._restore_risk_state()
+        await self._restore_risk_state(self._risk_manager, self._settings.mode)
 
         # Connect data sources
         await self._data_hub.start()
@@ -477,12 +477,14 @@ class TradingBot:
         # Wait until shutdown signal
         await asyncio.gather(*tasks)
 
-    async def _restore_risk_state(self) -> None:
+    async def _restore_risk_state(self, risk_manager: RiskManager, mode: str) -> None:
         """Load today's P&L and trade count so a restart keeps the daily limits."""
         midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
         try:
-            closed, entries = await self._db.get_results_since(midnight, self._settings.mode)
-            self._risk_manager.restore_today(closed, entries)
+            # A losing streak runs on past midnight, so look one day further back
+            closed, _ = await self._db.get_results_since(midnight - timedelta(days=1), mode)
+            _, entries = await self._db.get_results_since(midnight, mode)
+            risk_manager.restore_today(closed, entries, day_start=midnight)
         except Exception:
             logger.exception("risk_state_restore_failed")
 
@@ -573,6 +575,11 @@ class TradingBot:
         ds = self._dashboard_state
         ds.cycle = self._cycle_count
 
+        # Paused from the dashboard: pull waiting orders, open nothing new, but keep
+        # recording prices and predictions (see _entries_off)
+        if self._dashboard_state.trading_paused:
+            await self._order_manager.cancel_all()
+
         # Collect current market from each scanner
         markets_to_process = []
         for scanner in self._scanners.values():
@@ -583,11 +590,6 @@ class TradingBot:
         if not markets_to_process:
             ds.add_decision(self._cycle_count, "no_market", "No active market")
             return
-
-        # Paused from the dashboard: pull waiting orders, open nothing new, but keep
-        # recording prices and predictions (see _entries_off)
-        if self._dashboard_state.trading_paused:
-            await self._order_manager.cancel_all()
 
         # Sync quiet hours override from dashboard to the signal combiners
         for combiner in self._signal_combiners.values():
@@ -1004,15 +1006,35 @@ class TradingBot:
                 )
                 break
 
-            # Cancel conflicting orders (opposite side) before placing new ones
+            # A market making quote does not push out another strategy's waiting entry
             opposite_side = "no" if signal_item.side == "yes" else "yes"
-            await self._order_manager.cancel_market_orders(ticker, side=opposite_side)
+            if (
+                signal_item.signal_type == "market_making"
+                and self._order_manager.has_resting_strategy_buy(ticker, opposite_side)
+            ):
+                ds.add_decision(
+                    self._cycle_count, "reject",
+                    f"No quote: an entry is waiting on {opposite_side.upper()}",
+                )
+                continue
+
+            # A quote follows the price: pull the one waiting at an older price
+            if (
+                signal_item.signal_type == "market_making"
+                and signal_item.action == "buy"
+                and not self._order_manager.has_resting_entry(
+                    ticker, signal_item.side, "market_making",
+                    price=signal_item.suggested_price_dollars,
+                )
+            ):
+                await self._order_manager.cancel_market_orders(
+                    ticker, side=signal_item.side, signal_type="market_making"
+                )
 
             # One waiting entry per strategy per market side: without this a
             # strategy places a fresh order every cycle while the first rests
             if (
                 signal_item.action == "buy"
-                and signal_item.signal_type != "market_making"
                 and self._order_manager.has_resting_entry(
                     ticker, signal_item.side, signal_item.signal_type
                 )
@@ -1125,6 +1147,9 @@ class TradingBot:
                 continue
 
             final_count = decision.adjusted_count or count
+
+            # Cancel waiting orders on the other side, now that this one will be placed
+            await self._order_manager.cancel_market_orders(ticker, side=opposite_side)
 
             # Submit order
             # The book lets paper mode simulate realistic fills; live ignores it
@@ -1406,16 +1431,12 @@ class TradingBot:
                         open_snapshots, self._settings.strategy
                     )
                     for tp_ticker, sell_price in tp_signals:
-                        pos = await self._exit_position(
+                        await self._exit_position(
                             tp_ticker, sell_price, open_snapshots.get(tp_ticker),
                             action="take_profit",
                             event="take_profit_executed",
                             label="take_profit",
                         )
-                        if pos:
-                            self._take_profit_markets[tp_ticker] = (
-                                datetime.now(timezone.utc), pos.strategy_tag
-                            )
 
                 # Check for stop-loss exits
                 if self._settings.strategy.stop_loss_enabled:
@@ -1430,14 +1451,12 @@ class TradingBot:
                         directional_max_dollar_loss=self._settings.strategy.directional_stop_loss_max_dollar,
                     )
                     for sl_ticker, sell_price in sl_signals:
-                        pos = await self._exit_position(
+                        await self._exit_position(
                             sl_ticker, sell_price, open_snapshots.get(sl_ticker),
                             action="stop_loss",
                             event="stop_loss_executed",
                             label="stop_loss",
                         )
-                        if pos:
-                            self._stop_loss_markets.add(sl_ticker)
 
                 # Check for thesis breaks — sell positions where model flipped
                 if self._settings.strategy.thesis_break_enabled and self._last_predictions:
@@ -1455,14 +1474,12 @@ class TradingBot:
                         exit_bid = ob.best_yes_bid if pos.side == "yes" else ob.best_no_bid
                         if exit_bid is None:
                             continue
-                        pos = await self._exit_position(
+                        await self._exit_position(
                             tb_ticker, str(exit_bid), snap,
                             action="thesis_break",
                             event="thesis_break_exit",
                             label="thesis_break",
                         )
-                        if pos:
-                            self._thesis_break_markets[tb_ticker] = pos.strategy_tag
 
                 # Compute and push unrealized PNL to dashboard
                 unrealized_pnl = self._position_tracker.compute_unrealized_pnl(snapshots)
@@ -1511,13 +1528,15 @@ class TradingBot:
         books, but only while the market is open: a closed market fills nothing.
         """
         snapshots: dict[str, MarketSnapshot] = {}
-        if self._settings.mode == "paper":
-            for order in self._order_manager.get_active_orders():
-                ticker = order.signal.market_ticker
-                if ticker not in snapshots:
-                    snap = await self._data_hub.get_snapshot(ticker)
-                    if snap and snap.time_to_expiry_seconds > 0:
-                        snapshots[ticker] = snap
+        for ticker in {o.signal.market_ticker for o in self._order_manager.get_active_orders()}:
+            snap = await self._data_hub.get_snapshot(ticker)
+            if self._entries_off(self._data_hub._ticker_to_symbol(ticker)) or (
+                snap is not None and self._spot_is_stale(snap)
+            ):
+                # The strategy loop does this too, but not in a window's last minute
+                await self._order_manager.cancel_market_orders(ticker)
+            elif snap and snap.time_to_expiry_seconds > 0:
+                snapshots[ticker] = snap
         newly_filled = await self._order_manager.check_resting_fills(
             {t: snap.orderbook for t, snap in snapshots.items()}
         )
@@ -1545,7 +1564,7 @@ class TradingBot:
 
         # Near the close only better informed sellers still hit a waiting order
         for ticker in {o.signal.market_ticker for o in self._order_manager.get_active_orders()}:
-            snap = snapshots.get(ticker) or await self._data_hub.get_snapshot(ticker)
+            snap = snapshots.get(ticker)
             if (
                 snap is None
                 or snap.time_to_expiry_seconds
@@ -1567,6 +1586,17 @@ class TradingBot:
                 break
             except Exception:
                 logger.exception("time_profile_refresh_error")
+
+    def _block_reentry(self, action: str, pos: PositionState) -> None:
+        """Keep new entries out of a market that was just sold early."""
+        if action == "take_profit":
+            self._take_profit_markets[pos.market_ticker] = (
+                datetime.now(timezone.utc), pos.strategy_tag
+            )
+        elif action == "stop_loss":
+            self._stop_loss_markets.add(pos.market_ticker)
+        elif action == "thesis_break":
+            self._thesis_break_markets[pos.market_ticker] = pos.strategy_tag
 
     async def _exit_position(
         self,
@@ -1611,11 +1641,9 @@ class TradingBot:
         )
         if not order_id:
             return None
+        # If the bid moved away, do not leave a sell resting at the old price
+        sold = min(await self._order_manager.cancel_remainder(order_id), pos.count)
         order_state = self._order_manager.get_order(order_id)
-        sold = min(order_state.filled_count, pos.count) if order_state else 0
-        if order_state and not order_state.is_terminal:
-            # The bid moved away: do not leave a sell resting at the old price
-            await self._order_manager.cancel(order_id)
         if order_state:
             order_state.applied_count = order_state.filled_count
         if sold <= 0:
@@ -1631,6 +1659,9 @@ class TradingBot:
         else:
             pos.count -= sold
             pos.fees_paid -= entry_fees
+        # Before anything is awaited: the strategy loop may run in between, and must
+        # not find the market both empty and open for a new entry
+        self._block_reentry(action, pos)
         self._total_fees += sell_fee
         spot = float(snapshot.spot_price) if snapshot else None
         strike = (
@@ -1976,23 +2007,6 @@ class TradingBot:
         if target_mode == self._settings.mode:
             return {"mode": self._settings.mode, "message": "Already in this mode"}
 
-        # Safety gate: require zero open positions
-        if self._position_tracker.position_count > 0:
-            return {
-                "error": "Cannot switch mode with open positions",
-                "mode": self._settings.mode,
-                "open_positions": self._position_tracker.position_count,
-            }
-
-        # Safety gate: require no active orders
-        active_orders = self._order_manager.get_active_orders()
-        if active_orders:
-            return {
-                "error": "Cannot switch mode with active orders",
-                "mode": self._settings.mode,
-                "active_orders": len(active_orders),
-            }
-
         old_mode = self._settings.mode
 
         # Load appropriate settings file
@@ -2019,6 +2033,27 @@ class TradingBot:
             return {
                 "error": "Failed to create risk components",
                 "mode": old_mode,
+            }
+
+        # Today's losses in the new mode still count toward its daily limits
+        await self._restore_risk_state(new_risk_mgr, target_mode)
+
+        # Checked last: nothing is awaited between here and the switch
+        # Safety gate: require zero open positions
+        if self._position_tracker.position_count > 0:
+            return {
+                "error": "Cannot switch mode with open positions",
+                "mode": self._settings.mode,
+                "open_positions": self._position_tracker.position_count,
+            }
+
+        # Safety gate: require no active orders
+        active_orders = self._order_manager.get_active_orders()
+        if active_orders:
+            return {
+                "error": "Cannot switch mode with active orders",
+                "mode": self._settings.mode,
+                "active_orders": len(active_orders),
             }
 
         # --- Point of no return: apply all mutations atomically ---

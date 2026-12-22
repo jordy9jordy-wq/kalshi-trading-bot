@@ -118,7 +118,7 @@ The owner's rule: **never buy above 50 cents**, any strategy, either side. `risk
 - **Trade records**: every fill (instant or resting) saves a buy row, and every exit's `pnl_dollars` is net of entry and exit fees. Paper exit rows saved before this was fixed (Dec 22 2026) leave out the taker exit fee
 - **Pausing**: a pause or a switched-off asset stops new entries and cancels waiting ones; exits, ticks and predictions go on. It is allowed with a position open
 - **Restart**: `RiskManager.restore_today` reloads today's P&L, trade count and loss streak from the database, per mode
-- **One waiting entry**: a strategy (market making aside) does not place a new buy on a market side while its earlier buy there is still resting (`OrderManager.has_resting_entry`)
+- **One waiting entry**: a strategy does not place a new buy on a market side while its earlier buy there is still resting (`OrderManager.has_resting_entry`). A market making quote at an older price is replaced
 - **Dashboard state**: Update `DashboardState` fields in `bot.py`; the SSE server streams changes automatically
 
 ## Important Notes

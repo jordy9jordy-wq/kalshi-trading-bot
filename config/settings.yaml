@@ -75,7 +75,7 @@ strategy:
   # Pre-expiry exit: only exit if profitable or near-breakeven (don't sell losers at rock bottom)
   pre_expiry_exit_min_pnl_cents: -0.03  # Only pre-expiry exit if PnL >= -$0.03/contract
   # Entry filters
-  min_entry_price: 0.40             # Block entries below $0.40. With risk.max_entry_price this leaves $0.40-$0.50
+  min_entry_price: 0.40             # Directional floor. With risk.max_entry_price this leaves $0.40-$0.50
   asset_min_entry_price: {}           # Global floor covers both BTC and ETH now
   yes_side_edge_multiplier: 1.4     # Require 40% more edge for YES entries (robustness baseline)
   no_side_edge_multiplier: 1.5      # Require 50% more edge for NO entries

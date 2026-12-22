@@ -145,6 +145,12 @@ class MarketMaker:
             )
             return []
 
+        # Quotes are centered on the model's probability. Without an opinion that is
+        # a placeholder 50%, not a fair value
+        if not prediction.has_opinion:
+            self._log_skip(snapshot.market_ticker, "no_opinion")
+            return []
+
         # Don't market-make with low confidence
         if prediction.confidence < 0.3:
             self._log_skip(

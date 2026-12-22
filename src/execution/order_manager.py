@@ -454,6 +454,29 @@ class OrderManager:
             )
             return False
 
+    async def cancel_remainder(self, order_id: str) -> int:
+        """Cancel what is left of an order. Returns the contracts it filled in the end.
+
+        More can fill between the order response and the cancel, so live mode asks
+        Kalshi again afterwards.
+        """
+        state = self._pending_orders.get(order_id)
+        if state is None:
+            return 0
+        if state.is_terminal:
+            return state.filled_count
+        await self.cancel(order_id)
+        if not self._paper_mode:
+            try:
+                order = await self._client.get_order(order_id)
+                state.filled_count = max(
+                    state.filled_count, int(order.get("fill_count") or 0)
+                )
+                state.status = "filled" if state.filled_count > 0 else "canceled"
+            except Exception:
+                logger.warning("order_final_fill_unknown", order_id=order_id, exc_info=True)
+        return state.filled_count
+
     async def cancel_all(self, market_ticker: str | None = None) -> int:
         """Cancel all active orders, optionally filtered by market."""
         canceled = 0
@@ -501,11 +524,13 @@ class OrderManager:
             total += max(0, remaining)
         return total
 
-    def has_resting_entry(self, ticker: str, side: str, signal_type: str) -> bool:
+    def has_resting_entry(
+        self, ticker: str, side: str, signal_type: str, price: str | None = None
+    ) -> bool:
         """True if a buy of the same strategy is already waiting on this market side.
 
         Used to stop a strategy placing a fresh entry every cycle while its
-        earlier one is still unfilled.
+        earlier one is still unfilled. With ``price``, only a buy at that price counts.
         """
         for state in self._pending_orders.values():
             if state.is_terminal:
@@ -517,9 +542,21 @@ class OrderManager:
                 and sig.action == "buy"
                 and sig.signal_type == signal_type
                 and state.requested_count > state.filled_count
+                and (price is None or Decimal(sig.suggested_price_dollars) == Decimal(price))
             ):
                 return True
         return False
+
+    def has_resting_strategy_buy(self, ticker: str, side: str) -> bool:
+        """True if a buy from any strategy but market making waits on this side."""
+        return any(
+            s.signal.market_ticker == ticker
+            and s.signal.side == side
+            and s.signal.action == "buy"
+            and s.signal.signal_type != "market_making"
+            for s in self._pending_orders.values()
+            if not s.is_terminal
+        )
 
     @property
     def resting_exposure_dollars(self) -> Decimal:

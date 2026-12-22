@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -116,6 +116,42 @@ async def test_silent_socket_means_the_book_is_fetched_again():
 async def test_no_book_at_all_gives_an_empty_one():
     book = await _hub(FakeRest(None))._get_book(TICKER)
     assert book.best_yes_bid is None and book.implied_yes_prob is None
+
+
+def _hub_with_market(rest: FakeRest, feed: SimpleNamespace, closes_in: float) -> DataHub:
+    hub = _hub(rest, feeds={"BTC": feed})
+    close = datetime.now(timezone.utc) + timedelta(seconds=closes_in)
+    market = SimpleNamespace(
+        close_time=close, expected_expiration_time=None, expiration_time=None,
+        volume=1, yes_sub_title="",
+    )  # fmt: skip
+    hub._scanners = {"BTC": SimpleNamespace(active_markets={TICKER: market})}
+    return hub
+
+
+def _live_feed(price: str) -> SimpleNamespace:
+    return SimpleNamespace(
+        latest_price=Decimal(price), seconds_since_last_tick=0.1, get_prices_since=lambda _s: []
+    )
+
+
+async def test_price_is_read_after_a_slow_book_not_before():
+    """The spot price must be from the same moment as the book it is compared with."""
+    feed = _live_feed("100000")
+    rest = FakeRest(_book("0.44", "0.54"))
+    rest.during_call = lambda: setattr(feed, "latest_price", Decimal("99500"))
+    snapshot = await _hub_with_market(rest, feed, 600).get_snapshot(TICKER)
+    assert snapshot.spot_price == Decimal("99500")
+    assert snapshot.orderbook.best_yes_bid == Decimal("0.44")
+
+
+async def test_closed_market_is_not_fetched_again():
+    """Waiting for a result must not slow down the exit checks of open positions."""
+    rest = FakeRest(_book("0.44", "0.54"))
+    snapshot = await _hub_with_market(rest, _live_feed("100000"), -5).get_snapshot(TICKER)
+    assert rest.calls == 0
+    assert snapshot.time_to_expiry_seconds == 0
+    assert snapshot.orderbook.best_yes_bid is None
 
 
 async def test_disconnect_drops_live_books():

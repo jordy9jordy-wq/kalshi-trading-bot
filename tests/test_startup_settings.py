@@ -72,6 +72,27 @@ def test_restored_losing_streak_keeps_its_cooldown():
     assert risk._cooldown_until > now
 
 
+def test_restored_streak_starts_again_after_a_finished_cooldown():
+    """Same rule as the running bot, which had 1 loss here, not 4."""
+    now = datetime.now(timezone.utc)
+    risk = RiskManager(RiskConfig(max_consecutive_losses=3, cooldown_after_streak_minutes=30))
+    minutes_ago = [100, 99, 98, 2]
+    risk.restore_today([(now - timedelta(minutes=m), Decimal("-1")) for m in minutes_ago], 4)
+    assert risk.consecutive_losses == 1
+    assert risk._cooldown_until is None
+    assert risk.daily_pnl == Decimal("-4")
+
+
+def test_restored_streak_runs_on_past_midnight():
+    now = datetime.now(timezone.utc)
+    risk = RiskManager(RiskConfig(max_consecutive_losses=3, cooldown_after_streak_minutes=30))
+    closed = [(now - timedelta(minutes=m), Decimal("-1")) for m in (15, 10, 5)]
+    risk.restore_today(closed, 0, day_start=now - timedelta(minutes=7))
+    assert risk.daily_pnl == Decimal("-1")
+    assert risk.consecutive_losses == 3
+    assert risk._cooldown_until > now
+
+
 @pytest.mark.parametrize(
     ("origin", "status"),
     [(None, 200), ("same", 200), ("https://evil.example", 403), ("null", 403)],

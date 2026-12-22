@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from src.config import load_settings
-from src.data.kalshi_client import KalshiRestClient
+from src.data.kalshi_client import KalshiAPIError, KalshiRestClient
 from src.data.models import MarketSnapshot, Orderbook, OrderbookLevel, TradeSignal
 from src.strategy.edge_detector import EdgeDetector
 
@@ -210,6 +210,19 @@ async def test_stop_loss_pays_the_taker_fee_and_is_booked_net(bot, monkeypatch):
     assert buy["fees_dollars"] == pytest.approx(float(entry_fee))
 
 
+async def test_old_settle_rows_do_not_count_the_entry_fee_twice(bot):
+    """Settle rows saved before Dec 22 2026 repeat the fee that is on the buy row."""
+    await _open(bot)
+    await bot._db._db.execute(
+        "INSERT INTO trades (order_id, market_ticker, side, action, count, price_dollars, "
+        "fees_dollars, pnl_dollars, entry_time, exit_time, mode) SELECT 's', market_ticker, "
+        "side, 'settle', count, 1, fees_dollars, 10, entry_time, entry_time, mode FROM trades"
+    )
+    summary = await bot._db.get_pnl_summary(mode="paper")
+    assert summary["trade_count"] == 1
+    assert summary["total_fees"] == pytest.approx(round(float(_taker_fee(100, 0.46)), 2))
+
+
 async def test_exits_are_sent_as_taker_orders(bot):
     """Kalshi rejects a post_only order that crosses; an exit at the bid crosses."""
     await _open(bot)
@@ -229,13 +242,13 @@ async def test_partly_filled_exit_books_only_what_sold(bot):
     order = SimpleNamespace(filled_count=40, applied_count=0, is_terminal=False)
     bot._order_manager.submit = AsyncMock(return_value="x")
     bot._order_manager.get_order = MagicMock(return_value=order)
-    bot._order_manager.cancel = AsyncMock(return_value=True)
+    bot._order_manager.cancel_remainder = AsyncMock(return_value=40)
 
     await bot._exit_position(
         TICKER, "0.60", _snapshot("0.60", "0.38"), action="take_profit", event="t", label="t"
     )
 
-    bot._order_manager.cancel.assert_awaited_once_with("x")
+    bot._order_manager.cancel_remainder.assert_awaited_once_with("x")
     sell = (await _trades(bot))[-1]
     expected = Decimal("0.14") * 40 - _taker_fee(40, 0.60) - entry_fee * 40 / 100
     assert sell["count"] == 40
@@ -345,6 +358,90 @@ async def test_waiting_orders_are_pulled_before_the_close(bot, tte, left):
     assert len(bot._order_manager.get_active_orders()) == left
 
 
+@pytest.mark.parametrize("reason", ["paused", "asset off", "stale price"])
+async def test_unwanted_orders_are_pulled_in_the_last_minute_too(bot, reason):
+    """The strategy loop skips a market in its last minute; a seller is at our price."""
+    await _rest_buy(bot)
+    snap = _snapshot(no_bid="0.56", tte=45.0)
+    if reason == "paused":
+        bot._dashboard_state.trading_paused = True
+        await bot._run_one_cycle()  # no scanner has a current market
+        assert bot._order_manager.get_active_orders() == []
+        await _rest_buy(bot)
+    elif reason == "asset off":
+        bot._dashboard_state.btc_disabled = True
+    else:
+        snap = snap.model_copy(update={"spot_age_seconds": 60.0})
+    bot._data_hub.get_snapshot = AsyncMock(return_value=snap)
+    await bot._process_resting_orders()
+    assert bot._order_manager.get_active_orders() == []
+    assert await _trades(bot) == []
+
+
+async def test_reentry_is_blocked_before_the_exit_is_saved(bot):
+    """The strategy loop can run while the exit is being written to the database."""
+    await _open(bot)
+    seen = []
+
+    async def slow_write(_trade) -> None:
+        seen.append((bot._position_tracker.position_count, TICKER in bot._take_profit_markets))
+
+    bot._db.insert_trade = slow_write
+    await bot._exit_position(
+        TICKER, "0.60", _snapshot("0.60", "0.38"), action="take_profit", event="t", label="t"
+    )
+    assert seen == [(0, True)]
+
+
+async def test_quote_does_not_push_out_a_waiting_entry(bot):
+    await _rest_buy(bot, "0.44")
+    await _run_strategy_with(
+        bot, [_buy("0.45", "no").model_copy(update={"signal_type": "market_making"})]
+    )
+    [left] = bot._order_manager.get_active_orders()
+    assert (left.signal.signal_type, left.signal.side) == ("directional", "yes")
+
+
+async def test_quotes_do_not_pile_up(bot):
+    """With one side above the 50 cent cap, nothing else cancels the other side's quote."""
+    quotes = [
+        _buy(price, side).model_copy(update={"signal_type": "market_making"})
+        for price, side in (("0.44", "yes"), ("0.54", "no"))
+    ]
+    for _ in range(3):
+        await _run_strategy_with(bot, quotes)
+    assert len(bot._order_manager.get_active_orders()) == 1
+
+
+async def test_quote_follows_the_price(bot):
+    for price in ("0.44", "0.44", "0.42"):
+        quote = _buy(price).model_copy(update={"signal_type": "market_making"})
+        await _run_strategy_with(bot, [quote])
+    waiting = bot._order_manager.get_active_orders()
+    assert [o.signal.suggested_price_dollars for o in waiting] == ["0.42"]
+    assert len(bot._order_manager._pending_orders) == 2  # the same price is left alone
+
+
+async def test_order_that_is_not_placed_cancels_nothing(bot):
+    await _rest_buy(bot, "0.44")
+    bot._position_sizer.size = MagicMock(return_value=0)
+    await _run_strategy_with(bot, [_buy("0.45", "no")])
+    assert len(bot._order_manager.get_active_orders()) == 1
+
+
+async def test_contracts_sold_during_the_cancel_are_booked(bot):
+    """Live: Kalshi can fill an exit between its answer and our cancel."""
+    await _open(bot)
+    order_id = await bot._order_manager.submit(_buy("0.30"), 100, orderbook=_snapshot().orderbook)
+    bot._order_manager._paper_mode = False
+    bot._order_manager._client = MagicMock(
+        cancel_order=AsyncMock(side_effect=KalshiAPIError(404, "gone")),
+        get_order=AsyncMock(return_value={"fill_count": 100, "status": "executed"}),
+    )
+    assert await bot._order_manager.cancel_remainder(order_id) == 100
+    assert bot._order_manager.get_order(order_id).is_terminal
+
+
 async def test_closed_market_fills_nothing(bot, monkeypatch):
     await _rest_buy(bot)
     # The last book of a closed market still shows a seller at our price
@@ -399,12 +496,24 @@ async def test_restart_remembers_todays_losses(bot, monkeypatch):
 
     bot._risk_manager = type(before)(bot._settings.risk)
     assert bot._risk_manager.daily_pnl == 0
-    await bot._restore_risk_state()
+    await bot._restore_risk_state(bot._risk_manager, "paper")
     assert float(bot._risk_manager.daily_pnl) == pytest.approx(float(before.daily_pnl))
     assert bot._risk_manager.consecutive_losses == 1
     assert bot._risk_manager.trades_today == 1
 
     # Live and paper results are kept apart
-    bot._settings.mode = "live"
-    await bot._restore_risk_state()
+    await bot._restore_risk_state(bot._risk_manager, "live")
     assert bot._risk_manager.daily_pnl == 0
+
+
+async def test_mode_switch_keeps_the_new_modes_losses(bot):
+    """Switching away and back must not hand out a fresh daily loss limit."""
+    await _open(bot)
+    await bot._exit_position(
+        TICKER, "0.30", _snapshot("0.30", "0.68"), action="stop_loss", event="t", label="t"
+    )
+    lost = bot._risk_manager.daily_pnl
+    assert (await bot.switch_mode("live"))["mode"] == "live"
+    assert bot._risk_manager.daily_pnl == 0
+    assert (await bot.switch_mode("paper"))["mode"] == "paper"
+    assert float(bot._risk_manager.daily_pnl) == pytest.approx(float(lost))

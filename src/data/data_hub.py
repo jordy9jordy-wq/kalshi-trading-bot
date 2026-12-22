@@ -16,7 +16,7 @@ from src.data.chainlink_feed import ChainlinkFeed
 from src.data.kalshi_client import KalshiRestClient
 from src.data.kalshi_ws import KalshiWebSocket
 from src.data.market_scanner import MarketScanner
-from src.data.models import MarketSnapshot, Orderbook, OrderbookLevel, parse_book_levels
+from src.data.models import Market, MarketSnapshot, Orderbook, OrderbookLevel, parse_book_levels
 from src.strategy.fair_value import compute_fair_value_from_prices, parse_strike_price
 
 logger = structlog.get_logger()
@@ -299,11 +299,37 @@ class DataHub:
             levels.append(OrderbookLevel(price_dollars=price, quantity=delta))
             levels.sort(key=lambda l: l.price_dollars, reverse=True)
 
+    def _find_market(self, ticker: str) -> Market | None:
+        """The active market for ``ticker``, from whichever scanner has it."""
+        for scanner in self._scanners.values():
+            market = scanner.active_markets.get(ticker)
+            if market:
+                return market
+        return None
+
+    @staticmethod
+    def _seconds_to_close(market: Market) -> float:
+        """Seconds until trading ends (0 when closed or unknown)."""
+        # Use close_time (actual trading deadline), not expiration_time
+        close = market.close_time or market.expected_expiration_time or market.expiration_time
+        if close is None:
+            return 0.0
+        if close.tzinfo is None:
+            close = close.replace(tzinfo=timezone.utc)
+        return max(0.0, (close - datetime.now(timezone.utc)).total_seconds())
+
     async def get_snapshot(self, market_ticker: str) -> MarketSnapshot | None:
         """Build a complete market snapshot for the strategy layer.
 
         Returns None if critical data (underlying price) is unavailable.
         """
+        # The book comes first because it may have to be fetched. Everything read
+        # after it is then from the same moment. A closed market needs no book.
+        market = self._find_market(market_ticker)
+        if market is not None and self._seconds_to_close(market) > 0:
+            orderbook = await self._get_book(market_ticker)
+        else:
+            orderbook = Orderbook(ticker=market_ticker, timestamp=datetime.now(timezone.utc))
         now = datetime.now(timezone.utc)
 
         # Resolve asset symbol for this ticker
@@ -336,24 +362,12 @@ class DataHub:
         )
         volumes_1min = [t.volume for t in ticks_1min]
 
-        orderbook = await self._get_book(market_ticker)
-
-        # Kalshi market info — search across all scanners
-        market = None
-        for scanner in self._scanners.values():
-            market = scanner.active_markets.get(market_ticker)
-            if market:
-                break
+        # Kalshi market info
         time_to_expiry = 0.0
         volume = 0
         strike_price = None
         if market:
-            # Use close_time (actual trading deadline), not expiration_time
-            close = market.close_time or market.expected_expiration_time or market.expiration_time
-            if close:
-                if close.tzinfo is None:
-                    close = close.replace(tzinfo=timezone.utc)
-                time_to_expiry = max(0.0, (close - now).total_seconds())
+            time_to_expiry = self._seconds_to_close(market)
             volume = market.volume
             # Parse strike price from market title
             if market.yes_sub_title:

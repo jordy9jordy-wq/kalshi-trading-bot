@@ -434,6 +434,10 @@ class HeuristicModel(ProbabilityModel):
         if abs(probability - 0.50) < self.DEAD_ZONE:
             probability = 0.50
 
+        # Decided before smoothing: a lean left over from earlier cycles is not
+        # an opinion about this one
+        has_opinion = probability != 0.50
+
         # EMA smoothing to reduce oscillation (per-market state)
         # Snap-through: skip EMA when prediction changes drastically
         prev_prob = self._prev_probabilities.get(market_ticker)
@@ -456,8 +460,7 @@ class HeuristicModel(ProbabilityModel):
         implied = features.implied_probability
         model_bullish = probability > 0.50
         market_bullish = implied > 0.50
-        has_opinion = probability != 0.50
-        if has_opinion:
+        if probability != 0.50:
             if model_bullish == market_bullish:
                 anchor_w = self.MARKET_ANCHOR_WEIGHT
             else:

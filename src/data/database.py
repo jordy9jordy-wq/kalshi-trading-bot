@@ -497,6 +497,8 @@ class Database:
 
         Returns dict with total_pnl, total_fees, trade_count, win_count, win_rate.
         Buy rows count toward the fees only: a trade's P&L is on its exit rows.
+        Settling is free, and older settle rows repeat their entry fee, so the fee
+        on settle rows is left out.
         """
         assert self._db is not None
         conditions = ["1 = 1"]
@@ -513,7 +515,8 @@ class Database:
         cursor = await self._db.execute(
             f"""SELECT
                 COALESCE(SUM(pnl_dollars), 0) as total_pnl,
-                COALESCE(SUM(fees_dollars), 0) as total_fees,
+                COALESCE(SUM(CASE WHEN action = 'settle' THEN 0 ELSE fees_dollars END), 0)
+                    as total_fees,
                 COALESCE(SUM(action != 'buy'), 0) as trade_count,
                 SUM(CASE WHEN pnl_dollars > 0 THEN 1 ELSE 0 END) as win_count
             FROM trades WHERE {where}""",

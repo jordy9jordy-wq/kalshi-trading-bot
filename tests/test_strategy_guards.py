@@ -74,6 +74,22 @@ def test_model_says_when_it_has_no_opinion():
     assert result.has_opinion is False
 
 
+def test_a_past_lean_is_not_an_opinion_about_now():
+    """Smoothing carries the last lean forward; the signals themselves say nothing."""
+    model = HeuristicModel()
+    model._prev_probabilities["T"] = 0.55
+    result = model.predict(_features(), market_ticker="T")
+    assert result.probability_yes != 0.50
+    assert result.has_opinion is False
+
+
+def test_no_quotes_without_an_opinion():
+    maker = MarketMaker(StrategyConfig(), None)
+    snapshot = _snapshot("0.39", "0.51")
+    assert maker.generate_quotes(_prediction(0.52), snapshot, 0)
+    assert maker.generate_quotes(_prediction(0.50, has_opinion=False), snapshot, 0) == []
+
+
 # --- streaks -------------------------------------------------------------------------
 
 

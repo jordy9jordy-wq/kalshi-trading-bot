@@ -69,7 +69,7 @@ kalshi-bot --mode live --max-exposure 50 --max-daily-loss 20  # tighter limits
 2. **Features**: 37 numbers per market, such as momentum over several time spans, order flow, volatility and funding
 3. **Predict**: 18 weighted signals give P(YES), blended with the market's own price
 4. **Edge**: the model's chance against the Kalshi price, minus fees
-5. **Filter**: entry price, time in the window, trend guard, price path, quality score
+5. **Filter**: entry price, time in the window, price path, quality score
 6. **Risk**: the checks listed below
 7. **Execute**: a limit order sized with fractional Kelly
 8. **Monitor**: take-profit, stop-loss and pre-expiry exits, every 10 seconds
@@ -78,7 +78,7 @@ Nothing is predicted or bought when the spot price is more than 20 seconds old. 
 
 ### Entry Price Rule
 
-**The bot never buys above 50 cents**, whatever the strategy or side. This is `risk.max_entry_price` in both settings files. It is checked when a signal appears and again by the risk manager right before the order. `strategy.min_entry_price` (40 cents) is the floor for most entries, so in practice they happen between 40 and 50 cents.
+**The bot never buys above 50 cents**, whatever the strategy or side. This is `risk.max_entry_price` in both settings files. It is checked when a signal appears and again by the risk manager right before the order. Directional entries also have a floor of 40 cents (`strategy.min_entry_price`), so they happen between 40 and 50 cents. Trend continuation goes down to 30 cents, and market making has no floor.
 
 ### Strategies, in Priority Order
 
@@ -102,18 +102,20 @@ Only the first match among the top five is used in a cycle.
 | Active | 4 to 14 | Yes |
 | Final | 14 to 15 | None |
 
-Directional, certainty and settlement-ride entries also pause during quiet hours: 5 PM to 10 PM and midnight to 4 AM US Eastern.
+Everything except market making pauses during quiet hours: 5 PM to 10 PM and midnight to 4 AM US Eastern.
 
 ### Exits
 
 | Exit | Trigger |
 |------|---------|
 | **Take-profit** | Up 10 cents, then a 5 cent drop from the best price. A fixed target shrinks as time runs out |
-| **Stop-loss** | Down 20% from entry (12% for directional), after at least 60 seconds |
+| **Stop-loss** | Down 20% from entry (12% for directional), after at least 60 seconds. At once when the loss reaches a dollar cap: $20, or $10 for directional (live: $2 and $1) |
 | **Pre-expiry** | 90 seconds before the end, if the loss is 3 cents or less per contract |
 | **Settlement** | Held to the end |
 
-After a take-profit the market is off limits for 15 minutes. Selling early costs the taker fee, and that fee is part of every recorded P&L.
+A position that is up 15 cents or more in the last 3 minutes is held to settlement instead of sold.
+
+After a take-profit, directional entries in that market are blocked for 15 minutes. Market making and trend continuation may still enter it. Selling early costs the taker fee, and that fee is part of every recorded P&L.
 
 ### Risk Checks (all must pass)
 
@@ -159,7 +161,7 @@ Paper settings are in `config/settings.yaml`, live settings in `config/settings.
 | `strategy.poll_interval_seconds` | `4` | `4` | Main loop interval |
 | `strategy.min_edge_threshold` | `0.03` | `0.03` | Minimum edge after fees |
 | `strategy.confidence_min` | `0.55` | `0.55` | Minimum model confidence |
-| `strategy.min_entry_price` | `0.40` | `0.40` | Lowest entry price for most entries |
+| `strategy.min_entry_price` | `0.40` | `0.40` | Lowest entry price for directional entries |
 | `risk.max_entry_price` | `0.50` | `0.50` | Highest entry price, every strategy (0 = off) |
 | `risk.kelly_fraction` | `0.25` | `0.20` | Fraction of full Kelly |
 | `risk.max_position_per_market` | `250` | `25` | Contracts per market |
