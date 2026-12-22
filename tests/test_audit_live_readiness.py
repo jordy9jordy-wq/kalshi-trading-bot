@@ -8,18 +8,14 @@ internal formulas, and edge cases discovered during paper trading.
 
 from __future__ import annotations
 
-import math
-import re
 import uuid
 from datetime import datetime, timedelta, timezone
-from decimal import ROUND_CEILING, Decimal
+from decimal import Decimal
 
-import numpy as np
 import pytest
 
 from src.config import RiskConfig, StrategyConfig
 from src.data.models import (
-    FeatureVector,
     MarketSnapshot,
     Orderbook,
     OrderbookLevel,
@@ -30,7 +26,7 @@ from src.data.models import (
 )
 from src.execution.position_tracker import PositionState, PositionTracker
 from src.risk.position_sizer import PositionSizer
-from src.risk.risk_manager import RiskDecision, RiskManager
+from src.risk.risk_manager import RiskManager
 from src.strategy.edge_detector import EdgeDetector
 from src.strategy.fair_value import compute_fair_value, parse_strike_price
 
@@ -1042,7 +1038,7 @@ class TestEdgeDetection:
         det = self._make_detector()
         pred = PredictionResult(probability_yes=0.60, confidence=0.70, model_name="test")
         snap = _make_snapshot(yes_bid=0.48, no_bid=0.48, ttx=600.0)  # implied ~0.50
-        signal = det.detect(pred, snap)
+        det.detect(pred, snap)
         # raw_edge should be ~0.60 - 0.50 = 0.10
         assert det.last_analysis["raw_edge"] == pytest.approx(0.10, abs=0.02)
         assert det.last_analysis["side"] == "yes"
@@ -1052,7 +1048,7 @@ class TestEdgeDetection:
         det = self._make_detector()
         pred = PredictionResult(probability_yes=0.40, confidence=0.70, model_name="test")
         snap = _make_snapshot(yes_bid=0.48, no_bid=0.48, ttx=600.0)
-        signal = det.detect(pred, snap)
+        det.detect(pred, snap)
         assert det.last_analysis["side"] == "no"
         assert det.last_analysis["raw_edge"] == pytest.approx(0.10, abs=0.02)
 
@@ -1149,7 +1145,7 @@ class TestEdgeDetection:
         # net edge ≈ 0.06 - fee_drag ≈ ~0.05 < 0.07 → blocked
         pred = PredictionResult(probability_yes=0.56, confidence=0.70, model_name="test")
         snap = _make_snapshot(yes_bid=0.48, no_bid=0.48, ttx=600.0)
-        signal = det.detect(pred, snap)
+        det.detect(pred, snap)
         analysis = det.last_analysis
         assert analysis["side"] == "yes"
         # The YES multiplier raises the threshold
@@ -1267,8 +1263,7 @@ class TestSettlement:
         avg_entry = Decimal("0.35")
         fees_paid = Decimal("0.03")
         cost = avg_entry * count
-        result = "no"
-        won = True  # result matches side
+        won = True
         payout = Decimal(str(count)) if won else Decimal("0")
         pnl = payout - cost - fees_paid
         assert pnl == Decimal("3.22")
@@ -1279,7 +1274,6 @@ class TestSettlement:
         avg_entry = Decimal("0.35")
         fees_paid = Decimal("0.03")
         cost = avg_entry * count
-        won = False
         payout = Decimal("0")
         pnl = payout - cost - fees_paid
         assert pnl == Decimal("-1.78")

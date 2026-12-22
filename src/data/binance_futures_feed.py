@@ -27,11 +27,11 @@ class LiquidationEvent:
     """A single forced liquidation from the futures stream."""
 
     symbol: str
-    side: str  # "SELL" (long liquidated) or "BUY" (short liquidated)
+    side: str  # "BUY" (long liquidated) or "SELL" (short liquidated), as Bybit sends it
     quantity: float
     price: float
     usd_value: float
-    timestamp: float  # time.monotonic()
+    timestamp: float  # Unix time of the liquidation
 
 
 class BinanceFuturesFeed:
@@ -43,6 +43,8 @@ class BinanceFuturesFeed:
 
     Follows the ChainlinkFeed pattern: reconnect loop + exponential backoff.
     """
+
+    SILENCE_RECONNECT_SECONDS = 45.0
 
     def __init__(
         self,
@@ -82,16 +84,17 @@ class BinanceFuturesFeed:
     ) -> tuple[float, float]:
         """Return (long_liq_usd, short_liq_usd) in the last *seconds*.
 
-        Long liquidations have side == "SELL" (forced to sell -> long closed).
-        Short liquidations have side == "BUY" (forced to buy -> short closed).
+        Bybit's side is the side of the position that was closed: "Buy" means a
+        long position was liquidated, "Sell" a short one.
+        https://bybit-exchange.github.io/docs/v5/websocket/public/all-liquidation
         """
-        cutoff = time.monotonic() - seconds
+        cutoff = time.time() - seconds
         long_usd = 0.0
         short_usd = 0.0
         for ev in self._liquidations.get(symbol.upper(), []):
             if ev.timestamp < cutoff:
                 continue
-            if ev.side == "SELL":
+            if ev.side == "BUY":
                 long_usd += ev.usd_value
             else:
                 short_usd += ev.usd_value
@@ -138,8 +141,6 @@ class BinanceFuturesFeed:
                     ping_interval=None,  # We handle pings manually for Bybit
                     close_timeout=5,
                 ) as ws:
-                    self._consecutive_ws_errors = 0
-
                     # Subscribe to tickers (funding rate) + liquidations
                     topics = []
                     for s in self._symbols:
@@ -157,9 +158,13 @@ class BinanceFuturesFeed:
                     # Launch a ping task (Bybit requires ping every 20s)
                     ping_task = asyncio.create_task(self._ws_ping_loop(ws))
                     try:
-                        async for raw_msg in ws:
-                            if not self._running:
-                                break
+                        while self._running:
+                            # Tickers arrive many times a second, so silence means
+                            # the connection is dead even if it still looks open
+                            raw_msg = await asyncio.wait_for(
+                                ws.recv(), timeout=self.SILENCE_RECONNECT_SECONDS
+                            )
+                            self._consecutive_ws_errors = 0
                             try:
                                 msg = json.loads(raw_msg)
                                 self._handle_msg(msg)
@@ -225,17 +230,18 @@ class BinanceFuturesFeed:
         data = msg.get("data", {})
         symbol = data.get("symbol", "").upper()
         rate_str = data.get("fundingRate")
-        if rate_str is not None and symbol in self._funding_rates or symbol in [s for s in self._symbols]:
-            try:
-                rate = float(rate_str)
-                self._funding_rates[symbol] = rate
-                predicted_str = data.get("nextFundingRate")
-                if predicted_str is not None:
-                    self._predicted_funding_rates[symbol] = float(predicted_str)
-                else:
-                    self._predicted_funding_rates[symbol] = rate
-            except (TypeError, ValueError):
-                pass
+        # Delta messages leave out fields that did not change
+        if rate_str is None or symbol not in self._symbols:
+            return
+        try:
+            self._funding_rates[symbol] = float(rate_str)
+            # Only when the exchange really sends one: a copy of the current rate
+            # would count as a second, independent signal in the model
+            predicted_str = data.get("nextFundingRate")
+            if predicted_str is not None:
+                self._predicted_funding_rates[symbol] = float(predicted_str)
+        except (TypeError, ValueError):
+            pass
 
     def _handle_liquidation_msg(self, msg: dict) -> None:
         """Parse a Bybit allLiquidation message and append to the relevant deque.
@@ -246,18 +252,21 @@ class BinanceFuturesFeed:
             "data": [{"T": 1739502302929, "s": "BTCUSDT", "S": "Sell", "v": "0.125", "p": "67450.30"}]
         }
 
-        Side convention: "Sell" = long liquidated, "Buy" = short liquidated.
-        We normalize to uppercase "SELL"/"BUY" for internal consistency.
+        Side convention: "Buy" = long liquidated, "Sell" = short liquidated.
+        We normalize to uppercase "BUY"/"SELL" for internal consistency.
         """
         for item in msg.get("data", []):
             symbol = item.get("s", "").upper()
             if symbol not in self._liquidations:
                 continue
             raw_side = item.get("S", "")
-            side = raw_side.upper()  # "SELL" or "BUY"
+            side = raw_side.upper()
+            if side not in ("BUY", "SELL"):
+                continue
             try:
                 qty = float(item.get("v", 0))
                 price = float(item.get("p", 0))
+                event_time = float(item["T"]) / 1000 if item.get("T") else time.time()
             except (TypeError, ValueError):
                 continue
             usd_value = qty * price
@@ -270,6 +279,6 @@ class BinanceFuturesFeed:
                     quantity=qty,
                     price=price,
                     usd_value=usd_value,
-                    timestamp=time.monotonic(),
+                    timestamp=event_time,
                 )
             )

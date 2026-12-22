@@ -36,7 +36,6 @@ strategy:
   edge_expiry_decay_max: 1.8
   directional_max_spread: 0.15
   mm_max_inventory: 10
-  confidence_weight: 0.7
   use_market_maker: true
   mm_min_spread: 0.05
   # Stop-loss
@@ -102,12 +101,8 @@ strategy:
   overreaction_enabled: true
   overreaction_extreme_threshold: 0.20
   overreaction_momentum_reversal_threshold: 0.002
-  # Settlement bias
-  settlement_bias_enabled: true
-  settlement_bias_weight: 0.08
   # Cross-asset divergence
   cross_asset_divergence_enabled: true
-  cross_asset_divergence_weight: 0.06
   # PPE filter
   ppe_filter_enabled: true
   ppe_min_threshold: 0.30
@@ -165,6 +160,7 @@ strategy:
   trend_continuation_rsi_extreme_threshold: 70.0
 
 risk:
+  max_entry_price: 0.50           # never buy above 50 cents, any strategy, either side (0 = off)
   max_spot_age_seconds: 20        # no predictions or entries on a spot price older than this
   max_position_per_market: 25          # $100 balance
   max_total_exposure_dollars: 50.0     # 50% of balance
@@ -213,10 +209,8 @@ binance_futures:
   funding_poll_interval: 45.0
 
 features:
-  lookback_seconds: 900
   momentum_windows: [15, 60, 180, 600]
   volatility_window: 300
-  orderbook_depth: 10
 
 logging:
   level: INFO

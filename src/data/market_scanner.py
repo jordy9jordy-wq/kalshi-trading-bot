@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import structlog
 
@@ -12,6 +13,8 @@ from src.data.kalshi_client import KalshiRestClient
 from src.data.models import Market
 
 logger = structlog.get_logger()
+
+EASTERN = ZoneInfo("America/New_York")
 
 # Month abbreviation mapping for ticker parsing
 MONTH_MAP = {
@@ -192,8 +195,8 @@ class MarketScanner:
     def parse_ticker_expiry(ticker: str) -> datetime | None:
         """Parse expiry time from a ticker like kxbtc15m-26feb121345.
 
-        Format: SERIES-YYmonDDHHMM
-        Example: kxbtc15m-26feb121345 -> 2026-02-12 13:45 UTC
+        Format: SERIES-YYmonDDHHMM, in US Eastern time
+        Example: kxbtc15m-26feb121345 -> 2026-02-12 13:45 Eastern, 18:45 UTC
         """
         match = TICKER_PATTERN.match(ticker)
         if not match:
@@ -213,6 +216,7 @@ class MarketScanner:
         minute = int(time_str[2:])
 
         try:
-            return datetime(year, month, int(day), hour, minute, tzinfo=timezone.utc)
+            eastern = datetime(year, month, int(day), hour, minute, tzinfo=EASTERN)
+            return eastern.astimezone(timezone.utc)
         except ValueError:
             return None

@@ -6,4 +6,6 @@ Run the parameter robustness analysis to check for overfitting:
 4. Show the per-parameter detail tables for fragile parameters only (skip stable ones unless the user asks)
 5. Report the output file path: `results/robustness_report.md`
 
+The script replays paper trades (stop-loss and take-profit levels are not tested, because exits alone cannot show what a different level would have done). If it warns that some exits have no saved buy, say how many.
+
 If the database is empty or missing, inform the user they need trade history first.

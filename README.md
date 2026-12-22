@@ -1,6 +1,6 @@
 # Kalshi Trading Bot
 
-Automated trading bot for [Kalshi](https://kalshi.com) prediction markets, targeting **15-minute price movement contracts** (`KXBTC15M`, `KXETH15M`). Monitors real-time price feeds from multiple exchanges plus Bybit futures (funding rates, liquidations) and Chainlink oracles, estimates settlement probability via a 16-signal heuristic model, identifies mispriced contracts, and executes trades with strict risk management.
+Automated trading bot for [Kalshi](https://kalshi.com) prediction markets, targeting **15-minute price movement contracts** (`KXBTC15M`, `KXETH15M`). Monitors real-time price feeds from multiple exchanges plus Bybit futures (funding rates, liquidations) and Chainlink oracles, estimates settlement probability via an 18-signal heuristic model, identifies mispriced contracts, and executes trades with strict risk management.
 
 **Multi-asset** · **Real-time dashboard** · **Paper & live modes** · **Fee-aware Kelly sizing**
 
@@ -41,128 +41,98 @@ kalshi-bot --dry-run
 
 ### Running Live
 
-```bash
-# Production
-kalshi-bot --mode live --env prod
+**Live trading does not work right now.** Kalshi removed the order endpoints this bot was written for, so `src/data/kalshi_client.py` has to be moved to the current ones ([create order](https://docs.kalshi.com/api-reference/orders/create-order-v2.md)) and tested on the demo environment first. No strategy here has shown a profit after fees yet, so there is no hurry.
 
-# With risk overrides
-kalshi-bot --mode live --env prod --max-exposure 1000 --max-daily-loss 200
+```bash
+kalshi-bot --mode live                                        # uses config/settings.live.yaml
+kalshi-bot --mode live --max-exposure 50 --max-daily-loss 20  # tighter limits
 ```
 
 ### CLI Reference
 
 | Flag | Short | Description |
 |------|-------|-------------|
-| `--config PATH` | `-c` | Settings YAML (default: `config/settings.yaml`) |
+| `--config PATH` | `-c` | Settings YAML (default: `config/settings.live.yaml` with `--mode live`, otherwise `config/settings.yaml`). A missing file is an error |
 | `--mode {paper,live}` | `-m` | Trading mode |
-| `--env {demo,prod}` | `-e` | Kalshi environment |
 | `--log-level LEVEL` | `-l` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
 | `--max-exposure $` | | Max total exposure |
 | `--max-daily-loss $` | | Max daily loss |
-| `--dry-run` | | Shortcut: `--mode paper --env demo` |
+| `--dry-run` | | Shortcut for `--mode paper` |
 
 ---
 
 ## How It Works
 
-### Main Loop (every ~4 seconds)
+### Main Loop (every 4 seconds)
 
-1. **Snapshot** — Aggregate prices (Coinbase, Kraken), Kalshi orderbook, Bybit futures (funding rates, liquidations), Chainlink oracle
-2. **Features** — Compute 33 features: momentum (5 timeframes), technicals, order flow, cross-exchange signals, settlement bias, cross-asset divergence, funding rate signals, liquidation imbalance, cross-asset funding/liquidation divergence, time decay
-3. **Predict** — 16 weighted signals → P(YES) estimate with market-direction anchor and confidence score
-4. **Edge** — Compare model probability vs Kalshi implied probability, subtract fees, apply per-asset multipliers
-5. **Filter** — Phase gating, trend guard, edge persistence, zone filter, min price filter
-6. **Risk** — 9 independent safety checks with per-asset position limits
-7. **Execute** — Kelly-sized limit order if edge > threshold and all checks pass
-8. **Monitor** — Trailing take-profit, stop-loss, pre-expiry exit
+1. **Snapshot**: prices (Coinbase, with Kraken as backup), Kalshi order book, Bybit futures (funding, liquidations), Chainlink oracle
+2. **Features**: 37 numbers per market, such as momentum over several time spans, order flow, volatility and funding
+3. **Predict**: 18 weighted signals give P(YES), blended with the market's own price
+4. **Edge**: the model's chance against the Kalshi price, minus fees
+5. **Filter**: entry price, time in the window, price path, quality score
+6. **Risk**: the checks listed below
+7. **Execute**: a limit order sized with fractional Kelly
+8. **Monitor**: take-profit, stop-loss and pre-expiry exits, every 10 seconds
 
-### Strategy Types
+Nothing is predicted or bought when the spot price is more than 20 seconds old. An order book that shows impossible prices, or whose feed has been quiet for 15 seconds, is thrown away and read again from Kalshi.
 
-| Strategy | Assets | Trigger | Description |
-|----------|--------|---------|-------------|
-| **Directional** | BTC, ETH (BTC-beta led) | `net_edge > threshold` for N consecutive cycles | Model vs market probability mismatch |
-| **Market Making** | BTC, ETH (wider spread) | Wide spread (5% BTC, 8% ETH) | Resting limit orders to capture bid-ask spread |
-| **Settlement Ride** | BTC | After 10 min elapsed, hold to settlement | Late-window entry when implied prob is far from 0.50 |
-| **Certainty Scalp** | BTC, ETH | Last 3 min, 85%+ implied prob, spot past strike | Large bet on near-certain outcome, hold to settlement |
-| **Monte Carlo** | BTC, ETH | GBM simulation diverges from market | 10K-sample simulation-based probability estimate |
+### Entry Price Rule
 
-ETH directional is gated behind **BTC beta override** — requires BTC to show moderate directional momentum (`|btc_beta_signal| ≥ 0.20`) before ETH directional trades are allowed. Settlement rides are disabled for ETH.
+**The bot never buys above 50 cents**, whatever the strategy or side. This is `risk.max_entry_price` in both settings files. It is checked when a signal appears and again by the risk manager right before the order. Directional entries also have a floor of 40 cents (`strategy.min_entry_price`), so they happen between 40 and 50 cents. Trend continuation goes down to 30 cents, and market making has no floor.
 
-### Per-Asset Risk Profiles
+### Strategies, in Priority Order
 
-| Setting | BTC | ETH |
-|---------|-----|-----|
-| Strategy | Directional + MM + Settlement Ride | Directional (BTC-beta led) + MM (8¢ spread) |
-| Stop-loss | 20% | 20% |
-| Max position | 25 contracts | 15 contracts |
-| Max per cycle | 15 contracts | 10 contracts |
-| Edge multiplier | 1.0x | 1.4x |
-| Settlement ride | Enabled | Disabled |
-| MM min spread | 5¢ | 8¢ |
+| Strategy | When | Notes |
+|----------|------|-------|
+| **Directional** | Model and market disagree by more than the edge threshold for 2 cycles in a row | BTC. ETH only when BTC is moving strongly the same way |
+| **Trend continuation** | Minutes 0 to 4, after 2 or more windows settled the same way | Assumes a 60% chance that the streak goes on. Recorded results so far are near 45% |
+| **FOMO** | Fading a one-sided crowd | Off |
+| **Certainty scalp** | Last 4 minutes, market at 85% or more | Cannot trade under the 50 cent rule |
+| **Settlement ride** | After minute 10, hold to the end | Buys the side the market already favors, so it cannot trade under the 50 cent rule |
+| **Market making** | Spread of at least 5 cents (8 for ETH) | Resting orders. Runs beside the others, only on the opposite side of a directional signal |
 
-### Phase-Gated Trading
+Only the first match among the top five is used in a cycle.
 
-Each 15-minute window is divided into 5 phases:
+### Time in the Window
 
-| Phase | Window | Behavior |
-|-------|--------|----------|
-| 1. Observation | 0–7 min | No directional trades; record momentum direction |
-| 2. Confirmation | 7–9 min | Only trade if bounce-back from Phase 1 overreaction |
-| 3. Active | 9–12 min | Normal trading with full edge/confidence thresholds |
-| 4. Late | 12–14 min | Tightened thresholds (1.3x edge, +5% confidence) |
-| 5. Final | 14–15 min | No new entries — contracts are unpredictable near settlement |
+| Phase | Minutes | Directional entries |
+|-------|---------|---------------------|
+| Observation | 0 to 2 | None |
+| Confirmation | 2 to 4 | Only if price bounces back from an early overreaction |
+| Active | 4 to 14 | Yes |
+| Final | 14 to 15 | None |
 
-### Entry Filters
+Everything except market making pauses during quiet hours: 5 PM to 10 PM and midnight to 4 AM US Eastern.
 
-- **Edge persistence** — Require 2 consecutive cycles with same-side edge before entry
-- **Trend guard** — Block trades against unanimous multi-timeframe momentum
-- **Min entry price** — No entries below $0.25 (cheap contracts lose money)
-- **Zone filter** — Block expensive directional trades above $0.60
-- **Quality score** — Combined edge + confidence must exceed minimum threshold
-- **Quiet hours** — No directional trading 6 PM–5 AM EST (low-volume, consistently unprofitable)
-- **Volatility regime** — Block entries when realized vol exceeds threshold
+### Exits
 
-### Edge Calculation
+| Exit | Trigger |
+|------|---------|
+| **Take-profit** | Up 10 cents, then a 5 cent drop from the best price. A fixed target shrinks as time runs out |
+| **Stop-loss** | Down 20% from entry (12% for directional), after at least 60 seconds. At once when the loss reaches a dollar cap: $20, or $10 for directional (live: $2 and $1) |
+| **Pre-expiry** | 90 seconds before the end, if the loss is 3 cents or less per contract |
+| **Settlement** | Held to the end |
 
-```
-model_prob = heuristic_model(features)     # 16-signal weighted sum, ±0.30 range
-                                           # + market-direction anchor (30% blend)
-market_prob = kalshi_midpoint              # e.g., 0.55
-raw_edge = |model_prob - market_prob|      # 0.07
-net_edge = raw_edge - fee_drag             # ~0.04
-→ Trade if net_edge > min_threshold (5%) × asset_multiplier × zone_multiplier
-```
+A position that is up 15 cents or more in the last 3 minutes is held to settlement, unless it has already dropped 5 cents from its best price.
 
-### Exit Management
-
-| Exit Type | Trigger | Description |
-|-----------|---------|-------------|
-| **Trailing take-profit** | Activate at +$0.08/contract, exit on $0.05 drop from peak | Let winners run |
-| **Stop-loss** | 20% loss from entry | Cut losers early |
-| **Pre-expiry exit** | 90 seconds before settlement | Sell if PnL ≥ -$0.03/contract |
-| **TP cooldown** | 15 min after take-profit | Block re-entry in same window |
+After a take-profit, directional entries in that market are blocked for 15 minutes. Market making and trend continuation may still enter it. Selling early costs the taker fee, and that fee is part of every recorded P&L.
 
 ### Risk Checks (all must pass)
 
-1. Balance ≥ minimum
-2. Daily P&L above loss limit
-3. Per-market position < cap (per-asset limits)
-4. Total exposure < cap
-5. Concurrent positions < limit
-6. Consecutive losses < streak max
-7. Trades today < daily limit
-8. Entry cooldown (30s between fills on same market)
-9. Time to expiry > 60 seconds
+1. Entry price at or below the cap
+2. Balance above the minimum
+3. Daily loss below the limit, and not too far below the day's best
+4. Position in this market below its cap
+5. Total exposure below its cap, counting orders still waiting to fill
+6. Open positions below the limit
+7. No cooldown after a run of losses
+8. Trades today below the limit
+9. 30 seconds since the last fill in this market
+10. More than 60 seconds left
 
-### Position Sizing
+Today's P&L, trade count and loss streak are read back from the database at start, so a restart does not reset the daily limits. A strategy whose own closed trades lose money is cut to half size, then paused (see `scorecard` in the settings).
 
-**Fractional Kelly Criterion** with adjustments:
-- Per-asset caps: different max positions for BTC vs ETH
-- Zone scaling: better risk:reward zones → larger size
-- Time scaling: reduce size as expiry approaches
-- Vol regime: tighter sizing in high volatility
-- Per-cycle cap: max contracts per single order (per-asset)
-- Minimum position size: skip tiny positions below threshold
+Sizes come from fractional Kelly, reduced late in the window and in high volatility, with a cap per order and per market and a minimum of 5 contracts (3 live).
 
 ---
 
@@ -172,38 +142,36 @@ Real-time browser dashboard at `http://localhost:8080` via Server-Sent Events (S
 
 **Summary bar** — Balance, Total P&L, Trades Today, Win Rate at a glance
 **Per-asset tabs** — BTC/ETH with independent market, price, prediction, and edge panels
-**Live data** — Countdown timer, price ticker with delta, 9 signal bars, orderbook stats
+**Live data** — Countdown timer, price ticker with delta, signal bars, orderbook stats
 **Positions** — Color-coded YES/NO with risk stats
 **Settlements** — Compact inline badges showing recent market outcomes
 **Trade history** — Per-asset with P&L coloring
-**Features** — Collapsible 33-feature grid
+**Features** — Collapsible feature grid
 **Decision log** — Last 15 cycle decisions
+**Pause** — Stops new entries and cancels waiting ones. Exits, price recording and predictions go on
 
 ---
 
 ## Configuration
 
-All settings in `config/settings.yaml`:
+Paper settings are in `config/settings.yaml`, live settings in `config/settings.live.yaml`. A setting name the bot does not know is an error, so a typo cannot be ignored quietly.
 
-| Setting | Default | Description |
-|---|---|---|
-| `mode` | `paper` | `paper` or `live` |
-| `kalshi.environment` | `prod` | `demo` or `prod` |
-| `strategy.poll_interval_seconds` | `4` | Main loop interval |
-| `strategy.min_edge_threshold` | `0.05` | Minimum edge to trade (5%) |
-| `strategy.confidence_min` | `0.62` | Minimum model confidence |
-| `strategy.asset_edge_multipliers` | `{ETH: 1.4}` | Per-asset edge penalty |
-| `strategy.asset_directional_disabled` | `[ETH]` | Directional disabled (BTC-beta override still allows) |
-| `strategy.asset_settlement_ride_disabled` | `[ETH]` | Settlement ride disabled per asset |
-| `strategy.asset_mm_min_spread` | `{ETH: 0.08}` | Per-asset MM minimum spread |
-| `strategy.btc_beta_min_signal` | `0.20` | BTC momentum threshold for ETH directional |
-| `risk.max_position_per_market` | `25` | Max contracts per market |
-| `risk.max_total_exposure_dollars` | `500` | Total capital at risk |
-| `risk.max_daily_loss_dollars` | `300` | Daily loss stop |
-| `risk.max_concurrent_positions` | `5` | Max open positions |
-| `risk.kelly_fraction` | `0.20` | Kelly fraction for sizing |
-| `risk.asset_max_position` | `{ETH: 10}` | Per-asset position caps |
-| `risk.asset_max_per_cycle` | `{ETH: 10}` | Per-asset cycle caps |
+| Setting | Paper | Live | Description |
+|---|---|---|---|
+| `strategy.poll_interval_seconds` | `4` | `4` | Main loop interval |
+| `strategy.min_edge_threshold` | `0.03` | `0.03` | Minimum edge after fees |
+| `strategy.confidence_min` | `0.55` | `0.55` | Minimum model confidence |
+| `strategy.min_entry_price` | `0.40` | `0.40` | Lowest entry price for directional entries |
+| `risk.max_entry_price` | `0.50` | `0.50` | Highest entry price, every strategy (0 = off) |
+| `risk.kelly_fraction` | `0.25` | `0.20` | Fraction of full Kelly |
+| `risk.max_position_per_market` | `250` | `25` | Contracts per market |
+| `risk.max_contracts_per_cycle` | `150` | `15` | Contracts per order |
+| `risk.max_total_exposure_dollars` | `500` | `50` | Total money at risk |
+| `risk.max_daily_loss_dollars` | `3000` | `30` | Daily loss stop |
+| `risk.drawdown_limit_dollars` | `200` | `20` | Stop after falling this far from the day's best |
+| `risk.max_spot_age_seconds` | `20` | `20` | No entries on an older spot price |
+| `paper.realistic_fills` | `true` | | Paper orders fill only against real quotes |
+| `scorecard.enabled` | `true` | `true` | Shrink or pause losing strategies |
 
 ### Per-Asset Config
 
@@ -227,7 +195,8 @@ kalshi:
 
 ```
 ├── config/
-│   └── settings.yaml              # All configurable parameters
+│   ├── settings.yaml              # Paper settings
+│   └── settings.live.yaml         # Live settings
 ├── src/
 │   ├── bot.py                     # Main orchestrator — 5 concurrent loops
 │   ├── config.py                  # Pydantic settings with validation
@@ -240,26 +209,32 @@ kalshi:
 │   │   ├── kalshi_auth.py         # RSA-PSS authentication
 │   │   ├── data_hub.py            # Unified aggregator → MarketSnapshot
 │   │   ├── market_scanner.py      # Active market discovery
+│   │   ├── outcomes.py            # Records how each market settled
 │   │   ├── time_profile.py        # Historical kline profiling
 │   │   ├── database.py            # SQLite persistence (async)
 │   │   └── models.py              # Data models (Tick, Snapshot, Order, etc.)
 │   ├── features/
-│   │   ├── feature_engine.py      # Snapshot → 33 features
+│   │   ├── feature_engine.py      # Snapshot → 37 features
 │   │   └── indicators.py          # RSI, BB, MACD, ROC, VWAP
 │   ├── model/
-│   │   ├── predict.py             # Heuristic model (16 signals → P(YES))
+│   │   ├── predict.py             # Heuristic model (18 signals → P(YES))
 │   │   ├── calibrate.py           # Probability calibration
+│   │   ├── learning.py            # Fits weights from recorded outcomes (off)
 │   │   └── train.py               # LightGBM training pipeline
 │   ├── strategy/
 │   │   ├── signal_combiner.py     # Signal prioritization + settlement ride + certainty scalp
 │   │   ├── edge_detector.py       # Model vs market edge calculation
 │   │   ├── fomo_detector.py       # Contrarian retail panic detector
 │   │   ├── market_maker.py        # Spread capture strategy (per-asset min spread)
-│   │   ├── mc_detector.py         # Monte Carlo simulation strategy
-│   │   └── averager.py            # Asymmetric pyramiding
+│   │   ├── trend_continuation_detector.py # Follow a streak of settlements
+│   │   ├── fair_value.py          # Price of the 60-second settlement average
+│   │   ├── wiki_blocklist.py      # Blocks strategies marked failed in the wiki
+│   │   └── averager.py            # Adding to positions (off)
 │   ├── risk/
-│   │   ├── risk_manager.py        # 9 safety checks
+│   │   ├── risk_manager.py        # Safety checks and daily limits
 │   │   ├── position_sizer.py      # Fractional Kelly sizing
+│   │   ├── strategy_scorecard.py  # Shrinks or pauses losing strategies
+│   │   ├── trade_breakdown.py     # Results by price move and time of day
 │   │   └── volatility.py          # Vol regime tracking
 │   ├── execution/
 │   │   ├── order_manager.py       # Order lifecycle (paper + live)
@@ -282,7 +257,7 @@ kalshi:
 
 | Table | Purpose |
 |-------|---------|
-| `trades` | Completed trades (order_id, ticker, side, price, fees, pnl) |
+| `trades` | One row per buy and per exit. `pnl_dollars` on the exit is after both fees |
 | `predictions` | Model predictions with features for backtesting |
 | `outcomes` | Market settlement results |
 | `ticks` | Raw price ticks for replay |
@@ -310,4 +285,4 @@ pytest tests/ --cov=src --cov-report=term-missing
 - **Kalshi REST**: `https://api.elections.kalshi.com/trade-api/v2/`
 - **Kalshi Demo**: `https://demo-api.kalshi.co/trade-api/v2/`
 - **Auth**: RSA-PSS signatures (SHA256)
-- **Docs**: [trading-api.readme.io/reference](https://trading-api.readme.io/reference)
+- **Docs**: [docs.kalshi.com](https://docs.kalshi.com)

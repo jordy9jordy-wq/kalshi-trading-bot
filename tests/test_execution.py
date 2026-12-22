@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 
 from src.config import BotSettings
-from src.data.models import MarketSnapshot, Orderbook, TradeSignal
+from src.data.models import TradeSignal
 from src.execution.order_manager import OrderManager, OrderState
 from src.execution.position_tracker import PositionState, PositionTracker
 

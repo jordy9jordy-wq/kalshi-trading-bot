@@ -52,6 +52,8 @@ class BacktestFeatureEngine:
         # momentum_600s: 10 candles = 600s
         momentum_600s = _safe_return(closes, 10) if n >= 11 else 0.0
 
+        momentum_1800s = _safe_return(closes, 30) if n >= 31 else 0.0
+
         # --- Volatility ---
         if n >= 6:
             log_rets = np.diff(np.log(closes[-6:]))
@@ -123,6 +125,7 @@ class BacktestFeatureEngine:
             momentum_60s=momentum_60s,
             momentum_180s=momentum_180s,
             momentum_600s=momentum_600s,
+            momentum_1800s=momentum_1800s,
             realized_vol_5min=realized_vol,
             rsi_14=rsi_val,
             vwap_deviation=vwap_dev,

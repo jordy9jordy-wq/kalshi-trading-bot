@@ -145,6 +145,12 @@ class MarketMaker:
             )
             return []
 
+        # Quotes are centered on the model's probability. Without an opinion that is
+        # a placeholder 50%, not a fair value
+        if not prediction.has_opinion:
+            self._log_skip(snapshot.market_ticker, "no_opinion")
+            return []
+
         # Don't market-make with low confidence
         if prediction.confidence < 0.3:
             self._log_skip(
@@ -258,10 +264,9 @@ class MarketMaker:
                     action="buy",
                     raw_edge=float(potential_profit_no),
                     net_edge=float(potential_profit_no - no_fee),
-                    model_probability=1.0 - prediction.probability_yes,
-                    implied_probability=float(
-                        Decimal("1") - (snapshot.implied_yes_prob or Decimal("0.5"))
-                    ),
+                    # P(YES), as on every other signal: the sizer flips it for NO
+                    model_probability=prediction.probability_yes,
+                    implied_probability=float(snapshot.implied_yes_prob or Decimal("0.5")),
                     confidence=prediction.confidence,
                     suggested_price_dollars=f"{no_bid_price:.2f}",
                     suggested_count=0,

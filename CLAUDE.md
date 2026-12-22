@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Automated trading bot for Kalshi prediction markets targeting 15-minute price movement contracts (KXBTC15M, KXETH15M). Monitors real-time price feeds from Coinbase, Kraken, Bybit futures, and Chainlink oracles; estimates settlement probability via a 16-signal heuristic model; and executes trades with strict risk management.
+Automated trading bot for Kalshi prediction markets targeting 15-minute price movement contracts (KXBTC15M, KXETH15M). Monitors real-time price feeds from Coinbase, Kraken, Bybit futures, and Chainlink oracles; estimates settlement probability via an 18-signal heuristic model; and executes trades with strict risk management.
 
 ## Quick Reference
 
@@ -13,7 +13,8 @@ Automated trading bot for Kalshi prediction markets targeting 15-minute price mo
 # Start bot (paper mode)
 .venv/bin/kalshi-bot --dry-run
 
-# Start bot (live)
+# Start bot (live; reads config/settings.live.yaml). Live orders do not work until
+# src/data/kalshi_client.py is moved to Kalshi's current order endpoints
 .venv/bin/kalshi-bot --mode live
 
 # Lint
@@ -32,8 +33,8 @@ The bot runs 5 concurrent asyncio loops from `src/bot.py`:
 ### Data Flow
 
 ```
-Price Feeds → DataHub → FeatureEngine (33 features) → HeuristicModel (16 signals)
-→ SignalCombiner (prioritize) → PositionSizer (Kelly) → RiskManager (9 checks)
+Price Feeds → DataHub → FeatureEngine (37 features) → HeuristicModel (18 signals)
+→ SignalCombiner (prioritize) → PositionSizer (Kelly) → RiskManager (safety checks)
 → OrderManager (submit) → PositionTracker (monitor)
 ```
 
@@ -43,15 +44,16 @@ Price Feeds → DataHub → FeatureEngine (33 features) → HeuristicModel (16 s
 |------|---------|
 | `src/bot.py` | Main orchestrator, wires all components |
 | `src/config.py` | Pydantic settings (StrategyConfig, RiskConfig, etc.) |
-| `src/strategy/signal_combiner.py` | Signal prioritization: directional > FOMO > certainty > settlement > MC > MM |
+| `src/strategy/signal_combiner.py` | Signal prioritization: directional > trend continuation > FOMO > certainty > settlement > MM |
 | `src/strategy/edge_detector.py` | Model vs market edge calculation, fee computation |
 | `src/strategy/market_maker.py` | Spread capture with vol-aware quotes, non-linear inventory skew |
-| `src/strategy/mc_detector.py` | Monte Carlo simulation strategy |
-| `src/model/predict.py` | HeuristicModel: 16 weighted signals → P(YES) |
-| `src/features/feature_engine.py` | Snapshot → 33 features |
+| `src/strategy/trend_continuation_detector.py` | Early entry in the direction of a settlement streak |
+| `src/strategy/fair_value.py` | Price of the 60-second settlement average |
+| `src/model/predict.py` | HeuristicModel: 18 weighted signals → P(YES) |
+| `src/features/feature_engine.py` | Snapshot → 37 features |
 | `src/risk/volatility.py` | Vol regime tracking (low/normal/high/extreme) |
 | `src/risk/position_sizer.py` | Fractional Kelly sizing with adjustments |
-| `src/risk/risk_manager.py` | 9 independent safety checks |
+| `src/risk/risk_manager.py` | Entry price cap, loss limits, exposure, cooldowns; restores today's numbers at start |
 | `src/data/data_hub.py` | Aggregates all feeds into MarketSnapshot |
 | `src/execution/order_manager.py` | Order lifecycle (paper + live modes) |
 | `src/execution/position_tracker.py` | Position state, exits, P&L tracking |
@@ -71,16 +73,16 @@ Price Feeds → DataHub → FeatureEngine (33 features) → HeuristicModel (16 s
 
 ## Testing
 
-- **382 tests** in `tests/` using pytest with pytest-asyncio
+- Over 600 tests in `tests/` using pytest with pytest-asyncio
 - `asyncio_mode = "auto"` — async tests don't need `@pytest.mark.asyncio`
 - Shared fixtures in `tests/conftest.py` (sample_snapshot, sample_prediction, bot_settings, etc.)
 - Test files mirror source structure: `test_strategy.py`, `test_risk.py`, `test_features.py`, etc.
 - `test_audit_live_readiness.py` — comprehensive pre-live safety checks
-- CI runs on Python 3.11 and 3.12 via GitHub Actions
+- CI runs on Python 3.11 and 3.12 via GitHub Actions, and fails on `ruff check --select E9,F` (syntax errors, undefined or unused names)
 
 ## Configuration
 
-All settings in `config/settings.yaml`, loaded via `src/config.py`. Key config classes:
+Paper settings in `config/settings.yaml`, live settings in `config/settings.live.yaml` (picked by `--mode live`), loaded via `src/config.py`. A missing file or an unknown setting name is an error. Key config classes:
 - `StrategyConfig` — edge thresholds, phase gating, per-asset overrides
 - `RiskConfig` — position limits, Kelly fraction, per-asset caps
 - `FeatureConfig` — feature weights and toggles
@@ -90,11 +92,15 @@ Per-asset overrides use dicts keyed by asset symbol (e.g., `asset_edge_multiplie
 ## Strategy Priority Order
 
 1. **Directional** — model vs market edge with streak confirmation
-2. **FOMO** — contrarian retail panic (only when no directional)
-3. **Certainty scalp** — near-certain outcome in last 3 min (only when no directional)
-4. **Settlement ride** — late-window hold-to-settlement (only when no directional)
-5. **Monte Carlo** — simulation-based probability (only when no directional)
+2. **Trend continuation** — early entry after a streak of same-side settlements (only when no directional)
+3. **FOMO** — contrarian retail panic (only when no directional; off)
+4. **Certainty scalp** — near-certain outcome in last 4 min (cannot trade under the 50c cap)
+5. **Settlement ride** — late-window hold-to-settlement (cannot trade under the 50c cap)
 6. **Market making** — always runs, alongside directional or standalone; filters to opposite side when directional present
+
+## Entry Price Rule
+
+The owner's rule: **never buy above 50 cents**, any strategy, either side. `risk.max_entry_price` (0.50 in both settings files) is checked by `RiskManager.entry_price_allowed`, which `bot.py` uses to drop signals before sizing and `RiskManager.check` uses again before every order. Do not raise or bypass it without being asked. `strategy.min_entry_price` (0.40) is a separate floor. Tests that need other prices set `max_entry_price=0` in their fixtures.
 
 ## Common Patterns
 
@@ -108,7 +114,11 @@ Per-asset overrides use dicts keyed by asset symbol (e.g., `asset_edge_multiplie
 - **Tick logging**: the strategy loop writes spot price, Kalshi quotes and order book depth per market to the `ticks` table every `database.tick_log_interval_seconds` (10s; 0 = off). `--by move` reads its price history from there
 - **Paper fills**: with `paper.realistic_fills` on (default), a paper buy passed a book (`OrderManager.submit(..., orderbook=)`) is rejected if it is post_only and crosses, fills now only if it is a taker order at or above the ask, and otherwise rests until `check_resting_fills(orderbooks)` sees a real seller at its price (capped by size on offer; unfilled orders are canceled after 90s). Paper sells still fill instantly because exit code books P&L on submission
 - **Stale price guard**: the spot feed reconnects if its socket is silent for 45s, and the strategy cycle makes no prediction or entry when the spot price is older than `risk.max_spot_age_seconds` (20; 0 = off). Exits still run. Price age is the trade's own timestamp, so an old trade an exchange resends is still old. When the main feed is past that age and the secondary feed (Kraken) is fresh, `DataHub` prices from the secondary feed instead; `MarketSnapshot.spot_source` and the `ticks.spot_source` column say which (`primary` / `secondary`)
-- **One waiting entry**: a strategy (market making aside) does not place a new buy on a market side while its earlier buy there is still resting (`OrderManager.has_resting_entry`)
+- **Order book safety**: `DataHub.latest_book` returns None when a market's book is crossed (`Orderbook.is_crossed`) or its socket has been silent for 15s; REST books are kept apart and expire after 3s. A gap in Kalshi's `seq` drops the books and reconnects. Do not read `_orderbooks` directly
+- **Trade records**: every fill (instant or resting) saves a buy row, and every exit's `pnl_dollars` is net of entry and exit fees. Paper exit rows saved before this was fixed (Dec 22 2026) leave out the taker exit fee
+- **Pausing**: a pause or a switched-off asset stops new entries and cancels waiting ones; exits, ticks and predictions go on. It is allowed with a position open
+- **Restart**: `RiskManager.restore_today` reloads today's P&L, trade count and loss streak from the database, per mode
+- **One waiting entry**: a strategy does not place a new buy on a market side while its earlier buy there is still resting (`OrderManager.has_resting_entry`). A market making quote at an older price is replaced
 - **Dashboard state**: Update `DashboardState` fields in `bot.py`; the SSE server streams changes automatically
 
 ## Important Notes

@@ -17,14 +17,14 @@ NO = [["0.0010", "4007401.05"], ["0.7700", "12030.01"]]
 
 def _hub() -> DataHub:
     hub = DataHub.__new__(DataHub)
-    hub._ws_seq = {}
+    hub._last_book_message = 0.0
     hub._orderbook_cache = {}
     return hub
 
 
 def _send(hub: DataHub, msg_type: str, seq: int, **payload) -> None:
     hub._on_orderbook_update(
-        TICKER, {"type": msg_type, "seq": seq, "msg": {"market_ticker": TICKER, **payload}}
+        {"type": msg_type, "seq": seq, "msg": {"market_ticker": TICKER, **payload}}
     )
 
 

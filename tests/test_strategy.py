@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal
 
 import pytest
@@ -26,7 +26,6 @@ def strategy_config() -> StrategyConfig:
     return StrategyConfig(
         min_edge_threshold=0.03,
         max_edge_threshold=0.25,
-        confidence_weight=0.7,
         use_market_maker=True,
         mm_min_spread=0.05,
     )

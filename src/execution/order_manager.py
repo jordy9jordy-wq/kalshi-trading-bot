@@ -31,6 +31,9 @@ class OrderState:
         self.signal = signal
         self.requested_count = requested_count
         self.filled_count = 0
+        # Contracts already added to the position (see PositionTracker.update_on_fill).
+        # filled_count is a running total, so a partial fill must not be added twice.
+        self.applied_count = 0
         self.status: Literal[
             "pending", "active", "partially_filled", "filled", "canceled", "error"
         ] = "pending"
@@ -62,7 +65,6 @@ class OrderManager:
         self._settings = settings
         self._paper_mode = settings.mode == "paper"
         self._pending_orders: dict[str, OrderState] = {}
-        self._paper_order_counter = 0
 
     async def submit(
         self, signal: TradeSignal, count: int, orderbook: Orderbook | None = None
@@ -196,8 +198,9 @@ class OrderManager:
                 fill_now = 0
                 rests = True
 
-        self._paper_order_counter += 1
-        order_id = f"paper-{self._paper_order_counter}"
+        # From the order's own UUID: a counter restarts at 1 with the bot, and the
+        # same id would then name different trades in the database
+        order_id = f"paper-{order_req.client_order_id[:13]}"
 
         state = OrderState(
             order_id=order_id,
@@ -409,6 +412,8 @@ class OrderManager:
                 requested_count=req_count,
             )
             state.filled_count = fill_count
+            # Earlier fills are already in the position synced from Kalshi
+            state.applied_count = fill_count
             status_str = od.get("status", "active")
             if status_str in ("filled", "canceled"):
                 state.status = "filled" if fill_count > 0 else "canceled"
@@ -448,6 +453,29 @@ class OrderManager:
                 error=str(e),
             )
             return False
+
+    async def cancel_remainder(self, order_id: str) -> int:
+        """Cancel what is left of an order. Returns the contracts it filled in the end.
+
+        More can fill between the order response and the cancel, so live mode asks
+        Kalshi again afterwards.
+        """
+        state = self._pending_orders.get(order_id)
+        if state is None:
+            return 0
+        if state.is_terminal:
+            return state.filled_count
+        await self.cancel(order_id)
+        if not self._paper_mode:
+            try:
+                order = await self._client.get_order(order_id)
+                state.filled_count = max(
+                    state.filled_count, int(order.get("fill_count") or 0)
+                )
+                state.status = "filled" if state.filled_count > 0 else "canceled"
+            except Exception:
+                logger.warning("order_final_fill_unknown", order_id=order_id, exc_info=True)
+        return state.filled_count
 
     async def cancel_all(self, market_ticker: str | None = None) -> int:
         """Cancel all active orders, optionally filtered by market."""
@@ -496,11 +524,13 @@ class OrderManager:
             total += max(0, remaining)
         return total
 
-    def has_resting_entry(self, ticker: str, side: str, signal_type: str) -> bool:
+    def has_resting_entry(
+        self, ticker: str, side: str, signal_type: str, price: str | None = None
+    ) -> bool:
         """True if a buy of the same strategy is already waiting on this market side.
 
         Used to stop a strategy placing a fresh entry every cycle while its
-        earlier one is still unfilled.
+        earlier one is still unfilled. With ``price``, only a buy at that price counts.
         """
         for state in self._pending_orders.values():
             if state.is_terminal:
@@ -512,14 +542,39 @@ class OrderManager:
                 and sig.action == "buy"
                 and sig.signal_type == signal_type
                 and state.requested_count > state.filled_count
+                and (price is None or Decimal(sig.suggested_price_dollars) == Decimal(price))
             ):
                 return True
         return False
 
+    def has_resting_strategy_buy(self, ticker: str, side: str) -> bool:
+        """True if a buy from any strategy but market making waits on this side."""
+        return any(
+            s.signal.market_ticker == ticker
+            and s.signal.side == side
+            and s.signal.action == "buy"
+            and s.signal.signal_type != "market_making"
+            for s in self._pending_orders.values()
+            if not s.is_terminal
+        )
+
+    @property
+    def resting_exposure_dollars(self) -> Decimal:
+        """Cost of every buy still waiting to fill, if all of them filled."""
+        return sum(
+            (
+                Decimal(s.signal.suggested_price_dollars)
+                * max(0, s.requested_count - s.filled_count)
+                for s in self._pending_orders.values()
+                if not s.is_terminal and s.signal.action == "buy"
+            ),
+            Decimal("0"),
+        )
+
     async def cancel_market_orders(
-        self, ticker: str, side: str | None = None
+        self, ticker: str, side: str | None = None, signal_type: str | None = None
     ) -> int:
-        """Cancel all resting orders for a ticker, optionally filtered by side.
+        """Cancel resting orders for a ticker, optionally one side or strategy only.
 
         Returns number of orders canceled.
         """
@@ -530,6 +585,8 @@ class OrderManager:
             if state.signal.market_ticker != ticker:
                 continue
             if side and state.signal.side != side:
+                continue
+            if signal_type and state.signal.signal_type != signal_type:
                 continue
             if await self.cancel(order_id):
                 canceled += 1

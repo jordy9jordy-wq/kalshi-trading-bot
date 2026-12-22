@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -21,12 +21,10 @@ import pandas as pd
 import structlog
 
 from backtest.candle_features import BacktestFeatureEngine, build_synthetic_orderbook
-from src.config import BotSettings, StrategyConfig
+from src.config import BotSettings
 from src.data.models import (
-    FeatureVector,
     MarketSnapshot,
     Orderbook,
-    Position,
     TradeSignal,
 )
 from src.model.predict import HeuristicModel
@@ -261,7 +259,7 @@ class Backtester:
     """
 
     # How many history candles we need before eval point
-    HISTORY_CANDLES = 30
+    HISTORY_CANDLES = 36  # MACD needs 35 closes, 30-minute momentum needs 31
     # Evaluate minutes 3-14 within each 15-min window (12 points)
     EVAL_MINUTES = range(3, 15)
 
@@ -343,7 +341,7 @@ class Backtester:
         drawdown_blocks = 0
 
         # Reset model EMA state
-        self._model._prev_probability = None
+        self._model._prev_probabilities.clear()
         # Reset risk manager for clean backtest
         self._risk_manager = RiskManager(self._risk_config)
 
@@ -419,7 +417,8 @@ class Backtester:
                     fair_value = max(0.05, min(0.95, fair_value))
 
                 # --- Build synthetic orderbook ---
-                ticker = f"{self._ticker_prefix}{window.start.strftime('%H%M')}"
+                # With the date, like real tickers: the model smooths per ticker
+                ticker = f"{self._ticker_prefix}{window.start.strftime('%y%b%d%H%M').upper()}"
                 orderbook = build_synthetic_orderbook(
                     fair_value=fair_value,
                     spread=0.04,
@@ -457,7 +456,9 @@ class Backtester:
                 self._signal_combiner.set_simulated_time(eval_time)
 
                 # --- Model prediction ---
-                prediction = self._model.predict(features)
+                prediction = self._model.predict(
+                    features, market_ticker=features.market_ticker
+                )
 
                 # --- Signal evaluation ---
                 signals = self._signal_combiner.evaluate(
@@ -728,7 +729,9 @@ class Backtester:
         """Build 15-minute windows aligned to :00/:15/:30/:45."""
         windows: list[Window] = []
         timestamps = pd.to_datetime(candles["timestamp"])
-        closes = candles["close"].values.astype(float)
+        # Kalshi settles on the average of the last minute, not on its last price.
+        # The mean of that minute's open, high, low and close is the closest we have.
+        minute_avg = candles[["open", "high", "low", "close"]].mean(axis=1).to_numpy(float)
 
         # Find all 15-minute boundaries
         first_ts = timestamps.iloc[0]
@@ -759,13 +762,13 @@ class Backtester:
                 continue
             end_idx = end_mask.idxmax()
 
-            # Need enough candles for at least the first eval point (minute 3)
-            if end_idx <= start_idx + 3:
+            # Minutes are looked up by position, so a gap would read a later price
+            if end_idx - start_idx != 15:
                 current = window_end
                 continue
 
-            strike = float(closes[start_idx])
-            btc_at_settlement = float(closes[end_idx])
+            strike = float(minute_avg[start_idx])
+            btc_at_settlement = float(minute_avg[end_idx])
             settled_yes = bool(btc_at_settlement > strike)
 
             windows.append(
@@ -853,11 +856,13 @@ class Backtester:
         win_rate = len(winning) / len(trades)
         total_fees = sum(t.fees for t in trades)
 
-        # Sharpe ratio (annualized, ~96 windows per day)
+        # Sharpe ratio per trade, annualized with the trades really made per year
+        # (96 windows a day, every day)
         pnl_array = np.array(pnls)
         if len(pnl_array) > 1 and np.std(pnl_array) > 0:
+            trades_per_year = len(pnl_array) / max(total_windows, 1) * 365 * 96
             sharpe = float(
-                np.mean(pnl_array) / np.std(pnl_array) * np.sqrt(252 * 96)
+                np.mean(pnl_array) / np.std(pnl_array) * np.sqrt(trades_per_year)
             )
         else:
             sharpe = 0.0

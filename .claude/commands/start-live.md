@@ -2,12 +2,14 @@ Start the trading bot in LIVE production mode:
 
 **CRITICAL: This trades real money. Confirm with the user before proceeding.**
 
+**Live orders do not work yet.** Kalshi removed the order endpoints used in `src/data/kalshi_client.py`. Tell the user this and stop, unless that file has been moved to the current endpoints.
+
 1. Ask the user to confirm: "This will start the bot in LIVE mode with real money. Are you sure?"
    - Do NOT proceed unless the user explicitly confirms
 2. Check if the bot is already running using `pgrep -f kalshi-bot`
    - If running, report "Bot is already running (PID: ...)" and ask the user if they want to restart. Do NOT proceed unless they confirm. Kill the existing process first.
 3. Verify prerequisites:
-   - `config/settings.yaml` exists
+   - `config/settings.live.yaml` exists (live mode reads this file, not `config/settings.yaml`)
    - Environment variables `KALSHI_API_KEY_ID` and `KALSHI_PRIVATE_KEY_PATH` are set (check with `echo $KALSHI_API_KEY_ID | head -c4` to show first 4 chars only — never print full keys)
    - Private key file exists at the configured path
    - If any prerequisite is missing, report the issue and stop

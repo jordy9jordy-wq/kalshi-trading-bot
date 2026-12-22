@@ -2,7 +2,7 @@
 """Calibration report: predicted probability vs actual settlement outcome.
 
 Usage:
-    python scripts/calibration_report.py [--db path/to/bot.db] [--output path/to/report.md]
+    python scripts/calibration_report.py [path/to/bot.db] [--output path/to/report.md]
 
 Produces a markdown report with:
 - Calibration table (binned predicted prob vs actual win rate)
@@ -24,35 +24,23 @@ BIN_WIDTH = 0.05        # 5% bins
 
 
 def fetch_calibration_data(db_path: str) -> list[dict]:
-    """Fetch settlement trades with model probabilities from the database."""
+    """One row per closed position, scored on how its market really settled.
+
+    Trades that were stopped out or sold early count too. Scoring only the ones
+    held to the end would leave out most losers and make the model look better.
+    """
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
-
-    # Check if 'won' column exists (migration may not have run yet)
-    cursor = conn.execute("PRAGMA table_info(trades)")
-    columns = {row["name"] for row in cursor.fetchall()}
-    has_won = "won" in columns
-
-    if has_won:
-        cursor = conn.execute("""
-            SELECT model_probability, implied_probability, won, strategy_tag, side
-            FROM trades
-            WHERE action = 'settle'
-              AND won IS NOT NULL
-              AND model_probability IS NOT NULL
-        """)
-    else:
-        # Fallback: derive won from pnl_dollars (won = pnl > 0 for settlements)
-        cursor = conn.execute("""
-            SELECT model_probability, implied_probability,
-                   CASE WHEN pnl_dollars > 0 THEN 1 ELSE 0 END AS won,
-                   strategy_tag, side
-            FROM trades
-            WHERE action = 'settle'
-              AND model_probability IS NOT NULL
-              AND pnl_dollars IS NOT NULL
-        """)
-
+    cursor = conn.execute("""
+        SELECT t.model_probability, t.implied_probability, t.strategy_tag, t.side,
+               t.side = o.result AS won
+        FROM trades t
+        JOIN outcomes o ON o.market_ticker = t.market_ticker
+        WHERE t.action != 'buy'
+          AND o.result IN ('yes', 'no')
+          AND t.model_probability IS NOT NULL
+        GROUP BY t.market_ticker, t.side, t.entry_time
+    """)
     rows = [dict(row) for row in cursor.fetchall()]
     conn.close()
     return rows
@@ -183,23 +171,23 @@ def generate_report(db_path: str) -> str:
     lines.append("# Calibration Report")
     lines.append("")
     lines.append(f"**Database:** `{db_path}`")
-    lines.append(f"**Settlement trades with calibration data:** {len(trades)}")
+    lines.append(f"**Closed trades in settled markets:** {len(trades)}")
     lines.append("")
 
     if len(trades) < MIN_TOTAL_TRADES:
         lines.append(
-            f"> **Warning:** Only {len(trades)} settlement trades found "
+            f"> **Warning:** Only {len(trades)} closed trades found "
             f"(minimum {MIN_TOTAL_TRADES} recommended). "
             "Results may not be statistically meaningful."
         )
         lines.append("")
 
     if not trades:
-        lines.append("No settlement trades with model probability data found.")
+        lines.append("No closed trades with a model probability and a market result found.")
         lines.append("")
         lines.append(
-            "Calibration data is recorded automatically at settlement. "
-            "Run the bot and accumulate trades to populate this report."
+            "The bot saves each market's result a few minutes after it settles. "
+            "Let it run and collect trades to fill this report."
         )
         return "\n".join(lines)
 
@@ -315,8 +303,8 @@ def generate_report(db_path: str) -> str:
         "reduce edge/probability estimates."
     )
     lines.append(
-        "- **Underconfident model:** wins more often than predicted → "
-        "model is conservative, consider sizing up."
+        "- **Underconfident model:** wins more often than predicted. "
+        "Check that this holds on later trades before changing sizes."
     )
 
     return "\n".join(lines)

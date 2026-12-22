@@ -5,11 +5,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal
 
-import pytest
 
 from src.data.models import (
     FeatureVector,
-    Market,
     Orderbook,
     OrderbookLevel,
     OrderRequest,
@@ -158,13 +156,13 @@ class TestOrderRequest:
 
 class TestMarketScanner:
     def test_parse_ticker_expiry(self):
-        """Parse kxbtc15m-26feb121345 -> datetime."""
+        """Ticker times are US Eastern: 13:45 in February is 18:45 UTC."""
         result = MarketScanner.parse_ticker_expiry("kxbtc15m-26feb121345")
         assert result is not None
         assert result.year == 2026
         assert result.month == 2
         assert result.day == 12
-        assert result.hour == 13
+        assert result.hour == 18
         assert result.minute == 45
 
     def test_parse_ticker_different_months(self):

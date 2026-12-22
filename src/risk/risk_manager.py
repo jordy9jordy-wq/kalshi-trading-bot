@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import structlog
@@ -29,6 +29,7 @@ class RiskManager:
     """Enforces all risk limits before trade execution.
 
     Checks performed (in order):
+    0. Entry price cap (buys only)
     1. Balance minimum
     2. Daily loss limit
     3. Position count per market
@@ -54,6 +55,13 @@ class RiskManager:
         self._last_pnl: Decimal | None = None
         self._cooldown_until: datetime | None = None
 
+    def entry_price_allowed(self, signal: TradeSignal) -> bool:
+        """False for a buy priced above ``max_entry_price`` (0 = no cap)."""
+        cap = self._config.max_entry_price
+        if signal.action != "buy" or cap <= 0:
+            return True
+        return Decimal(signal.suggested_price_dollars) <= Decimal(str(cap))
+
     def check(
         self,
         signal: TradeSignal,
@@ -65,6 +73,14 @@ class RiskManager:
     ) -> RiskDecision:
         """Run all risk checks sequentially. Returns first failure or approval."""
         self._reset_daily_if_needed()
+
+        # 0. Entry price cap
+        if not self.entry_price_allowed(signal):
+            return RiskDecision(
+                False,
+                f"Entry price ${signal.suggested_price_dollars} above "
+                f"${self._config.max_entry_price:.2f} cap",
+            )
 
         # 1. Balance minimum
         if balance < Decimal(str(self._config.min_balance_dollars)):
@@ -187,8 +203,6 @@ class RiskManager:
             self._consecutive_losses += 1
             self._consecutive_wins = 0
             if self._consecutive_losses >= self._config.max_consecutive_losses:
-                from datetime import timedelta
-
                 self._cooldown_until = datetime.now(timezone.utc) + timedelta(
                     minutes=self._config.cooldown_after_streak_minutes
                 )
@@ -206,6 +220,56 @@ class RiskManager:
             trades_today=self._trades_today,
             consecutive_losses=self._consecutive_losses,
         )
+
+    def restore_today(
+        self,
+        closed: list[tuple[datetime, Decimal]],
+        entries_today: int,
+        day_start: datetime | None = None,
+    ) -> None:
+        """Pick up today's results after a restart.
+
+        Without this a restart forgets the day's losses, and the daily loss,
+        drawdown and losing-streak limits all start again from zero.
+
+        Args:
+            closed: (exit time, net P&L) of each recently closed position, oldest first.
+            entries_today: Number of buys filled today.
+            day_start: Start of today. Positions closed before it count toward the
+                losing streak, which runs on past midnight, but not toward today's
+                P&L. None = all of ``closed`` is from today.
+        """
+        self._reset_daily_if_needed()
+        self._daily_pnl = self._daily_pnl_peak = Decimal("0")
+        self._consecutive_losses = self._consecutive_wins = 0
+        self._cooldown_until = None
+        self._trades_today = entries_today
+        for exit_time, pnl in closed:
+            if day_start is None or exit_time >= day_start:
+                self._daily_pnl += pnl
+                self._daily_pnl_peak = max(self._daily_pnl_peak, self._daily_pnl)
+            if self._cooldown_until is not None and exit_time > self._cooldown_until:
+                # A finished cooldown starts a new streak (see check)
+                self._consecutive_losses = 0
+                self._cooldown_until = None
+            if pnl > 0:
+                self._consecutive_losses = 0
+                self._consecutive_wins += 1
+            elif pnl < 0:
+                self._consecutive_losses += 1
+                self._consecutive_wins = 0
+                if self._consecutive_losses >= self._config.max_consecutive_losses:
+                    self._cooldown_until = exit_time + timedelta(
+                        minutes=self._config.cooldown_after_streak_minutes
+                    )
+        if closed or entries_today:
+            logger.info(
+                "risk_state_restored",
+                daily_pnl=float(self._daily_pnl),
+                daily_pnl_peak=float(self._daily_pnl_peak),
+                trades_today=entries_today,
+                consecutive_losses=self._consecutive_losses,
+            )
 
     def _reset_daily_if_needed(self) -> None:
         """Reset daily counters at midnight."""

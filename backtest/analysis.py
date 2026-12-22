@@ -20,6 +20,10 @@ class BacktestAnalyzer:
             f"  Label: {result.label}" if result.label else "",
             f"  Asset: {result.asset}" if result.asset else "",
             "=" * 60,
+            "Prices are simulated from our own fair value, not real Kalshi quotes.",
+            "Use this to compare settings, not as evidence of profit. Trend",
+            "continuation is not simulated.",
+            "",
             f"Windows Evaluated: {result.total_windows}",
             f"Total Trades:      {result.total_trades}",
             f"  Directional:     {result.directional_trades}",
@@ -311,7 +315,8 @@ class BacktestAnalyzer:
         # Bucket predictions into deciles
         buckets: dict[str, list[bool]] = {}
         for trade in result.trades:
-            prob = trade.model_prob
+            # model_prob is P(YES); a NO trade is right with the other probability
+            prob = trade.model_prob if trade.side == "yes" else 1 - trade.model_prob
             bucket = f"{int(prob * 10) / 10:.1f}-{int(prob * 10) / 10 + 0.1:.1f}"
             if bucket not in buckets:
                 buckets[bucket] = []

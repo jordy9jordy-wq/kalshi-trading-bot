@@ -3,7 +3,8 @@ Review trading performance by querying the bot's SQLite database at `data/bot.db
 Run SQL queries against the `trades` table to produce a performance report:
 
 1. **Today's summary**: Total trades, wins, losses, win rate, total P&L, total fees
-2. **By strategy**: Group by `strategy_tag` — show count, wins, losses, win rate, avg P&L, total P&L for each (directional, market_making, settlement_ride, certainty_scalp, monte_carlo, etc.)
+2. **By strategy**: Group by `strategy_tag` — show count, wins, losses, win rate, avg P&L, total P&L for each (directional, trend_continuation, market_making, settlement_ride, certainty_scalp, etc.)
+   - Use exit rows only (`action != 'buy'`): their `pnl_dollars` is net of fees. Paper exits saved before the Dec 22 2026 fix leave out the exit fee
 3. **By asset**: Group by ticker prefix (KXBTC vs KXETH) — show count, P&L, win rate per asset
 4. **Recent trades**: Last 10 trades with ticker, side, action, count, price, P&L, strategy, timestamp
 5. **Risk stats**: Largest win, largest loss, max consecutive losses, avg hold time if available

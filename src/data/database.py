@@ -10,7 +10,7 @@ from pathlib import Path
 import aiosqlite
 import structlog
 
-from src.data.models import CompletedTrade, FeatureVector, PredictionResult
+from src.data.models import CompletedTrade, PredictionResult
 
 logger = structlog.get_logger()
 
@@ -416,6 +416,35 @@ class Database:
         row = await cursor.fetchone()
         return float(row[0]) if row else 0.0
 
+    async def get_results_since(
+        self, since: datetime, mode: str
+    ) -> tuple[list[tuple[datetime, Decimal]], int]:
+        """Closed positions and number of buys in ``mode`` since ``since``.
+
+        Returns:
+            ([(exit time, net P&L), ...] oldest first, number of buy rows)
+        """
+        assert self._db is not None
+        start = since.astimezone(timezone.utc).isoformat()
+        cursor = await self._db.execute(
+            """SELECT exit_time, pnl_dollars FROM trades
+            WHERE pnl_dollars IS NOT NULL AND exit_time IS NOT NULL AND mode = ?
+              AND datetime(exit_time) >= datetime(?)
+            ORDER BY datetime(exit_time), id""",
+            (mode, start),
+        )
+        closed = [
+            (datetime.fromisoformat(exit_time), Decimal(str(pnl)))
+            for exit_time, pnl in await cursor.fetchall()
+        ]
+        cursor = await self._db.execute(
+            """SELECT COUNT(*) FROM trades
+            WHERE action = 'buy' AND mode = ? AND datetime(entry_time) >= datetime(?)""",
+            (mode, start),
+        )
+        row = await cursor.fetchone()
+        return closed, int(row[0]) if row else 0
+
     async def get_trade_count_today(self) -> int:
         """Get number of trades placed today."""
         assert self._db is not None
@@ -467,22 +496,28 @@ class Database:
         """Get P&L summary stats, optionally filtered by mode and date range.
 
         Returns dict with total_pnl, total_fees, trade_count, win_count, win_rate.
+        Buy rows count toward the fees only: a trade's P&L is on its exit rows.
+        Settling is free, and older settle rows repeat their entry fee, so the fee
+        on settle rows is left out.
         """
         assert self._db is not None
-        conditions = ["action != 'buy'"]
+        conditions = ["1 = 1"]
         params: list = []
         if mode:
             conditions.append("mode = ?")
             params.append(mode)
         if days:
-            conditions.append("entry_time >= datetime('now', ?)")
+            # datetime() on both sides: the stored ISO text ("...T...") does not
+            # compare correctly with SQLite's own format ("... ...")
+            conditions.append("datetime(entry_time) >= datetime('now', ?)")
             params.append(f"-{days} days")
         where = " AND ".join(conditions)
         cursor = await self._db.execute(
             f"""SELECT
                 COALESCE(SUM(pnl_dollars), 0) as total_pnl,
-                COALESCE(SUM(fees_dollars), 0) as total_fees,
-                COUNT(*) as trade_count,
+                COALESCE(SUM(CASE WHEN action = 'settle' THEN 0 ELSE fees_dollars END), 0)
+                    as total_fees,
+                COALESCE(SUM(action != 'buy'), 0) as trade_count,
                 SUM(CASE WHEN pnl_dollars > 0 THEN 1 ELSE 0 END) as win_count
             FROM trades WHERE {where}""",
             params,

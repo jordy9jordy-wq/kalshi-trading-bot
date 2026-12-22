@@ -4,6 +4,10 @@
 Replays historical trades under perturbed parameter values to identify
 fragile parameters whose small changes flip P&L sign.
 
+Stop-loss and take-profit levels are not tested here: that needs the price path
+after each entry, and from exits alone a tighter stop always looks better (it
+cuts the known losers and never stops out a trade that dipped and then won).
+
 Usage:
     .venv/bin/python scripts/robustness_check.py
     .venv/bin/python scripts/robustness_check.py --db data/bot.db
@@ -17,24 +21,18 @@ import sqlite3
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-# ---------------------------------------------------------------------------
-# Fee calculation (mirrors src/strategy/edge_detector.py)
-# ---------------------------------------------------------------------------
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-def compute_fee(count: int, price: float, is_maker: bool = True) -> float:
-    """Kalshi fee: ceil(rate * C * P * (1-P) * 100) / 100."""
-    rate = Decimal("0.0175") if is_maker else Decimal("0.07")
-    p = Decimal(str(price))
-    c = Decimal(str(count))
-    raw = rate * c * p * (1 - p)
-    cents = (raw * 100).to_integral_value(rounding=ROUND_CEILING)
-    return float(cents / 100)
+from src.config import BotSettings, load_settings  # noqa: E402
+from src.strategy.edge_detector import EdgeDetector  # noqa: E402
+
+CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
+SETTINGS_FILES = {"paper": "settings.yaml", "live": "settings.live.yaml"}
 
 
 # ---------------------------------------------------------------------------
@@ -46,7 +44,7 @@ class ParamSweep:
     name: str
     baseline: float
     values: list[float]
-    param_type: str  # "entry_gate", "exit", "sizing"
+    param_type: str  # "entry_gate", "sizing"
     description: str
 
 
@@ -63,63 +61,52 @@ class Metrics:
     profit_factor: float
 
 
-SWEEPS = [
-    ParamSweep(
-        "min_edge_threshold", 0.03,
-        [0.01, 0.02, 0.03, 0.04, 0.05, 0.06],
-        "entry_gate", "Minimum net edge to enter a trade",
-    ),
-    ParamSweep(
-        "confidence_min", 0.55,
-        [0.45, 0.50, 0.55, 0.60, 0.65, 0.70],
-        "entry_gate", "Minimum model confidence (proxy: |prob - 0.50| * 2)",
-    ),
-    ParamSweep(
-        "yes_side_edge_multiplier", 1.4,
-        [1.0, 1.2, 1.4, 1.6, 1.8, 2.0],
-        "entry_gate", "Extra edge required for YES-side trades",
-    ),
-    ParamSweep(
-        "min_entry_price", 0.30,
-        [0.15, 0.20, 0.25, 0.30, 0.35, 0.40],
-        "entry_gate", "Minimum contract price to enter",
-    ),
-    ParamSweep(
-        "stop_loss_pct", 0.35,
-        [0.20, 0.25, 0.30, 0.35, 0.40, 0.50],
-        "exit", "Stop-loss threshold as % of entry price",
-    ),
-    ParamSweep(
-        "take_profit_min_profit_cents", 0.10,
-        [0.05, 0.08, 0.10, 0.12, 0.15, 0.20],
-        "exit", "Minimum net profit per contract for take-profit",
-    ),
-    ParamSweep(
-        "min_quality_score", 0.80,
-        [0.60, 0.70, 0.80, 0.90, 0.95],
-        "entry_gate", "Minimum combined edge + confidence quality gate",
-    ),
-    ParamSweep(
-        "kelly_fraction", 0.15,
-        [0.05, 0.10, 0.15, 0.20, 0.25],
-        "sizing", "Fractional Kelly sizing multiplier",
-    ),
-]
-
-# Baseline config values used across replay functions
-BASELINE_EDGE = 0.03
-BASELINE_YES_MULT = 1.4
-BASELINE_KELLY = 0.15
+def build_sweeps(settings: BotSettings) -> list[ParamSweep]:
+    """The settings to vary, with the values of this settings file as the baseline."""
+    return [
+        ParamSweep(
+            "min_edge_threshold", settings.strategy.min_edge_threshold,
+            [0.01, 0.02, 0.03, 0.04, 0.05, 0.06],
+            "entry_gate", "Minimum net edge to enter a trade",
+        ),
+        ParamSweep(
+            "confidence_min", settings.strategy.confidence_min,
+            [0.45, 0.50, 0.55, 0.60, 0.65, 0.70],
+            "entry_gate", "Minimum model confidence (proxy: |prob - 0.50| * 2)",
+        ),
+        ParamSweep(
+            "yes_side_edge_multiplier", settings.strategy.yes_side_edge_multiplier,
+            [1.0, 1.2, 1.4, 1.6, 1.8, 2.0],
+            "entry_gate", "Extra edge required for YES-side trades",
+        ),
+        ParamSweep(
+            "min_entry_price", settings.strategy.min_entry_price,
+            [0.15, 0.20, 0.25, 0.30, 0.35, 0.40],
+            "entry_gate", "Minimum contract price to enter",
+        ),
+        ParamSweep(
+            "min_quality_score", settings.strategy.min_quality_score,
+            [0.60, 0.70, 0.80, 0.90, 0.95],
+            "entry_gate", "Minimum combined edge + confidence quality gate",
+        ),
+        ParamSweep(
+            "kelly_fraction", settings.risk.kelly_fraction,
+            [0.05, 0.10, 0.15, 0.20, 0.25],
+            "sizing", "Fractional Kelly sizing multiplier",
+        ),
+    ]
 
 
 # ---------------------------------------------------------------------------
 # Data loading
 # ---------------------------------------------------------------------------
 
-def load_trades(db_path: str) -> pd.DataFrame:
-    """Load and pair entry/exit trades from the database.
+def load_trades(db_path: str, mode: str = "paper") -> pd.DataFrame:
+    """Load and pair entry/exit trades of one mode from the database.
 
     Returns a DataFrame with one row per exit, enriched with entry context.
+    Exits without a saved buy (resting paper fills before Dec 22 2026) cannot be
+    replayed; their number is printed.
     """
     conn = sqlite3.connect(db_path)
 
@@ -128,19 +115,21 @@ def load_trades(db_path: str) -> pd.DataFrame:
         SELECT market_ticker, side, action, count, price_dollars,
                fees_dollars, model_probability, implied_probability,
                strategy_tag, entry_time
-        FROM trades WHERE action = 'buy'
+        FROM trades WHERE action = 'buy' AND mode = ?
         """,
         conn,
+        params=(mode,),
     )
 
     exits = pd.read_sql_query(
         """
-        SELECT market_ticker, action AS exit_action, count AS exit_count,
+        SELECT market_ticker, side, action AS exit_action, count AS exit_count,
                price_dollars AS exit_price, fees_dollars AS exit_fees,
                pnl_dollars, exit_time
-        FROM trades WHERE action != 'buy'
+        FROM trades WHERE action != 'buy' AND mode = ?
         """,
         conn,
+        params=(mode,),
     )
     conn.close()
 
@@ -152,7 +141,6 @@ def load_trades(db_path: str) -> pd.DataFrame:
         total_count = group["count"].sum()
         w_price = (group["price_dollars"] * group["count"]).sum() / total_count
         return pd.Series({
-            "side": group["side"].iloc[0],
             "entry_count": total_count,
             "entry_price": w_price,
             "entry_fees": group["fees_dollars"].sum(),
@@ -161,19 +149,22 @@ def load_trades(db_path: str) -> pd.DataFrame:
             "strategy_tag": group["strategy_tag"].iloc[0],
         })
 
-    entry_agg = entries.groupby("market_ticker").apply(
+    entry_agg = entries.groupby(["market_ticker", "side"]).apply(
         weighted_avg, include_groups=False,
     ).reset_index()
 
-    # Join exits to aggregated entries (side comes from entries only)
-    trades = exits.merge(entry_agg, on="market_ticker", how="inner")
+    trades = exits.merge(entry_agg, on=["market_ticker", "side"], how="inner")
+    if len(trades) < len(exits):
+        print(f"WARNING: {len(exits) - len(trades)} of {len(exits)} exits have no saved buy "
+              "and are left out. Totals below are not the account's P&L.")
 
     # Compute derived fields for replay
     trades["raw_edge"] = (
         trades["model_probability"] - trades["implied_probability"]
     ).abs()
+    # Maker fee, like the bot's own entry check. The exit fee is already in pnl_dollars
     trades["fee_drag"] = trades["entry_price"].apply(
-        lambda p: compute_fee(1, p, is_maker=True)
+        lambda p: float(EdgeDetector.compute_fee_dollars(1, p, is_maker=True))
     )
     trades["net_edge"] = trades["raw_edge"] - trades["fee_drag"]
     trades["confidence_proxy"] = (
@@ -187,112 +178,66 @@ def load_trades(db_path: str) -> pd.DataFrame:
 # Replay functions
 # ---------------------------------------------------------------------------
 
-def replay_min_edge(trades: pd.DataFrame, threshold: float) -> pd.DataFrame:
+def replay_min_edge(
+    trades: pd.DataFrame, threshold: float, settings: BotSettings
+) -> pd.DataFrame:
     """Filter trades by minimum net edge threshold."""
     effective = np.where(
         trades["side"] == "yes",
-        threshold * BASELINE_YES_MULT,
+        threshold * settings.strategy.yes_side_edge_multiplier,
         threshold,
     )
     mask = trades["net_edge"].values >= effective
     return trades[mask]
 
 
-def replay_confidence(trades: pd.DataFrame, min_conf: float) -> pd.DataFrame:
+def replay_confidence(
+    trades: pd.DataFrame, min_conf: float, settings: BotSettings
+) -> pd.DataFrame:
     """Filter trades by confidence proxy."""
     return trades[trades["confidence_proxy"] >= min_conf]
 
 
 def replay_yes_multiplier(
-    trades: pd.DataFrame, multiplier: float
+    trades: pd.DataFrame, multiplier: float, settings: BotSettings
 ) -> pd.DataFrame:
     """Filter trades by YES-side edge multiplier."""
     effective = np.where(
         trades["side"] == "yes",
-        BASELINE_EDGE * multiplier,
-        BASELINE_EDGE,
+        settings.strategy.min_edge_threshold * multiplier,
+        settings.strategy.min_edge_threshold,
     )
     mask = trades["net_edge"].values >= effective
     return trades[mask]
 
 
 def replay_min_price(
-    trades: pd.DataFrame, min_price: float
+    trades: pd.DataFrame, min_price: float, settings: BotSettings
 ) -> pd.DataFrame:
     """Filter trades by minimum entry price."""
     return trades[trades["entry_price"] >= min_price]
 
 
 def replay_quality_score(
-    trades: pd.DataFrame, min_quality: float
+    trades: pd.DataFrame, min_quality: float, settings: BotSettings
 ) -> pd.DataFrame:
     """Filter trades by quality score proxy."""
     effective_threshold = np.where(
         trades["side"] == "yes",
-        BASELINE_EDGE * BASELINE_YES_MULT,
-        BASELINE_EDGE,
+        settings.strategy.min_edge_threshold * settings.strategy.yes_side_edge_multiplier,
+        settings.strategy.min_edge_threshold,
     )
     edge_ratio = trades["net_edge"].values / effective_threshold
     quality = edge_ratio * 0.5 + trades["confidence_proxy"].values * 0.5
     return trades[quality >= min_quality]
 
 
-def replay_stop_loss(
-    trades: pd.DataFrame, pct: float
-) -> pd.DataFrame:
-    """Adjust P&L for perturbed stop-loss threshold."""
-    result = trades.copy()
-    sl_mask = result["exit_action"] == "stop_loss"
-    sl_rows = result[sl_mask]
-
-    if sl_rows.empty:
-        return result
-
-    actual_loss_pct = (
-        (sl_rows["entry_price"] - sl_rows["exit_price"]) / sl_rows["entry_price"]
-    )
-
-    # Tighter stop: would exit earlier at smaller loss
-    tighter = actual_loss_pct > pct
-    if tighter.any():
-        new_exit_price = sl_rows.loc[tighter, "entry_price"] * (1 - pct)
-        new_exit_fee = new_exit_price.apply(
-            lambda p: compute_fee(1, p, is_maker=True)
-        ) * sl_rows.loc[tighter, "exit_count"]
-        new_pnl = (
-            (new_exit_price - sl_rows.loc[tighter, "entry_price"])
-            * sl_rows.loc[tighter, "exit_count"]
-            - sl_rows.loc[tighter, "entry_fees"]
-            - new_exit_fee
-        )
-        result.loc[tighter[tighter].index, "pnl_dollars"] = new_pnl
-
-    return result
-
-
-def replay_take_profit(
-    trades: pd.DataFrame, min_profit: float
-) -> pd.DataFrame:
-    """Adjust P&L for perturbed take-profit threshold.
-
-    If the TP threshold is raised above the actual profit, the TP wouldn't
-    have fired. Conservative: keep actual P&L (trade continues to whatever
-    exit happened next, which we can't know).
-    """
-    # No adjustment needed — higher threshold means fewer TP exits fire,
-    # but we can't simulate what happens instead without tick data.
-    # Lower threshold means more TP exits fire earlier, but we don't have
-    # the intra-trade path to know when threshold was first crossed.
-    # Return unchanged for honest reporting.
-    return trades.copy()
-
-
 def replay_kelly(
-    trades: pd.DataFrame, kelly: float
+    trades: pd.DataFrame, kelly: float, settings: BotSettings
 ) -> pd.DataFrame:
     """Scale P&L proportionally to Kelly fraction change."""
     result = trades.copy()
-    scale = kelly / BASELINE_KELLY
+    scale = kelly / settings.risk.kelly_fraction
     result["pnl_dollars"] = result["pnl_dollars"] * scale
     return result
 
@@ -303,8 +248,6 @@ REPLAY_FUNCTIONS = {
     "yes_side_edge_multiplier": replay_yes_multiplier,
     "min_entry_price": replay_min_price,
     "min_quality_score": replay_quality_score,
-    "stop_loss_pct": replay_stop_loss,
-    "take_profit_min_profit_cents": replay_take_profit,
     "kelly_fraction": replay_kelly,
 }
 
@@ -494,9 +437,9 @@ def format_markdown_report(
         )
     else:
         lines.append(
-            "No parameters are fragile across the tested range. "
-            "This suggests the strategy is reasonably robust to parameter "
-            "perturbations."
+            "No parameter changes the sign of the P&L across the tested range. "
+            "That only means the result (profit or loss) does not hinge on one "
+            "setting. It is not evidence of an edge."
         )
 
     lines.append("")
@@ -504,8 +447,7 @@ def format_markdown_report(
     lines.append(
         "*Limitations: Confidence proxy uses |model_prob - 0.50| * 2 "
         "(actual confidence includes spread/vol/depth). "
-        "Exit parameter replay is conservative — without intra-trade tick "
-        "data, we keep actual P&L for trades whose exit type doesn't match. "
+        "Stop-loss and take-profit levels need tick data and are not tested. "
         "Entry-gate replay ignores dynamic adjustments (vol regime, session "
         "multipliers, time-decay scaling).*"
     )
@@ -529,11 +471,17 @@ def main() -> None:
         default="results/robustness_report.md",
         help="Output markdown report path",
     )
+    parser.add_argument(
+        "--mode", choices=["paper", "live"], default="paper", help="Which trades to use"
+    )
     args = parser.parse_args()
 
+    settings = load_settings(str(CONFIG_DIR / SETTINGS_FILES[args.mode]))
+    sweeps = build_sweeps(settings)
+
     # Load trades
-    print(f"Loading trades from {args.db}...")
-    trades = load_trades(args.db)
+    print(f"Loading {args.mode} trades from {args.db}...")
+    trades = load_trades(args.db, args.mode)
     if trades.empty:
         print("No trades found in database. Exiting.")
         sys.exit(1)
@@ -546,12 +494,12 @@ def main() -> None:
     # Run all parameter sweeps
     all_results: list[tuple[ParamSweep, list[tuple[float, Metrics]]]] = []
 
-    for sweep in SWEEPS:
+    for sweep in sweeps:
         replay_fn = REPLAY_FUNCTIONS[sweep.name]
         results: list[tuple[float, Metrics]] = []
 
         for val in sweep.values:
-            adjusted = replay_fn(trades, val)
+            adjusted = replay_fn(trades, val, settings)
             metrics = compute_metrics(adjusted)
             results.append((val, metrics))
 
@@ -575,7 +523,7 @@ def main() -> None:
             fragile_count += 1
         print(f"{sweep.name:<32} | {sens:>+10.2f} $/u | {frag_str:>8}")
 
-    print(f"\n  {fragile_count}/{len(SWEEPS)} parameters are fragile")
+    print(f"\n  {fragile_count}/{len(sweeps)} parameters are fragile")
 
     # Write markdown report
     output_path = Path(args.output)

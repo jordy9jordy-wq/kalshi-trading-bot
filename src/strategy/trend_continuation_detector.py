@@ -13,7 +13,7 @@ Safety guards:
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import structlog
 
@@ -92,6 +92,14 @@ class TrendContinuationDetector:
                     f"NO TREND: only {len(history)} settlements "
                     f"< min_streak {min_streak}"
                 ),
+            }
+            return None
+
+        # The list refreshes about once a minute, so early in a window it can
+        # still end one window short, showing a streak that was just broken
+        if not self._is_latest_window(history[0], snapshot):
+            self.last_analysis = {
+                "decision": "NO TREND: waiting for the last window's result",
             }
             return None
 
@@ -398,6 +406,22 @@ class TrendContinuationDetector:
         }
         passes = confirmations >= cfg.trend_continuation_min_confirming_signals
         return passes, details
+
+    @staticmethod
+    def _is_latest_window(settled: dict, snapshot: MarketSnapshot) -> bool:
+        """True if ``settled`` closed when this market's 15-minute window opened.
+
+        Records without a close time (backtests) cannot be checked and pass.
+        """
+        close_time = settled.get("close_time")
+        if not close_time:
+            return True
+        if isinstance(close_time, str):
+            close_time = datetime.fromisoformat(close_time.replace("Z", "+00:00"))
+        opened = snapshot.timestamp + timedelta(
+            seconds=snapshot.time_to_expiry_seconds - 900
+        )
+        return abs((opened - close_time).total_seconds()) < 60
 
     def mark_entered(self, ticker: str) -> None:
         """Mark a market as entered after a confirmed fill."""

@@ -135,6 +135,7 @@ def integration_settings() -> BotSettings:
             max_consecutive_losses=10,
             min_position_size=1,
             time_scale_enabled=False,
+            max_entry_price=0,  # off here: the cap has its own tests (test_entry_price_cap.py)
         ),
         features=FeatureConfig(),
         logging=LoggingConfig(level="WARNING"),

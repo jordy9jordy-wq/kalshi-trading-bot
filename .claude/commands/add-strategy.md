@@ -8,7 +8,7 @@ Follow the existing patterns in the codebase:
    - Main method `detect()` takes relevant inputs (prediction, snapshot, features) and returns `TradeSignal | None`
    - Use `structlog.get_logger()` for logging with snake_case event names
    - Use `Decimal` for all price calculations
-   - Follow the pattern from `src/strategy/edge_detector.py` or `src/strategy/mc_detector.py`
+   - Follow the pattern from `src/strategy/edge_detector.py` or `src/strategy/trend_continuation_detector.py`
 
 2. **Add config fields** to `src/config.py` in `StrategyConfig`:
    - Enable toggle: `<name>_enabled: bool = False`
