@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from decimal import Decimal
 
 import aiohttp
@@ -88,6 +89,9 @@ class ChainlinkFeed:
         round_just_updated: True if the roundId changed on the last poll.
     """
 
+    # After this long without a successful poll the last price is not reported any more
+    MAX_POLL_AGE_SECONDS = 60.0
+
     def __init__(
         self,
         symbol: str,
@@ -108,10 +112,18 @@ class ChainlinkFeed:
         self._prev_round_id: int | None = None
         self._round_just_updated: bool = False
         self._consecutive_errors: int = 0
+        self._last_poll_time: float | None = None
 
     @property
     def latest_price(self) -> Decimal | None:
+        """Newest oracle price, or None when there is none or polling has been failing."""
         if self._latest_reading is None:
+            return None
+        if (
+            self._last_poll_time is not None
+            and time.time() - self._last_poll_time
+            > max(self.MAX_POLL_AGE_SECONDS, 3 * self._poll_interval)
+        ):
             return None
         return self._latest_reading.price
 
@@ -162,6 +174,7 @@ class ChainlinkFeed:
             except asyncio.CancelledError:
                 break
             except Exception:
+                self._round_just_updated = False
                 self._consecutive_errors += 1
                 backoff_idx = min(
                     self._consecutive_errors - 1, len(BACKOFF_SCHEDULE) - 1
@@ -221,3 +234,4 @@ class ChainlinkFeed:
 
         self._prev_round_id = reading.round_id
         self._latest_reading = reading
+        self._last_poll_time = time.time()

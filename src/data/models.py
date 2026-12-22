@@ -80,6 +80,15 @@ class Orderbook(BaseModel):
         return None
 
     @property
+    def is_crossed(self) -> bool:
+        """True when the best YES and NO bids add up to more than $1.
+
+        Kalshi matches such orders at once, so a book like this has bad data in it.
+        """
+        yes, no = self.best_yes_bid, self.best_no_bid
+        return yes is not None and no is not None and yes + no > 1
+
+    @property
     def yes_bid_depth(self) -> float:
         """Total quantity on YES bid side."""
         return sum(level.quantity for level in self.yes_levels)
@@ -212,6 +221,8 @@ class MarketSnapshot(BaseModel):
     spot_prices_1min: list[Decimal] = Field(default_factory=list)
     spot_prices_5min: list[Decimal] = Field(default_factory=list)
     spot_prices_30min: list[Decimal] = Field(default_factory=list)
+    # Seconds really covered by spot_prices_5min (None = unknown)
+    spot_prices_5min_span: float | None = None
     spot_volumes_1min: list[Decimal] = Field(default_factory=list)
     orderbook: Orderbook
     implied_yes_prob: Decimal | None = None
@@ -427,3 +438,6 @@ class PredictionResult(BaseModel):
     confidence: float
     model_name: str
     features_used: dict[str, float] = Field(default_factory=dict)
+    # False when the signals were too weak or too mixed to lean either way. The
+    # 50% it reports then means "don't know", not "both sides equally likely".
+    has_opinion: bool = True

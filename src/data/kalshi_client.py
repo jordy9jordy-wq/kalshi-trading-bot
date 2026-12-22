@@ -54,7 +54,7 @@ class KalshiRestClient:
         """Create HTTP session."""
         self._session = aiohttp.ClientSession(
             headers={"Content-Type": "application/json"},
-            timeout=aiohttp.ClientTimeout(total=30),
+            timeout=aiohttp.ClientTimeout(total=10, connect=4),
         )
         logger.info("kalshi_rest_connected", base_url=self._base_url)
 
@@ -133,10 +133,13 @@ class KalshiRestClient:
 
                     return body
 
-            except aiohttp.ClientError as e:
+            except (aiohttp.ClientError, TimeoutError) as e:
+                if isinstance(e, TimeoutError) and method.upper() != "GET":
+                    # The exchange may have acted on it: the caller must check, not repeat
+                    raise
                 logger.warning(
                     "kalshi_connection_error",
-                    error=str(e),
+                    error=str(e) or type(e).__name__,
                     attempt=attempt,
                 )
                 if attempt < self.MAX_RETRIES - 1:

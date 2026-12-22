@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -25,6 +26,8 @@ class KalshiWebSocket:
     """
 
     RECONNECT_DELAYS = [1, 2, 4, 8, 16, 30]
+    # Reconnect at most this often because of missed messages
+    GAP_RECONNECT_MIN_SECONDS = 60.0
 
     def __init__(self, config: KalshiConfig, auth: KalshiAuth):
         self._config = config
@@ -35,11 +38,27 @@ class KalshiWebSocket:
         self._running = False
         self._task: asyncio.Task | None = None
         self._sub_id_counter = 0
+        self._disconnect_callbacks: list[Callable[[], None]] = []
+        self._last_seq: dict[int, int] = {}  # subscription id -> newest sequence number
+        self._last_gap_reconnect = 0.0
+        self._resync_needed = False
+
+    def on_disconnect(self, callback: Callable[[], None]) -> None:
+        """Register a function to call whenever the socket drops.
+
+        Books built from deltas are out of date from that moment on.
+        """
+        self._disconnect_callbacks.append(callback)
 
     async def connect(self) -> None:
         """Establish authenticated WebSocket connection and start message loop."""
         self._running = True
-        await self._connect_ws()
+        try:
+            await self._connect_ws()
+        except Exception:
+            # The message loop keeps trying, so a failed first attempt is not final
+            logger.warning("kalshi_ws_first_connect_failed", exc_info=True)
+            self._ws = None
         self._task = asyncio.create_task(self._message_loop())
 
     async def _connect_ws(self) -> None:
@@ -57,6 +76,9 @@ class KalshiWebSocket:
         )
         logger.info("kalshi_ws_connected", url=url)
 
+        self._last_seq.clear()  # Subscription ids do not carry over
+        self._resync_needed = False
+
         # Resubscribe to all channels after reconnect
         for sub in self._subscriptions:
             await self._send_subscribe(sub)
@@ -64,7 +86,11 @@ class KalshiWebSocket:
     async def subscribe_orderbook(
         self, market_ticker: str, callback: Callable[[dict], None]
     ) -> int:
-        """Subscribe to orderbook_delta channel for a market."""
+        """Subscribe to orderbook_delta channel for a market.
+
+        Every orderbook callback receives every market's messages, so pass the
+        same callback for each market: it is registered once.
+        """
         return await self._subscribe(
             "orderbook_delta", {"market_ticker": market_ticker}, callback
         )
@@ -104,7 +130,8 @@ class KalshiWebSocket:
 
         if channel not in self._callbacks:
             self._callbacks[channel] = []
-        self._callbacks[channel].append(callback)
+        if callback not in self._callbacks[channel]:
+            self._callbacks[channel].append(callback)
 
         self._subscriptions.append(sub)
 
@@ -112,6 +139,17 @@ class KalshiWebSocket:
             await self._send_subscribe(sub)
 
         return sub_id
+
+    async def unsubscribe_market(self, market_ticker: str) -> None:
+        """Forget a closed market so it is not subscribed again after a reconnect.
+
+        Kalshi stops sending updates for a closed market by itself.
+        """
+        self._subscriptions = [
+            sub
+            for sub in self._subscriptions
+            if sub["params"].get("market_ticker") != market_ticker
+        ]
 
     async def _send_subscribe(self, sub: dict) -> None:
         """Send a subscribe command over the WebSocket."""
@@ -130,7 +168,6 @@ class KalshiWebSocket:
             try:
                 if self._ws is None:
                     await self._connect_ws()
-                    reconnect_attempt = 0
 
                 async for raw_msg in self._ws:  # type: ignore
                     reconnect_attempt = 0
@@ -140,12 +177,15 @@ class KalshiWebSocket:
                     except json.JSONDecodeError:
                         logger.warning("kalshi_ws_invalid_json", raw=str(raw_msg)[:200])
 
+                # The loop above ends without an error when the server closes the
+                # socket normally. That is still a disconnect.
+                logger.warning("kalshi_ws_disconnected", code=1000, reason="closed by server")
             except ConnectionClosed as e:
                 logger.warning("kalshi_ws_disconnected", code=e.code, reason=e.reason)
-                self._ws = None
             except Exception:
                 logger.exception("kalshi_ws_error")
-                self._ws = None
+            self._ws = None
+            self._notify_disconnect()
 
             if self._running:
                 delay = self.RECONNECT_DELAYS[
@@ -154,6 +194,29 @@ class KalshiWebSocket:
                 logger.info("kalshi_ws_reconnecting", delay=delay)
                 await asyncio.sleep(delay)
                 reconnect_attempt += 1
+
+    def _missed_messages(self, msg: dict[str, Any]) -> bool:
+        """True when the sequence number shows that order book messages were lost.
+
+        Kalshi numbers messages per subscription, across all its markets.
+        """
+        sid, seq = msg.get("sid"), msg.get("seq")
+        if sid is None or seq is None:
+            return False
+        last = self._last_seq.get(sid)
+        self._last_seq[sid] = seq
+        return (
+            last is not None
+            and seq > last + 1
+            and msg.get("type") in ("orderbook_delta", "orderbook_snapshot")
+        )
+
+    def _notify_disconnect(self) -> None:
+        for cb in self._disconnect_callbacks:
+            try:
+                cb()
+            except Exception:
+                logger.exception("kalshi_ws_disconnect_callback_error")
 
     # Map snapshot message types to their subscription channel
     _TYPE_TO_CHANNEL = {
@@ -164,6 +227,18 @@ class KalshiWebSocket:
         """Dispatch a message to registered callbacks."""
         msg_type = msg.get("type", "")
         channel = msg.get("channel", "")
+        if self._missed_messages(msg):
+            # Books built from deltas are wrong after a gap. A new connection gets a
+            # fresh full book for every market; until then the books are not used.
+            logger.warning("kalshi_ws_sequence_gap", sid=msg.get("sid"))
+            self._notify_disconnect()
+            self._resync_needed = True
+        if self._resync_needed and self._ws is not None:
+            now = time.time()
+            if now - self._last_gap_reconnect >= self.GAP_RECONNECT_MIN_SECONDS:
+                self._last_gap_reconnect = now
+                await self._ws.close()
+                return
         if not channel:
             # Map known snapshot types to their subscription channel
             channel = self._TYPE_TO_CHANNEL.get(msg_type, msg_type)

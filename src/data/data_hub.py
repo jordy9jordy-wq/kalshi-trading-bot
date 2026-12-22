@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -28,6 +29,11 @@ class DataHub:
     - Kalshi REST + WebSocket (orderbooks, market data)
     - Coinbase/Kraken WebSocket (price feeds)
     """
+
+    # With no order book message for this long, the socket may be dead and cached books old
+    BOOK_SILENCE_SECONDS = 15.0
+    # How long a book fetched over REST may be reused
+    REST_BOOK_TTL_SECONDS = 3.0
 
     def __init__(
         self,
@@ -59,29 +65,28 @@ class DataHub:
         self._series_to_symbol: dict[str, str] = {
             ac.series_ticker: ac.symbol for ac in self._asset_configs
         }
+        # Books kept up to date by the WebSocket. REST books live apart so that
+        # updates are never applied on top of the wrong starting book.
         self._orderbook_cache: dict[str, Orderbook] = {}
+        self._rest_books: dict[str, tuple[Orderbook, float]] = {}
+        self._last_book_message: float = 0.0
         self._ws_subscribed_tickers: set[str] = set()
-        self._ws_seq: dict[str, int] = {}  # Last processed seq per ticker
 
     def _spot_feed(self, symbol: str) -> tuple[BinanceFeed | None, str]:
         """Pick the feed to price ``symbol`` from: (feed, "primary" | "secondary").
 
         The main feed is used unless its newest trade is older than the limit
-        (exchange halted, dead socket) while the secondary feed is fresh.
+        (exchange halted, dead socket) or it never delivered a price, while the
+        secondary feed is fresh.
         """
         feed = self._feeds.get(symbol)
         source = "primary"
         limit = self._max_spot_age_seconds
         age = getattr(feed, "seconds_since_last_tick", None) if feed else None
-        if feed is not None and limit > 0 and age is not None and age > limit:
+        never_priced = feed is not None and feed.latest_price is None
+        if limit > 0 and (never_priced or (age is not None and age > limit)):
             backup = self._secondary_feeds.get(symbol)
-            backup_age = getattr(backup, "seconds_since_last_tick", None) if backup else None
-            if (
-                backup is not None
-                and backup.latest_price is not None
-                and backup_age is not None
-                and backup_age <= limit
-            ):
+            if self._is_fresh(backup):
                 feed, source = backup, "secondary"
         if self._spot_source.get(symbol, "primary") != source:
             logger.warning(
@@ -92,6 +97,16 @@ class DataHub:
             )
         self._spot_source[symbol] = source
         return feed, source
+
+    def _is_fresh(self, feed: BinanceFeed | None) -> bool:
+        """True when ``feed`` has a price newer than the spot age limit (0 = any price)."""
+        if feed is None or feed.latest_price is None:
+            return False
+        limit = self._max_spot_age_seconds
+        if limit <= 0:
+            return True
+        age = getattr(feed, "seconds_since_last_tick", None)
+        return age is not None and age <= limit
 
     def _ticker_to_symbol(self, market_ticker: str) -> str:
         """Map a market ticker like 'KXBTC15M-...' to its asset symbol ('BTC').
@@ -115,6 +130,7 @@ class DataHub:
             await feed.connect()
             logger.info("primary_feed_connected", symbol=symbol)
 
+        self._kalshi_ws.on_disconnect(self._drop_ws_books)
         best_effort = [
             ("kalshi_rest", self._kalshi_rest.connect()),
             ("kalshi_ws", self._kalshi_ws.connect()),
@@ -156,18 +172,59 @@ class DataHub:
         if ticker in self._ws_subscribed_tickers:
             return
 
-        await self._kalshi_ws.subscribe_orderbook(
-            ticker, lambda msg: self._on_orderbook_update(ticker, msg)
-        )
+        await self._kalshi_ws.subscribe_orderbook(ticker, self._on_orderbook_update)
         self._ws_subscribed_tickers.add(ticker)
         logger.info("data_hub_subscribed", ticker=ticker)
 
-    def _on_orderbook_update(self, ticker: str, msg: dict) -> None:
+    async def forget_market(self, ticker: str) -> None:
+        """Drop everything kept for a market that has closed."""
+        await self._kalshi_ws.unsubscribe_market(ticker)
+        self._ws_subscribed_tickers.discard(ticker)
+        self._orderbook_cache.pop(ticker, None)
+        self._rest_books.pop(ticker, None)
+
+    def _drop_ws_books(self) -> None:
+        """Forget WebSocket books: no updates arrive while the socket is down."""
+        self._orderbook_cache.clear()
+
+    def latest_book(self, ticker: str) -> Orderbook | None:
+        """The newest trustworthy book already held for ``ticker``, without fetching."""
+        book = self._orderbook_cache.get(ticker)
+        silent = time.time() - self._last_book_message
+        if book is not None and silent <= self.BOOK_SILENCE_SECONDS and not book.is_crossed:
+            return book
+        rest = self._rest_books.get(ticker)
+        if rest is not None and time.time() - rest[1] <= self.REST_BOOK_TTL_SECONDS:
+            return rest[0]
+        return None
+
+    async def _get_book(self, ticker: str) -> Orderbook:
+        """The current book: WebSocket copy when trustworthy, otherwise REST.
+
+        Returns an empty book (which nothing can trade on) when neither is available.
+        """
+        book = self.latest_book(ticker)
+        if book is not None:
+            return book
+        try:
+            fetched = await self._kalshi_rest.get_orderbook(ticker)
+        except Exception:
+            logger.warning("snapshot_orderbook_error", ticker=ticker)
+            fetched = None
+        # A WebSocket book may have arrived while waiting; it is the newer one
+        book = self.latest_book(ticker)
+        if book is not None:
+            return book
+        if fetched is None or fetched.is_crossed:
+            return Orderbook(ticker=ticker, timestamp=datetime.now(timezone.utc))
+        self._rest_books[ticker] = (fetched, time.time())
+        return fetched
+
+    def _on_orderbook_update(self, msg: dict) -> None:
         """Handle orderbook updates from WebSocket.
 
         Processes both orderbook_snapshot (full book) and orderbook_delta
-        (incremental quantity changes). Uses seq numbers for deduplication
-        since all channel callbacks fire for every message.
+        (incremental quantity changes) for whichever market the message names.
         """
         msg_type = msg.get("type", "")
         payload = msg.get("msg", {})
@@ -175,14 +232,7 @@ class DataHub:
         if not actual_ticker:
             return
 
-        # Dedup: only process each message once (all callbacks fire for every msg)
-        seq = msg.get("seq", 0)
-        last_seq = self._ws_seq.get(actual_ticker, -1)
-        # A snapshot starts a new sequence (e.g. after a reconnect), so never drop one
-        if seq <= last_seq and msg_type != "orderbook_snapshot":
-            return
-        self._ws_seq[actual_ticker] = seq
-
+        self._last_book_message = time.time()
         now = datetime.now(timezone.utc)
 
         if msg_type == "orderbook_snapshot":
@@ -278,17 +328,15 @@ class DataHub:
         prices_1min = [t.price for t in ticks_1min]
         prices_5min = [t.price for t in ticks_5min]
         prices_30min = [t.price for t in ticks_30min]
+        # ticks_5min really holds up to 15 minutes (less just after a start)
+        span_5min = (
+            (ticks_5min[-1].timestamp - ticks_5min[0].timestamp).total_seconds()
+            if len(ticks_5min) >= 2
+            else None
+        )
         volumes_1min = [t.volume for t in ticks_1min]
 
-        # Kalshi orderbook — use WS-maintained cache, REST fallback on cache miss
-        orderbook = self._orderbook_cache.get(market_ticker)
-        if orderbook is None:
-            try:
-                orderbook = await self._kalshi_rest.get_orderbook(market_ticker)
-                self._orderbook_cache[market_ticker] = orderbook
-            except Exception:
-                logger.warning("snapshot_orderbook_error", ticker=market_ticker)
-                orderbook = Orderbook(ticker=market_ticker, timestamp=now)
+        orderbook = await self._get_book(market_ticker)
 
         # Kalshi market info — search across all scanners
         market = None
@@ -314,14 +362,14 @@ class DataHub:
         # Compute statistical fair value when we have enough data
         import numpy as np
         stat_fair_value = None
-        if strike_price and time_to_expiry > 0 and len(prices_5min) >= 20:
+        if strike_price and time_to_expiry > 0 and len(prices_5min) >= 20 and span_5min:
             price_arr = np.array([float(p) for p in prices_5min], dtype=np.float64)
             stat_fair_value = compute_fair_value_from_prices(
                 spot_price=float(spot_price),
                 strike_price=float(strike_price),
                 price_history=price_arr,
                 time_to_expiry_seconds=time_to_expiry,
-                price_window_seconds=300.0,
+                price_window_seconds=span_5min,
             )
 
         # Cross-exchange data (secondary feed for this asset)
@@ -329,7 +377,7 @@ class DataHub:
         secondary_spot_price = None
         cross_exchange_spread = None
         cross_exchange_lead = None
-        if secondary_feed and secondary_feed.latest_price is not None:
+        if self._is_fresh(secondary_feed):
             secondary_spot_price = secondary_feed.latest_price
             # Spread: (secondary - primary) / primary as percentage
             cb_price = float(spot_price)
@@ -445,6 +493,7 @@ class DataHub:
             spot_prices_1min=prices_1min,
             spot_prices_5min=prices_5min,
             spot_prices_30min=prices_30min,
+            spot_prices_5min_span=span_5min,
             spot_volumes_1min=volumes_1min,
             orderbook=orderbook,
             implied_yes_prob=orderbook.implied_yes_prob,
