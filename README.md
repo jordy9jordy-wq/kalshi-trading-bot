@@ -113,7 +113,7 @@ Everything except market making pauses during quiet hours: 5 PM to 10 PM and mid
 | **Pre-expiry** | 90 seconds before the end, if the loss is 3 cents or less per contract |
 | **Settlement** | Held to the end |
 
-A position that is up 15 cents or more in the last 3 minutes is held to settlement instead of sold.
+A position that is up 15 cents or more in the last 3 minutes is held to settlement, unless it has already dropped 5 cents from its best price.
 
 After a take-profit, directional entries in that market are blocked for 15 minutes. Market making and trend continuation may still enter it. Selling early costs the taker fee, and that fee is part of every recorded P&L.
 
