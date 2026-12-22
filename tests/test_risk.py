@@ -26,6 +26,7 @@ def risk_config() -> RiskConfig:
         max_trades_per_day=100,
         cooldown_after_streak_minutes=30,
         max_consecutive_losses=5,
+        max_entry_price=0,  # off here: the cap has its own tests (test_entry_price_cap.py)
     )
 
 

@@ -75,15 +75,21 @@ class PositionTracker:
         self._positions: dict[str, PositionState] = {}
         self._expired_tickers: set[str] = set()  # Tickers already settled/expired
 
-    def update_on_fill(self, order_state: OrderState) -> None:
-        """Update position state when an order fills."""
+    def update_on_fill(self, order_state: OrderState) -> int:
+        """Update position state when an order fills.
+
+        Applies only contracts not applied yet: ``filled_count`` is the order's
+        running total, and a partly filled order comes through here again when
+        more of it fills. Returns how many contracts were applied.
+        """
         signal = order_state.signal
         ticker = signal.market_ticker
         price = Decimal(signal.suggested_price_dollars)
-        count = order_state.filled_count
+        count = order_state.filled_count - order_state.applied_count
 
         if count <= 0:
-            return
+            return 0
+        order_state.applied_count = order_state.filled_count
 
         existing = self._positions.get(ticker)
 
@@ -102,7 +108,7 @@ class PositionTracker:
                 fill_count=count,
                 total_count=self._positions.get(ticker, PositionState(ticker, "", 0, Decimal("0"), datetime.now(timezone.utc))).count,
             )
-            return
+            return count
 
         now = datetime.now(timezone.utc)
         if existing is None:
@@ -145,6 +151,7 @@ class PositionTracker:
             fill_count=count,
             total_count=self._positions.get(ticker, PositionState(ticker, "", 0, Decimal("0"), datetime.now(timezone.utc))).count,
         )
+        return count
 
     def _close_position(
         self, position: PositionState, exit_price: Decimal, exit_count: int
@@ -528,9 +535,9 @@ class PositionTracker:
                 t = (time_to_expiry - 30) / (decay_start - 30)
                 threshold = floor_cents + t * (min_profit - floor_cents)
 
-            # Compute sell fee per contract (maker — TP exits use post_only orders)
+            # Selling at the bid takes liquidity, so the exit pays the taker fee
             fee_per_contract = EdgeDetector.compute_fee_dollars(
-                1, float(current_bid), is_maker=True
+                1, float(current_bid), is_maker=False
             )
 
             # Check: profit - fee >= threshold

@@ -29,6 +29,7 @@ class RiskManager:
     """Enforces all risk limits before trade execution.
 
     Checks performed (in order):
+    0. Entry price cap (buys only)
     1. Balance minimum
     2. Daily loss limit
     3. Position count per market
@@ -54,6 +55,13 @@ class RiskManager:
         self._last_pnl: Decimal | None = None
         self._cooldown_until: datetime | None = None
 
+    def entry_price_allowed(self, signal: TradeSignal) -> bool:
+        """False for a buy priced above ``max_entry_price`` (0 = no cap)."""
+        cap = self._config.max_entry_price
+        if signal.action != "buy" or cap <= 0:
+            return True
+        return Decimal(signal.suggested_price_dollars) <= Decimal(str(cap))
+
     def check(
         self,
         signal: TradeSignal,
@@ -65,6 +73,14 @@ class RiskManager:
     ) -> RiskDecision:
         """Run all risk checks sequentially. Returns first failure or approval."""
         self._reset_daily_if_needed()
+
+        # 0. Entry price cap
+        if not self.entry_price_allowed(signal):
+            return RiskDecision(
+                False,
+                f"Entry price ${signal.suggested_price_dollars} above "
+                f"${self._config.max_entry_price:.2f} cap",
+            )
 
         # 1. Balance minimum
         if balance < Decimal(str(self._config.min_balance_dollars)):

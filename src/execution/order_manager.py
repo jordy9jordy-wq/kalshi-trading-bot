@@ -31,6 +31,9 @@ class OrderState:
         self.signal = signal
         self.requested_count = requested_count
         self.filled_count = 0
+        # Contracts already added to the position (see PositionTracker.update_on_fill).
+        # filled_count is a running total, so a partial fill must not be added twice.
+        self.applied_count = 0
         self.status: Literal[
             "pending", "active", "partially_filled", "filled", "canceled", "error"
         ] = "pending"
@@ -409,6 +412,8 @@ class OrderManager:
                 requested_count=req_count,
             )
             state.filled_count = fill_count
+            # Earlier fills are already in the position synced from Kalshi
+            state.applied_count = fill_count
             status_str = od.get("status", "active")
             if status_str in ("filled", "canceled"):
                 state.status = "filled" if fill_count > 0 else "canceled"

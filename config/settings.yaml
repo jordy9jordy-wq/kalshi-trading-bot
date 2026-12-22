@@ -76,7 +76,7 @@ strategy:
   # Pre-expiry exit: only exit if profitable or near-breakeven (don't sell losers at rock bottom)
   pre_expiry_exit_min_pnl_cents: -0.03  # Only pre-expiry exit if PnL >= -$0.03/contract
   # Entry filters
-  min_entry_price: 0.40             # Block entries below $0.40 (3% WR below this, 100% above)
+  min_entry_price: 0.40             # Block entries below $0.40. With risk.max_entry_price this leaves $0.40-$0.50
   asset_min_entry_price: {}           # Global floor covers both BTC and ETH now
   yes_side_edge_multiplier: 1.4     # Require 40% more edge for YES entries (robustness baseline)
   no_side_edge_multiplier: 1.5      # NO side 16.7% WR — model fights market, require 50% more edge
@@ -90,7 +90,7 @@ strategy:
   directional_kelly_fraction: 0.125  # Half global kelly (0.25) — directional ignores the global value, so it must be cut here too
   # Zone filter: block expensive directional trades
   zone_filter_enabled: true
-  max_directional_price: 0.70       # Open Zone 4 ($0.60-$0.70): 100% historical WR, 0.7x Kelly caps size
+  max_directional_price: 0.70       # Only matters if risk.max_entry_price is raised above it or turned off
   zone_edge_multipliers: [0.6, 0.8, 1.0]  # Zones 1, 2, 3 asymmetric edge
   # Phase timing: gate trades by window phase
   phase_filter_enabled: true
@@ -171,13 +171,14 @@ strategy:
   trend_continuation_rsi_extreme_threshold: 70.0   # RSI overbought/oversold boundary
 
 risk:
+  max_entry_price: 0.50           # never buy above 50 cents, any strategy, either side (0 = off)
   max_spot_age_seconds: 20        # no predictions or entries on a spot price older than this
   max_position_per_market: 250   # 10x for paper testing (was 25)
   max_total_exposure_dollars: 500.0   # Paper balance = exposure * 2 = $1000
   max_daily_loss_dollars: 3000.0      # 10x for paper testing (was 300)
   max_concurrent_positions: 5
   kelly_fraction: 0.25           # Quarter Kelly (was 2.0 = double Kelly, a 10x paper-testing value)
-  min_balance_dollars: 350.0    # Stop trading when balance drops to $700 (30% drawdown from $1000)
+  min_balance_dollars: 350.0    # Stop trading below $350 (paper starts at $1000)
   max_trades_per_day: 1000       # Paper trading: no daily limit
   cooldown_after_streak_minutes: 30
   max_consecutive_losses: 5     # Paper: more room to test

@@ -231,6 +231,9 @@ class StrategyConfig(BaseModel):
 
 class RiskConfig(BaseModel):
     max_position_per_market: int = 15
+    # Never open or add to a position above this price, on either side (YES or
+    # NO). Applies to every strategy. 0 = off.
+    max_entry_price: float = 0.50
     # Skip predictions and new entries when the spot price is older than this
     # (frozen feed, for example after the computer slept). 0 = off.
     max_spot_age_seconds: float = 20.0

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import structlog
 
-from src.config import AssetConfig, BinanceConfig, BotSettings, KalshiConfig, load_settings
+from src.config import BinanceConfig, BotSettings, load_settings
 from src.data.binance_feed import BinanceFeed
 from src.data.binance_futures_feed import BinanceFuturesFeed
 from src.data.chainlink_feed import ChainlinkFeed
@@ -25,9 +25,9 @@ from src.data.kalshi_auth import KalshiAuth
 from src.data.kalshi_client import KalshiRestClient
 from src.data.kalshi_ws import KalshiWebSocket
 from src.data.market_scanner import MarketScanner
-from src.data.models import MarketSnapshot
-from src.execution.order_manager import OrderManager
-from src.execution.position_tracker import PositionTracker
+from src.data.models import CompletedTrade, MarketSnapshot, Position, TradeSignal
+from src.execution.order_manager import OrderManager, OrderState
+from src.execution.position_tracker import PositionState, PositionTracker
 from src.features.feature_engine import FeatureEngine
 from src.data.outcomes import parse_market_outcome
 from src.model.learning import CalibrationMap, load_calibration_map, load_learned_weights
@@ -684,13 +684,13 @@ class TradingBot:
         chainlink_mult = {"low": 1.0, "normal": 1.0, "high": 0.5, "extreme": 0.25}.get(
             self._vol_tracker.current_regime, 1.0
         )
+        multipliers: dict[str, float] = {}
         if self._time_profiler is not None and self._time_profiler.loaded:
             session = self._time_profiler.get_current_session()
-            multipliers = self._time_profiler.get_weight_multipliers(session)
-            multipliers["chainlink"] = multipliers.get("chainlink", 1.0) * chainlink_mult
-            self._model.set_weight_multipliers(multipliers)
-        elif chainlink_mult != 1.0:
-            self._model.set_weight_multipliers({"chainlink": chainlink_mult})
+            multipliers = dict(self._time_profiler.get_weight_multipliers(session))
+        multipliers["chainlink"] = multipliers.get("chainlink", 1.0) * chainlink_mult
+        # Set every cycle, so the damping also ends when volatility calms down
+        self._model.set_weight_multipliers(multipliers)
 
         # Get model prediction
         prediction = self._apply_calibration(
@@ -873,6 +873,32 @@ class TradingBot:
                 )
                 return
 
+        # Entry price cap: drop buys above risk.max_entry_price before anything
+        # acts on them (sizing, canceling the other side's resting orders)
+        too_expensive = [s for s in signals if not self._risk_manager.entry_price_allowed(s)]
+        if too_expensive:
+            cap = self._settings.risk.max_entry_price
+            logger.info(
+                "entry_price_cap_blocked",
+                ticker=ticker,
+                max_entry_price=cap,
+                blocked=[
+                    f"{s.signal_type}:{s.side}@{s.suggested_price_dollars}"
+                    for s in too_expensive
+                ],
+            )
+            signals = [s for s in signals if s not in too_expensive]
+            if not signals:
+                ds.add_decision(
+                    self._cycle_count, "reject",
+                    f"Price above ${cap:.2f} entry cap: "
+                    + ", ".join(
+                        f"{s.signal_type} {s.side.upper()} @ {s.suggested_price_dollars}"
+                        for s in too_expensive
+                    ),
+                )
+                return
+
         ds.signals = [
             {"side": s.side, "type": s.signal_type, "edge": s.net_edge, "price": s.suggested_price_dollars}
             for s in signals
@@ -1020,8 +1046,6 @@ class TradingBot:
             # Risk check
             positions = self._position_tracker.get_all_positions()
             # Convert PositionState to Position for risk manager
-            from src.data.models import Position
-
             position_models = [
                 Position(
                     ticker=p.market_ticker,
@@ -1063,15 +1087,14 @@ class TradingBot:
                 # Update position tracker if order filled immediately
                 order_state = self._order_manager.get_order(order_id)
                 if order_state and order_state.filled_count > 0:
-                    self._position_tracker.update_on_fill(order_state)
-                    self._risk_manager._trades_today += 1
+                    filled = self._position_tracker.update_on_fill(order_state)
                     if signal_item.action == "buy":
-                        cycle_contracts_placed += order_state.filled_count
+                        cycle_contracts_placed += filled
                     logger.info(
                         "trade_filled",
                         ticker=ticker,
                         side=signal_item.side,
-                        count=order_state.filled_count,
+                        count=filled,
                         price=signal_item.suggested_price_dollars,
                         edge=signal_item.net_edge,
                         model_prob=round(prediction.probability_yes, 4),
@@ -1082,76 +1105,15 @@ class TradingBot:
                         strike=local_snapshot.get("strike_price"),
                         mode=self._settings.mode,
                     )
-                    # Mark trend continuation market as entered after fill
-                    if signal_item.signal_type == "trend_continuation":
-                        self._signal_combiner._trend_detector.mark_entered(ticker)
-                    # Log MM fill event for immediate market-making fills
-                    if signal_item.signal_type == "market_making":
-                        logger.info(
-                            "mm_fill",
-                            ticker=ticker,
-                            side=signal_item.side,
-                            price=signal_item.suggested_price_dollars,
-                            count=order_state.filled_count,
-                            raw_edge=signal_item.raw_edge,
-                            net_edge=signal_item.net_edge,
-                            model_prob=signal_item.model_probability,
-                            implied_prob=signal_item.implied_probability,
-                            mode=self._settings.mode,
-                        )
-                    # Track buy fee in position for accurate PnL.
                     # Orders sent with post_only=False (certainty scalp) cross the
                     # spread and pay the taker rate, not the maker rate.
-                    buy_fee = EdgeDetector.compute_fee_dollars(
-                        order_state.filled_count,
-                        float(signal_item.suggested_price_dollars),
+                    await self._book_entry_fill(
+                        order_state,
+                        filled,
                         is_maker=signal_item.post_only is not False,
+                        strike_price=snapshot.strike_price,
+                        market_volume=local_market.get("volume"),
                     )
-                    self._total_fees += buy_fee
-                    pos_after_fill = self._position_tracker.get_position(ticker)
-                    if pos_after_fill:
-                        pos_after_fill.fees_paid += buy_fee
-                        strike = local_snapshot.get("strike_price")
-                        if strike is not None:
-                            pos_after_fill.strike_price = Decimal(str(strike))
-                    # Log trade to database
-                    try:
-                        from src.data.models import CompletedTrade
-                        fee = buy_fee
-                        completed = CompletedTrade(
-                            order_id=order_id,
-                            market_ticker=ticker,
-                            side=signal_item.side,
-                            action="buy",
-                            count=order_state.filled_count,
-                            price_dollars=Decimal(signal_item.suggested_price_dollars),
-                            fees_dollars=fee,
-                            model_probability=signal_item.model_probability,
-                            implied_probability=signal_item.implied_probability,
-                            entry_time=datetime.now(timezone.utc),
-                            strategy_tag=signal_item.signal_type,
-                            market_volume=local_market.get("volume"),
-                            won=None,
-                            mode=self._settings.mode,
-                        )
-                        await self._db.insert_trade(completed)
-                    except Exception:
-                        logger.warning("trade_logging_failed", ticker=ticker)
-                    ds.last_trade = {
-                        "ticker": ticker,
-                        "side": signal_item.side,
-                        "count": order_state.filled_count,
-                        "price": signal_item.suggested_price_dollars,
-                        "edge": signal_item.net_edge,
-                    }
-                    ds.add_decision(
-                        self._cycle_count, "trade",
-                        f"TRADE: buy {order_state.filled_count}x {signal_item.side.upper()} @ {signal_item.suggested_price_dollars}, edge={signal_item.net_edge:.4f}",
-                    )
-                    # Force-refresh balance after fill
-                    await self._get_balance(force=True)
-                    # Update dashboard positions/risk immediately
-                    self._update_dashboard_positions()
                 else:
                     logger.info(
                         "order_resting",
@@ -1166,6 +1128,85 @@ class TradingBot:
                         self._cycle_count, "trade",
                         f"RESTING: {final_count}x {signal_item.side.upper()} @ {signal_item.suggested_price_dollars}, edge={signal_item.net_edge:.4f}",
                     )
+
+    async def _book_entry_fill(
+        self,
+        order_state: OrderState,
+        filled: int,
+        *,
+        is_maker: bool,
+        strike_price: Decimal | None,
+        market_volume: int | None,
+    ) -> None:
+        """Bookkeeping for ``filled`` contracts of a buy that just filled.
+
+        Immediate and resting fills both come through here, so a buy leaves the
+        same trail (trades row, fee, strike, counters) however it filled.
+        """
+        signal = order_state.signal
+        ticker = signal.market_ticker
+        self._risk_manager._trades_today += 1
+        if signal.signal_type == "trend_continuation":
+            self._signal_combiner._trend_detector.mark_entered(ticker)
+        if signal.signal_type == "market_making":
+            logger.info(
+                "mm_fill",
+                ticker=ticker,
+                side=signal.side,
+                price=signal.suggested_price_dollars,
+                count=filled,
+                raw_edge=signal.raw_edge,
+                net_edge=signal.net_edge,
+                model_prob=signal.model_probability,
+                implied_prob=signal.implied_probability,
+                mode=self._settings.mode,
+            )
+        buy_fee = EdgeDetector.compute_fee_dollars(
+            filled, float(signal.suggested_price_dollars), is_maker=is_maker
+        )
+        self._total_fees += buy_fee
+        position = self._position_tracker.get_position(ticker)
+        if position:
+            position.fees_paid += buy_fee
+            if strike_price is not None:
+                position.strike_price = Decimal(str(strike_price))
+        try:
+            await self._db.insert_trade(
+                CompletedTrade(
+                    order_id=order_state.order_id,
+                    market_ticker=ticker,
+                    side=signal.side,
+                    action="buy",
+                    count=filled,
+                    price_dollars=Decimal(signal.suggested_price_dollars),
+                    fees_dollars=buy_fee,
+                    model_probability=signal.model_probability,
+                    implied_probability=signal.implied_probability,
+                    entry_time=datetime.now(timezone.utc),
+                    strategy_tag=signal.signal_type,
+                    market_volume=market_volume,
+                    won=None,
+                    mode=self._settings.mode,
+                )
+            )
+        except Exception:
+            logger.warning("trade_logging_failed", ticker=ticker, exc_info=True)
+        ds = self._dashboard_state
+        ds.last_trade = {
+            "ticker": ticker,
+            "side": signal.side,
+            "count": filled,
+            "price": signal.suggested_price_dollars,
+            "edge": signal.net_edge,
+        }
+        ds.add_decision(
+            self._cycle_count, "trade",
+            f"TRADE: buy {filled}x {signal.side.upper()} @ "
+            f"{signal.suggested_price_dollars}, edge={signal.net_edge:.4f}",
+        )
+        # Force-refresh balance after fill, then the dashboard's positions/risk
+        await self._get_balance(force=True)
+        self._update_dashboard_positions()
 
     async def _market_scan_loop(self) -> None:
         """Scan for new markets, polling every 1s after a market expires.
@@ -1236,7 +1277,6 @@ class TradingBot:
 
     async def _position_monitor_loop(self) -> None:
         """Monitor positions and handle exits every 10 seconds."""
-        ds = self._dashboard_state
         while self._running:
             try:
                 await asyncio.sleep(10)
@@ -1268,373 +1308,61 @@ class TradingBot:
                 for t in done:
                     del self._pending_settlements[t]
 
-                if exits:
-                    actually_settled = []
-                    for exit_ticker in exits:
-                        pos = self._position_tracker.get_position(exit_ticker)
-                        if not pos:
-                            actually_settled.append(exit_ticker)
-                            continue
-
-                        cost = pos.avg_entry_price * pos.count
+                # Settle closed markets on Kalshi's own result, in paper mode too.
+                # The result can take a moment, so poll in the background; a
+                # poller that gives up is started again on the next pass.
+                for exit_ticker in exits:
+                    pos = self._position_tracker.get_position(exit_ticker)
+                    if pos and exit_ticker not in self._pending_settlements:
                         exit_snap = snapshots.get(exit_ticker)
-                        exit_volume = exit_snap.volume if exit_snap else None
-
-                        if self._settings.mode != "paper":
-                            # Live mode: require actual settlement result
-                            settlement_result = None
-                            try:
-                                settlement_result = await self._kalshi_rest.get_market_result(exit_ticker)
-                            except Exception:
-                                pass
-
-                            if settlement_result is not None:
-                                # Actual settlement: YES pays $1/contract, NO pays $0
-                                won = (settlement_result == pos.side)
-                                payout = Decimal(str(pos.count)) if won else Decimal("0")
-                                pnl = payout - cost - pos.fees_paid
-                                logger.info(
-                                    "position_settled_actual",
-                                    ticker=exit_ticker,
-                                    side=pos.side,
-                                    result=settlement_result,
-                                    won=won,
-                                    count=pos.count,
-                                    entry_price=float(pos.avg_entry_price),
-                                    fees=float(pos.fees_paid),
-                                    pnl=float(pnl),
-                                    mode=self._settings.mode,
-                                )
-                                logger.info(
-                                    "calibration_data_point",
-                                    ticker=exit_ticker,
-                                    side=pos.side,
-                                    model_probability=pos.model_probability,
-                                    implied_probability=pos.implied_probability,
-                                    won=won,
-                                    signal_type=pos.strategy_tag,
-                                    entry_price=float(pos.avg_entry_price),
-                                    mode=self._settings.mode,
-                                )
-                                self._risk_manager.record_trade(pnl)
-                                try:
-                                    ds.add_trade_result(
-                                        self._data_hub._ticker_to_symbol(exit_ticker),
-                                        "settle", pos.side, float(pnl), exit_ticker,
-                                        size_dollars=float(cost),
-                                        signal_type=pos.strategy_tag,
-                                        entry_price=float(pos.avg_entry_price),
-                                    )
-                                except Exception:
-                                    logger.warning("dashboard_trade_log_failed", ticker=exit_ticker)
-                                # Log settlement to database
-                                try:
-                                    from src.data.models import CompletedTrade
-                                    completed = CompletedTrade(
-                                        order_id="settlement",
-                                        market_ticker=exit_ticker,
-                                        side=pos.side,
-                                        action="settle",
-                                        count=pos.count,
-                                        price_dollars=pos.avg_entry_price,
-                                        fees_dollars=pos.fees_paid,
-                                        pnl_dollars=pnl,
-                                        entry_time=pos.entry_time,
-                                        exit_time=datetime.now(timezone.utc),
-                                        strategy_tag=pos.strategy_tag,
-                                        market_volume=exit_volume,
-                                        model_probability=pos.model_probability,
-                                        implied_probability=pos.implied_probability,
-                                        won=won,
-                                        mode=self._settings.mode,
-                                    )
-                                    await self._db.insert_trade(completed)
-                                except Exception:
-                                    logger.warning("settlement_logging_failed", ticker=exit_ticker)
-                                actually_settled.append(exit_ticker)
-                            else:
-                                # Result not available yet — poll in background to avoid blocking
-                                if exit_ticker not in self._pending_settlements:
-                                    self._pending_settlements[exit_ticker] = asyncio.create_task(
-                                        self._poll_settlement(exit_ticker, pos, cost, exit_volume)
-                                    )
-                                continue  # Don't block — check on next iteration
-                        else:
-                            # Paper mode: simulate binary settlement
-                            # Primary: spot vs strike (actual settlement logic)
-                            # Use cached strike from position (survives market expiry)
-                            # Fallback: implied prob > 0.50 → YES wins
-                            snap = snapshots.get(exit_ticker)
-                            yes_wins: bool | None = None
-                            strike = pos.strike_price
-                            spot = snap.spot_price if snap else None
-                            if spot is not None and strike is not None:
-                                yes_wins = float(spot) >= float(strike)
-                            elif snap and snap.implied_yes_prob is not None:
-                                yes_wins = float(snap.implied_yes_prob) > 0.50
-                            if yes_wins is not None:
-                                won = (yes_wins and pos.side == "yes") or (not yes_wins and pos.side == "no")
-                                payout = Decimal(str(pos.count)) if won else Decimal("0")
-                                pnl = payout - cost - pos.fees_paid
-                            else:
-                                pnl = -cost - pos.fees_paid  # Paper mode fallback
-                            settle_method = (
-                                "spot_vs_strike" if spot is not None and strike is not None
-                                else "implied_prob"
+                        self._pending_settlements[exit_ticker] = asyncio.create_task(
+                            self._poll_settlement(
+                                exit_ticker, pos, exit_snap.volume if exit_snap else None
                             )
-                            logger.info(
-                                "position_settled_paper",
-                                ticker=exit_ticker,
-                                side=pos.side,
-                                count=pos.count,
-                                entry_price=float(pos.avg_entry_price),
-                                implied_prob=float(snap.implied_yes_prob) if snap and snap.implied_yes_prob is not None else None,
-                                spot_price=float(spot) if spot is not None else None,
-                                strike_price=float(strike) if strike is not None else None,
-                                settle_method=settle_method,
-                                won=pnl > 0,
-                                pnl=float(pnl),
-                                market_volume=exit_volume,
-                                mode=self._settings.mode,
-                            )
-                            logger.info(
-                                "calibration_data_point",
-                                ticker=exit_ticker,
-                                side=pos.side,
-                                model_probability=pos.model_probability,
-                                implied_probability=pos.implied_probability,
-                                won=won if yes_wins is not None else None,
-                                signal_type=pos.strategy_tag,
-                                entry_price=float(pos.avg_entry_price),
-                                mode=self._settings.mode,
-                            )
-                            self._risk_manager.record_trade(pnl)
-                            try:
-                                ds.add_trade_result(
-                                    self._data_hub._ticker_to_symbol(exit_ticker),
-                                    "settle", pos.side, float(pnl), exit_ticker,
-                                    size_dollars=float(cost),
-                                    signal_type=pos.strategy_tag,
-                                    entry_price=float(pos.avg_entry_price),
-                                )
-                            except Exception:
-                                logger.warning("dashboard_trade_log_failed", ticker=exit_ticker)
-                            # Log settlement to database
-                            try:
-                                from src.data.models import CompletedTrade
-                                completed = CompletedTrade(
-                                    order_id="settlement",
-                                    market_ticker=exit_ticker,
-                                    side=pos.side,
-                                    action="settle",
-                                    count=pos.count,
-                                    price_dollars=pos.avg_entry_price,
-                                    fees_dollars=pos.fees_paid,
-                                    pnl_dollars=pnl,
-                                    entry_time=pos.entry_time,
-                                    exit_time=datetime.now(timezone.utc),
-                                    strategy_tag=pos.strategy_tag,
-                                    market_volume=exit_volume,
-                                    model_probability=pos.model_probability,
-                                    implied_probability=pos.implied_probability,
-                                    won=won if yes_wins is not None else None,
-                                    mode=self._settings.mode,
-                                )
-                                await self._db.insert_trade(completed)
-                            except Exception:
-                                logger.warning("settlement_logging_failed", ticker=exit_ticker)
-                            actually_settled.append(exit_ticker)
+                        )
 
-                    if actually_settled:
-                        self._position_tracker.remove_expired_positions(actually_settled)
-                        self._update_dashboard_positions()
+                # A closed market can only settle: its last book is stale, so
+                # keep it away from the sell checks below.
+                open_snapshots = {t: s for t, s in snapshots.items() if t not in exits}
 
                 # Check for pre-expiry exits (sell before settlement)
                 if self._settings.strategy.pre_expiry_exit_enabled:
                     pe_signals = self._position_tracker.check_pre_expiry_exits(
-                        snapshots,
+                        open_snapshots,
                         pre_expiry_seconds=self._settings.strategy.pre_expiry_exit_seconds,
                         min_pnl_per_contract=self._settings.strategy.pre_expiry_exit_min_pnl_cents,
                         hold_to_settle_seconds=self._settings.strategy.hold_to_settle_seconds,
                         hold_to_settle_min_profit_cents=self._settings.strategy.hold_to_settle_min_profit_cents,
                     )
                     for pe_ticker, sell_price in pe_signals:
-                        pos = self._position_tracker.get_position(pe_ticker)
-                        if not pos:
-                            continue
-                        from src.data.models import TradeSignal
-
-                        sell_signal = TradeSignal(
-                            market_ticker=pe_ticker,
-                            side=pos.side,
-                            action="sell",
-                            raw_edge=0.0,
-                            net_edge=0.0,
-                            model_probability=0.0,
-                            implied_probability=0.0,
-                            confidence=1.0,
-                            suggested_price_dollars=sell_price,
-                            suggested_count=pos.count,
-                            timestamp=datetime.now(timezone.utc),
-                            signal_type="directional",
-                            post_only=True,
+                        await self._exit_position(
+                            pe_ticker, sell_price, open_snapshots.get(pe_ticker),
+                            action="pre_expiry_exit",
+                            event="pre_expiry_exit_executed",
+                            label="pre_expiry",
                         )
-                        order_id = await self._order_manager.submit(sell_signal, pos.count)
-                        if order_id:
-                            entry_cost = pos.avg_entry_price * pos.count
-                            exit_revenue = Decimal(sell_price) * pos.count
-                            sell_fee = EdgeDetector.compute_fee_dollars(
-                                pos.count, float(sell_price), is_maker=True
-                            )
-                            pnl = exit_revenue - entry_cost - sell_fee - pos.fees_paid
-                            self._total_fees += sell_fee
-                            pe_snap = snapshots.get(pe_ticker)
-                            logger.info(
-                                "pre_expiry_exit_executed",
-                                ticker=pe_ticker,
-                                side=pos.side,
-                                count=pos.count,
-                                entry_price=float(pos.avg_entry_price),
-                                exit_price=sell_price,
-                                pnl=float(pnl),
-                                spot_price=float(pe_snap.spot_price) if pe_snap else None,
-                                strike=float(pe_snap.strike_price) if pe_snap and pe_snap.strike_price else None,
-                                mode=self._settings.mode,
-                            )
-                            self._risk_manager.record_trade(pnl)
-                            try:
-                                ds.add_trade_result(
-                                    self._data_hub._ticker_to_symbol(pe_ticker),
-                                    "pre_expiry", pos.side, float(pnl), pe_ticker,
-                                    size_dollars=float(entry_cost),
-                                    signal_type=pos.strategy_tag,
-                                    entry_price=float(pos.avg_entry_price),
-                                    spot_price=float(pe_snap.spot_price) if pe_snap else None,
-                                    strike=float(pe_snap.strike_price) if pe_snap and pe_snap.strike_price else None,
-                                )
-                            except Exception:
-                                logger.warning("dashboard_trade_log_failed", ticker=pe_ticker)
-                            # Log pre-expiry exit to database
-                            try:
-                                from src.data.models import CompletedTrade
-                                pe_snap = snapshots.get(pe_ticker)
-                                completed = CompletedTrade(
-                                    order_id=order_id,
-                                    market_ticker=pe_ticker,
-                                    side=pos.side,
-                                    action="pre_expiry_exit",
-                                    count=pos.count,
-                                    price_dollars=Decimal(sell_price),
-                                    fees_dollars=sell_fee,
-                                    pnl_dollars=pnl,
-                                    entry_time=pos.entry_time,
-                                    exit_time=datetime.now(timezone.utc),
-                                    strategy_tag=pos.strategy_tag,
-                                    market_volume=pe_snap.volume if pe_snap else None,
-                                    model_probability=pos.model_probability,
-                                    implied_probability=pos.implied_probability,
-                                    mode=self._settings.mode,
-                                )
-                                await self._db.insert_trade(completed)
-                            except Exception:
-                                logger.warning("trade_logging_failed", ticker=pe_ticker)
-                            self._position_tracker.remove_expired_positions([pe_ticker])
-                            self._update_dashboard_positions()
 
                 # Check for take-profit opportunities
                 if self._settings.strategy.take_profit_enabled:
                     tp_signals = self._position_tracker.check_take_profit(
-                        snapshots, self._settings.strategy
+                        open_snapshots, self._settings.strategy
                     )
                     for tp_ticker, sell_price in tp_signals:
-                        pos = self._position_tracker.get_position(tp_ticker)
-                        if not pos:
-                            continue
-                        from src.data.models import TradeSignal
-
-                        sell_signal = TradeSignal(
-                            market_ticker=tp_ticker,
-                            side=pos.side,
-                            action="sell",
-                            raw_edge=0.0,
-                            net_edge=0.0,
-                            model_probability=0.0,
-                            implied_probability=0.0,
-                            confidence=1.0,
-                            suggested_price_dollars=sell_price,
-                            suggested_count=pos.count,
-                            timestamp=datetime.now(timezone.utc),
-                            signal_type="directional",
-                            post_only=True,  # TP exits use maker orders (no maker fee on this series vs 7% taker)
+                        pos = await self._exit_position(
+                            tp_ticker, sell_price, open_snapshots.get(tp_ticker),
+                            action="take_profit",
+                            event="take_profit_executed",
+                            label="take_profit",
                         )
-                        order_id = await self._order_manager.submit(sell_signal, pos.count)
-                        if order_id:
-                            entry_cost = pos.avg_entry_price * pos.count
-                            exit_revenue = Decimal(sell_price) * pos.count
-                            sell_fee = EdgeDetector.compute_fee_dollars(
-                                pos.count, float(sell_price), is_maker=True
+                        if pos:
+                            self._take_profit_markets[tp_ticker] = (
+                                datetime.now(timezone.utc), pos.strategy_tag
                             )
-                            pnl = exit_revenue - entry_cost - sell_fee - pos.fees_paid
-                            self._total_fees += sell_fee
-                            tp_snap = snapshots.get(tp_ticker)
-                            logger.info(
-                                "take_profit_executed",
-                                ticker=tp_ticker,
-                                side=pos.side,
-                                count=pos.count,
-                                entry_price=float(pos.avg_entry_price),
-                                exit_price=sell_price,
-                                pnl=float(pnl),
-                                fee=float(sell_fee),
-                                spot_price=float(tp_snap.spot_price) if tp_snap else None,
-                                strike=float(tp_snap.strike_price) if tp_snap and tp_snap.strike_price else None,
-                                mode=self._settings.mode,
-                            )
-                            self._risk_manager.record_trade(pnl)
-                            try:
-                                ds.add_trade_result(
-                                    self._data_hub._ticker_to_symbol(tp_ticker),
-                                    "take_profit", pos.side, float(pnl), tp_ticker,
-                                    size_dollars=float(entry_cost),
-                                    signal_type=pos.strategy_tag,
-                                    entry_price=float(pos.avg_entry_price),
-                                    spot_price=float(tp_snap.spot_price) if tp_snap else None,
-                                    strike=float(tp_snap.strike_price) if tp_snap and tp_snap.strike_price else None,
-                                )
-                            except Exception:
-                                logger.warning("dashboard_trade_log_failed", ticker=tp_ticker)
-                            # Log take-profit to database
-                            try:
-                                from src.data.models import CompletedTrade
-                                tp_snap = snapshots.get(tp_ticker)
-                                completed = CompletedTrade(
-                                    order_id=order_id,
-                                    market_ticker=tp_ticker,
-                                    side=pos.side,
-                                    action="take_profit",
-                                    count=pos.count,
-                                    price_dollars=Decimal(sell_price),
-                                    fees_dollars=sell_fee,
-                                    pnl_dollars=pnl,
-                                    entry_time=pos.entry_time,
-                                    exit_time=datetime.now(timezone.utc),
-                                    strategy_tag=pos.strategy_tag,
-                                    market_volume=tp_snap.volume if tp_snap else None,
-                                    model_probability=pos.model_probability,
-                                    implied_probability=pos.implied_probability,
-                                    mode=self._settings.mode,
-                                )
-                                await self._db.insert_trade(completed)
-                            except Exception:
-                                logger.warning("trade_logging_failed", ticker=tp_ticker)
-                            self._position_tracker.remove_expired_positions([tp_ticker])
-                            self._take_profit_markets[tp_ticker] = (datetime.now(timezone.utc), pos.strategy_tag)
-                            self._update_dashboard_positions()
 
                 # Check for stop-loss exits
                 if self._settings.strategy.stop_loss_enabled:
                     sl_signals = self._position_tracker.check_stop_loss(
-                        snapshots,
+                        open_snapshots,
                         stop_loss_pct=self._settings.strategy.stop_loss_pct,
                         min_bid=self._settings.strategy.stop_loss_min_bid,
                         min_hold_seconds=self._settings.strategy.stop_loss_min_hold_seconds,
@@ -1644,89 +1372,14 @@ class TradingBot:
                         directional_max_dollar_loss=self._settings.strategy.directional_stop_loss_max_dollar,
                     )
                     for sl_ticker, sell_price in sl_signals:
-                        pos = self._position_tracker.get_position(sl_ticker)
-                        if not pos:
-                            continue
-                        from src.data.models import TradeSignal
-
-                        sell_signal = TradeSignal(
-                            market_ticker=sl_ticker,
-                            side=pos.side,
-                            action="sell",
-                            raw_edge=0.0,
-                            net_edge=0.0,
-                            model_probability=0.0,
-                            implied_probability=0.0,
-                            confidence=1.0,
-                            suggested_price_dollars=sell_price,
-                            suggested_count=pos.count,
-                            timestamp=datetime.now(timezone.utc),
-                            signal_type="directional",
-                            post_only=True,  # Maker order to reduce SL fee (no maker fee vs 7% taker)
+                        pos = await self._exit_position(
+                            sl_ticker, sell_price, open_snapshots.get(sl_ticker),
+                            action="stop_loss",
+                            event="stop_loss_executed",
+                            label="stop_loss",
                         )
-                        order_id = await self._order_manager.submit(sell_signal, pos.count)
-                        if order_id:
-                            entry_cost = pos.avg_entry_price * pos.count
-                            exit_revenue = Decimal(sell_price) * pos.count
-                            sell_fee = EdgeDetector.compute_fee_dollars(
-                                pos.count, float(sell_price), is_maker=True
-                            )
-                            pnl = exit_revenue - entry_cost - sell_fee - pos.fees_paid
-                            self._total_fees += sell_fee
-                            sl_snap = snapshots.get(sl_ticker)
-                            logger.info(
-                                "stop_loss_executed",
-                                ticker=sl_ticker,
-                                side=pos.side,
-                                count=pos.count,
-                                entry_price=float(pos.avg_entry_price),
-                                exit_price=sell_price,
-                                pnl=float(pnl),
-                                fee=float(sell_fee),
-                                spot_price=float(sl_snap.spot_price) if sl_snap else None,
-                                strike=float(sl_snap.strike_price) if sl_snap and sl_snap.strike_price else None,
-                                mode=self._settings.mode,
-                            )
-                            self._risk_manager.record_trade(pnl)
-                            try:
-                                ds.add_trade_result(
-                                    self._data_hub._ticker_to_symbol(sl_ticker),
-                                    "stop_loss", pos.side, float(pnl), sl_ticker,
-                                    size_dollars=float(entry_cost),
-                                    signal_type=pos.strategy_tag,
-                                    entry_price=float(pos.avg_entry_price),
-                                    spot_price=float(sl_snap.spot_price) if sl_snap else None,
-                                    strike=float(sl_snap.strike_price) if sl_snap and sl_snap.strike_price else None,
-                                )
-                            except Exception:
-                                logger.warning("dashboard_trade_log_failed", ticker=sl_ticker)
-                            # Log stop-loss to database
-                            try:
-                                from src.data.models import CompletedTrade
-                                sl_snap = snapshots.get(sl_ticker)
-                                completed = CompletedTrade(
-                                    order_id=order_id,
-                                    market_ticker=sl_ticker,
-                                    side=pos.side,
-                                    action="stop_loss",
-                                    count=pos.count,
-                                    price_dollars=Decimal(sell_price),
-                                    fees_dollars=sell_fee,
-                                    pnl_dollars=pnl,
-                                    entry_time=pos.entry_time,
-                                    exit_time=datetime.now(timezone.utc),
-                                    strategy_tag=pos.strategy_tag,
-                                    market_volume=sl_snap.volume if sl_snap else None,
-                                    model_probability=pos.model_probability,
-                                    implied_probability=pos.implied_probability,
-                                    mode=self._settings.mode,
-                                )
-                                await self._db.insert_trade(completed)
-                            except Exception:
-                                logger.warning("trade_logging_failed", ticker=sl_ticker)
+                        if pos:
                             self._stop_loss_markets.add(sl_ticker)
-                            self._position_tracker.remove_expired_positions([sl_ticker])
-                            self._update_dashboard_positions()
 
                 # Check for thesis breaks — sell positions where model flipped
                 if self._settings.strategy.thesis_break_enabled and self._last_predictions:
@@ -1737,96 +1390,21 @@ class TradingBot:
                     )
                     for tb_ticker in thesis_breaks:
                         pos = self._position_tracker.get_position(tb_ticker)
-                        if not pos:
+                        snap = open_snapshots.get(tb_ticker)
+                        if not pos or not snap:
                             continue
-                        snap = snapshots.get(tb_ticker)
-                        if not snap:
-                            continue
-                        # Get best bid on our side for exit price
                         ob = snap.orderbook
-                        if pos.side == "yes":
-                            exit_bid = ob.best_yes_bid
-                        else:
-                            exit_bid = ob.best_no_bid
+                        exit_bid = ob.best_yes_bid if pos.side == "yes" else ob.best_no_bid
                         if exit_bid is None:
                             continue
-                        sell_price = str(exit_bid)
-                        from src.data.models import TradeSignal
-
-                        sell_signal = TradeSignal(
-                            market_ticker=tb_ticker,
-                            side=pos.side,
-                            action="sell",
-                            raw_edge=0.0,
-                            net_edge=0.0,
-                            model_probability=0.0,
-                            implied_probability=0.0,
-                            confidence=1.0,
-                            suggested_price_dollars=sell_price,
-                            suggested_count=pos.count,
-                            timestamp=datetime.now(timezone.utc),
-                            signal_type="directional",
-                            post_only=True,
+                        pos = await self._exit_position(
+                            tb_ticker, str(exit_bid), snap,
+                            action="thesis_break",
+                            event="thesis_break_exit",
+                            label="thesis_break",
                         )
-                        order_id = await self._order_manager.submit(sell_signal, pos.count)
-                        if order_id:
-                            entry_cost = pos.avg_entry_price * pos.count
-                            exit_revenue = Decimal(sell_price) * pos.count
-                            sell_fee = EdgeDetector.compute_fee_dollars(
-                                pos.count, float(sell_price), is_maker=True
-                            )
-                            pnl = exit_revenue - entry_cost - sell_fee - pos.fees_paid
-                            self._total_fees += sell_fee
-                            logger.info(
-                                "thesis_break_exit",
-                                ticker=tb_ticker,
-                                side=pos.side,
-                                count=pos.count,
-                                entry_price=float(pos.avg_entry_price),
-                                exit_price=sell_price,
-                                pnl=float(pnl),
-                            )
-                            self._risk_manager.record_trade(pnl)
-                            tb_snap = snapshots.get(tb_ticker)
-                            try:
-                                ds.add_trade_result(
-                                    self._data_hub._ticker_to_symbol(tb_ticker),
-                                    "thesis_break", pos.side, float(pnl), tb_ticker,
-                                    size_dollars=float(entry_cost),
-                                    signal_type=pos.strategy_tag,
-                                    entry_price=float(pos.avg_entry_price),
-                                    spot_price=float(tb_snap.spot_price) if tb_snap else None,
-                                    strike=float(tb_snap.strike_price) if tb_snap and tb_snap.strike_price else None,
-                                )
-                            except Exception:
-                                logger.warning("dashboard_trade_log_failed", ticker=tb_ticker)
-                            # Log thesis-break exit to database
-                            try:
-                                from src.data.models import CompletedTrade
-                                tb_snap = snapshots.get(tb_ticker)
-                                completed = CompletedTrade(
-                                    order_id=order_id,
-                                    market_ticker=tb_ticker,
-                                    side=pos.side,
-                                    action="thesis_break",
-                                    count=pos.count,
-                                    price_dollars=Decimal(sell_price),
-                                    fees_dollars=sell_fee,
-                                    pnl_dollars=pnl,
-                                    entry_time=pos.entry_time,
-                                    exit_time=datetime.now(timezone.utc),
-                                    strategy_tag=pos.strategy_tag,
-                                    market_volume=tb_snap.volume if tb_snap else None,
-                                    model_probability=pos.model_probability,
-                                    implied_probability=pos.implied_probability,
-                                    mode=self._settings.mode,
-                                )
-                                await self._db.insert_trade(completed)
-                            except Exception:
-                                logger.warning("trade_logging_failed", ticker=tb_ticker)
-                            self._position_tracker.remove_expired_positions([tb_ticker])
+                        if pos:
                             self._thesis_break_markets[tb_ticker] = pos.strategy_tag
-                            self._update_dashboard_positions()
 
                 # Check for fills on resting orders (live: polled from Kalshi;
                 # paper: matched against the live book when realistic fills are on)
@@ -1843,57 +1421,25 @@ class TradingBot:
                     {t: snap.orderbook for t, snap in snapshots.items()}
                 )
                 for filled_state in newly_filled:
-                    self._position_tracker.update_on_fill(filled_state)
-                    self._risk_manager._trades_today += 1
-                    fill_ticker = filled_state.signal.market_ticker
-                    if filled_state.signal.action == "buy":
-                        # Same bookkeeping an immediate fill gets
-                        if filled_state.signal.signal_type == "trend_continuation":
-                            self._signal_combiner._trend_detector.mark_entered(fill_ticker)
-                        fill_pos = self._position_tracker.get_position(fill_ticker)
-                        fill_snap = snapshots.get(fill_ticker)
-                        if (
-                            fill_pos
-                            and fill_pos.strike_price is None
-                            and fill_snap
-                            and fill_snap.strike_price is not None
-                        ):
-                            fill_pos.strike_price = fill_snap.strike_price
-                    # Track buy fee for resting fills (same as immediate fills)
-                    if filled_state.signal.action == "buy" and filled_state.filled_count > 0:
-                        buy_fee = EdgeDetector.compute_fee_dollars(
-                            filled_state.filled_count,
-                            float(filled_state.signal.suggested_price_dollars),
-                            is_maker=True,
-                        )
-                        self._total_fees += buy_fee
-                        pos = self._position_tracker.get_position(filled_state.signal.market_ticker)
-                        if pos:
-                            pos.fees_paid += buy_fee
+                    filled = self._position_tracker.update_on_fill(filled_state)
+                    if filled <= 0:
+                        continue
                     logger.info(
                         "resting_order_fill_detected",
                         ticker=filled_state.signal.market_ticker,
                         side=filled_state.signal.side,
-                        filled=filled_state.filled_count,
+                        filled=filled,
                         mode=self._settings.mode,
                     )
-                    # Log MM fill event for market-making orders
-                    if filled_state.signal.signal_type == "market_making":
-                        logger.info(
-                            "mm_fill",
-                            ticker=filled_state.signal.market_ticker,
-                            side=filled_state.signal.side,
-                            price=filled_state.signal.suggested_price_dollars,
-                            count=filled_state.filled_count,
-                            raw_edge=filled_state.signal.raw_edge,
-                            net_edge=filled_state.signal.net_edge,
-                            model_prob=filled_state.signal.model_probability,
-                            implied_prob=filled_state.signal.implied_probability,
-                            mode=self._settings.mode,
+                    if filled_state.signal.action == "buy":
+                        fill_snap = snapshots.get(filled_state.signal.market_ticker)
+                        await self._book_entry_fill(
+                            filled_state,
+                            filled,
+                            is_maker=True,
+                            strike_price=fill_snap.strike_price if fill_snap else None,
+                            market_volume=fill_snap.volume if fill_snap else None,
                         )
-                    # Force-refresh balance after resting fill
-                    await self._get_balance(force=True)
-                    self._update_dashboard_positions()
 
                 # Compute and push unrealized PNL to dashboard
                 unrealized_pnl = self._position_tracker.compute_unrealized_pnl(snapshots)
@@ -1948,68 +1494,143 @@ class TradingBot:
             except Exception:
                 logger.exception("time_profile_refresh_error")
 
-    async def _poll_settlement(self, ticker: str, pos, cost: Decimal, market_volume: int | None = None) -> None:
-        """Background task to poll for settlement result (non-blocking)."""
-        ds = self._dashboard_state
-        settlement_result = None
-        for _retry in range(10):
-            await asyncio.sleep(2)
-            try:
-                settlement_result = await self._kalshi_rest.get_market_result(ticker)
-            except Exception:
-                pass
-            if settlement_result is not None:
-                break
+    async def _exit_position(
+        self,
+        ticker: str,
+        sell_price: str,
+        snapshot: MarketSnapshot | None,
+        *,
+        action: str,
+        event: str,
+        label: str,
+    ) -> PositionState | None:
+        """Sell a position at ``sell_price`` (the current bid) and book the result.
 
-        if settlement_result is not None:
-            won = (settlement_result == pos.side)
-            payout = Decimal(str(pos.count)) if won else Decimal("0")
-            pnl = payout - cost - pos.fees_paid
-            logger.info(
-                "position_settled_actual",
-                ticker=ticker,
+        Selling at the bid crosses the spread, so every exit is a taker order
+        and pays the taker fee. (Kalshi rejects a post_only order that would
+        cross, so a post_only exit at the bid could never fill.) Only contracts
+        that really sold are booked; the rest stays open and is tried again on
+        the next pass. Returns the position if anything sold, else None.
+        """
+        pos = self._position_tracker.get_position(ticker)
+        if not pos:
+            return None
+        order_id = await self._order_manager.submit(
+            TradeSignal(
+                market_ticker=ticker,
                 side=pos.side,
-                result=settlement_result,
-                won=won,
-                count=pos.count,
-                entry_price=float(pos.avg_entry_price),
-                fees=float(pos.fees_paid),
-                pnl=float(pnl),
-                expedited=True,
-                mode=self._settings.mode,
-            )
-            logger.info(
-                "calibration_data_point",
-                ticker=ticker,
-                side=pos.side,
-                model_probability=pos.model_probability,
-                implied_probability=pos.implied_probability,
-                won=won,
+                action="sell",
+                raw_edge=0.0,
+                net_edge=0.0,
+                model_probability=0.0,
+                implied_probability=0.0,
+                confidence=1.0,
+                suggested_price_dollars=sell_price,
+                suggested_count=pos.count,
+                timestamp=datetime.now(timezone.utc),
+                signal_type=pos.strategy_tag or "directional",
+                post_only=False,
+            ),
+            pos.count,
+        )
+        if not order_id:
+            return None
+        order_state = self._order_manager.get_order(order_id)
+        sold = min(order_state.filled_count, pos.count) if order_state else 0
+        if order_state and not order_state.is_terminal:
+            # The bid moved away: do not leave a sell resting at the old price
+            await self._order_manager.cancel(order_id)
+        if order_state:
+            order_state.applied_count = order_state.filled_count
+        if sold <= 0:
+            logger.warning("exit_not_filled", ticker=ticker, action=action, price=sell_price)
+            return None
+
+        entry_cost = pos.avg_entry_price * sold
+        entry_fees = pos.fees_paid * sold / pos.count
+        sell_fee = EdgeDetector.compute_fee_dollars(sold, float(sell_price), is_maker=False)
+        pnl = Decimal(sell_price) * sold - entry_cost - sell_fee - entry_fees
+        if sold >= pos.count:
+            self._position_tracker.remove_expired_positions([ticker])
+        else:
+            pos.count -= sold
+            pos.fees_paid -= entry_fees
+        self._total_fees += sell_fee
+        spot = float(snapshot.spot_price) if snapshot else None
+        strike = (
+            float(snapshot.strike_price) if snapshot and snapshot.strike_price else None
+        )
+        logger.info(
+            event,
+            ticker=ticker,
+            side=pos.side,
+            count=sold,
+            entry_price=float(pos.avg_entry_price),
+            exit_price=sell_price,
+            pnl=float(pnl),
+            fee=float(sell_fee),
+            spot_price=spot,
+            strike=strike,
+            mode=self._settings.mode,
+        )
+        await self._book_close(
+            pos, sold, pnl,
+            order_id=order_id,
+            action=action,
+            label=label,
+            price=Decimal(sell_price),
+            fee=sell_fee,
+            market_volume=snapshot.volume if snapshot else None,
+            spot_price=spot,
+            strike=strike,
+        )
+        return pos
+
+    async def _book_close(
+        self,
+        pos: PositionState,
+        count: int,
+        pnl: Decimal,
+        *,
+        order_id: str,
+        action: str,
+        label: str,
+        price: Decimal,
+        fee: Decimal,
+        market_volume: int | None = None,
+        spot_price: float | None = None,
+        strike: float | None = None,
+        won: bool | None = None,
+    ) -> None:
+        """Record ``count`` closed contracts: risk counters, dashboard, trades row.
+
+        ``pnl`` is net of entry and exit fees; ``fee`` is this row's own fee
+        only (the entry fee is on the buy row).
+        """
+        ticker = pos.market_ticker
+        self._risk_manager.record_trade(pnl)
+        try:
+            self._dashboard_state.add_trade_result(
+                self._data_hub._ticker_to_symbol(ticker),
+                label, pos.side, float(pnl), ticker,
+                size_dollars=float(pos.avg_entry_price * count),
                 signal_type=pos.strategy_tag,
                 entry_price=float(pos.avg_entry_price),
-                mode=self._settings.mode,
+                spot_price=spot_price,
+                strike=strike,
             )
-            self._risk_manager.record_trade(pnl)
-            try:
-                ds.add_trade_result(
-                    self._data_hub._ticker_to_symbol(ticker),
-                    "settle", pos.side, float(pnl), ticker,
-                    size_dollars=float(cost),
-                    signal_type=pos.strategy_tag,
-                    entry_price=float(pos.avg_entry_price),
-                )
-            except Exception:
-                logger.warning("dashboard_trade_log_failed", ticker=ticker)
-            try:
-                from src.data.models import CompletedTrade
-                completed = CompletedTrade(
-                    order_id="settlement",
+        except Exception:
+            logger.warning("dashboard_trade_log_failed", ticker=ticker, exc_info=True)
+        try:
+            await self._db.insert_trade(
+                CompletedTrade(
+                    order_id=order_id,
                     market_ticker=ticker,
                     side=pos.side,
-                    action="settle",
-                    count=pos.count,
-                    price_dollars=pos.avg_entry_price,
-                    fees_dollars=pos.fees_paid,
+                    action=action,
+                    count=count,
+                    price_dollars=price,
+                    fees_dollars=fee,
                     pnl_dollars=pnl,
                     entry_time=pos.entry_time,
                     exit_time=datetime.now(timezone.utc),
@@ -2020,18 +1641,69 @@ class TradingBot:
                     won=won,
                     mode=self._settings.mode,
                 )
-                await self._db.insert_trade(completed)
-            except Exception:
-                logger.warning("settlement_logging_failed", ticker=ticker)
-            self._position_tracker.remove_expired_positions([ticker])
-            self._update_dashboard_positions()
-        else:
-            logger.info(
-                "settlement_pending",
-                ticker=ticker,
-                side=pos.side,
-                count=pos.count,
             )
+        except Exception:
+            logger.warning("trade_logging_failed", ticker=ticker, action=action, exc_info=True)
+        self._update_dashboard_positions()
+
+    async def _poll_settlement(
+        self, ticker: str, pos: PositionState, market_volume: int | None = None
+    ) -> None:
+        """Wait for Kalshi's result on a closed market, then book the settlement.
+
+        Runs in the background. Gives up after about 20 seconds; the monitor
+        loop starts it again while the position is still open.
+        """
+        result = None
+        for attempt in range(10):
+            if attempt:
+                await asyncio.sleep(2)
+            result = await self._kalshi_rest.get_market_result(ticker)
+            if result is not None:
+                break
+        if result is None:
+            logger.info("settlement_pending", ticker=ticker, side=pos.side, count=pos.count)
+            return
+        if self._position_tracker.get_position(ticker) is not pos:
+            return  # already closed some other way: do not book it twice
+        self._position_tracker.remove_expired_positions([ticker])
+
+        won = result == pos.side
+        payout = Decimal(pos.count) if won else Decimal("0")
+        pnl = payout - pos.avg_entry_price * pos.count - pos.fees_paid
+        logger.info(
+            "position_settled_actual",
+            ticker=ticker,
+            side=pos.side,
+            result=result,
+            won=won,
+            count=pos.count,
+            entry_price=float(pos.avg_entry_price),
+            fees=float(pos.fees_paid),
+            pnl=float(pnl),
+            mode=self._settings.mode,
+        )
+        logger.info(
+            "calibration_data_point",
+            ticker=ticker,
+            side=pos.side,
+            model_probability=pos.model_probability,
+            implied_probability=pos.implied_probability,
+            won=won,
+            signal_type=pos.strategy_tag,
+            entry_price=float(pos.avg_entry_price),
+            mode=self._settings.mode,
+        )
+        await self._book_close(
+            pos, pos.count, pnl,
+            order_id="settlement",
+            action="settle",
+            label="settle",
+            price=pos.avg_entry_price,
+            fee=Decimal("0"),  # settling is free; the entry fee is on the buy row
+            market_volume=market_volume,
+            won=won,
+        )
 
     async def _health_check_loop(self) -> None:
         """Log bot health status every 60 seconds."""
@@ -2401,6 +2073,10 @@ class TradingBot:
                 await self._dashboard_server.stop()
             except Exception:
                 logger.exception("shutdown_dashboard_error")
+
+        # Stop waiting for settlement results: they need the API and database
+        for task in self._pending_settlements.values():
+            task.cancel()
 
         # Close data sources
         try:

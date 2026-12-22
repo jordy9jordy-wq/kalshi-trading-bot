@@ -165,6 +165,7 @@ strategy:
   trend_continuation_rsi_extreme_threshold: 70.0
 
 risk:
+  max_entry_price: 0.50           # never buy above 50 cents, any strategy, either side (0 = off)
   max_spot_age_seconds: 20        # no predictions or entries on a spot price older than this
   max_position_per_market: 25          # $100 balance
   max_total_exposure_dollars: 50.0     # 50% of balance

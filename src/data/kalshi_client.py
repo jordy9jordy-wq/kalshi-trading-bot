@@ -189,17 +189,18 @@ class KalshiRestClient:
         )
 
     async def get_market_result(self, ticker: str) -> str | None:
-        """Get the settlement result for a market ('yes', 'no', or None if not settled)."""
+        """Kalshi's result for a market: 'yes', 'no', or None while undecided.
+
+        Kalshi fills ``result`` when it determines the market. The market's own
+        status is then 'determined' and later 'finalized', never 'settled'
+        ('settled' exists only as a list filter), so read the result itself.
+        """
         try:
-            market = await self.get_market(ticker)
-            if market.status == "settled":
-                # The result is in the raw API data
-                data = await self._request("GET", f"/markets/{ticker}")
-                m = data.get("market", data)
-                return m.get("result", None)
+            result = (await self.get_market_raw(ticker)).get("result")
         except Exception:
-            pass
-        return None
+            logger.warning("market_result_fetch_failed", ticker=ticker, exc_info=True)
+            return None
+        return result if result in ("yes", "no") else None
 
     async def get_settled_markets(
         self, series_ticker: str, limit: int = 5
