@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timezone
-from decimal import Decimal
 from pathlib import Path
 
 import aiosqlite
 import structlog
 
-from src.data.models import CompletedTrade, FeatureVector, PredictionResult
+from src.data.models import CompletedTrade, PredictionResult
 
 logger = structlog.get_logger()
 

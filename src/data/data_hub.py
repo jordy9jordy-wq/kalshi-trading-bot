@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import structlog
 
-from src.config import AssetConfig, BotSettings, StrategyConfig
+from src.config import AssetConfig, StrategyConfig
 from src.data.binance_feed import BinanceFeed
 from src.data.binance_futures_feed import BinanceFuturesFeed
 from src.data.chainlink_feed import ChainlinkFeed

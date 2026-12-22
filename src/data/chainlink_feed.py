@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import struct
 from decimal import Decimal
 
 import aiohttp

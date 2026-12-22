@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import pytest
 
 from src.data.time_profile import (
-    HourlyProfile,
     SessionType,
     TimeProfiler,
 )

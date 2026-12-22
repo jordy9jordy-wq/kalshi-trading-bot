@@ -9,7 +9,6 @@ Covers:
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock
@@ -19,12 +18,6 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from src.config import (
-    BotSettings,
-    DatabaseConfig,
-    FeatureConfig,
-    KalshiConfig,
-    LoggingConfig,
-    RiskConfig,
     StrategyConfig,
 )
 from src.data.database import Database
@@ -37,8 +30,6 @@ from src.data.models import (
     PredictionResult,
 )
 from src.dashboard.server import DashboardServer, DashboardState
-from src.execution.order_manager import OrderManager
-from src.execution.position_tracker import PositionTracker
 from src.risk.volatility import VolatilityTracker
 from src.strategy.signal_combiner import SignalCombiner
 

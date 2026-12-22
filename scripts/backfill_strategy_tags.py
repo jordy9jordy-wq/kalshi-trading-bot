@@ -96,7 +96,7 @@ def backfill(db_path: Path, log_path: Path) -> None:
     conn.commit()
     conn.close()
 
-    print(f"\nBackfill complete:")
+    print("\nBackfill complete:")
     for key, count in sorted(stats.items()):
         print(f"  {key}: {count}")
 
@@ -105,7 +105,7 @@ def backfill(db_path: Path, log_path: Path) -> None:
     dist = conn.execute(
         "SELECT strategy_tag, COUNT(*) FROM trades GROUP BY strategy_tag ORDER BY COUNT(*) DESC"
     ).fetchall()
-    print(f"\nStrategy tag distribution:")
+    print("\nStrategy tag distribution:")
     for tag, count in dist:
         print(f"  {tag}: {count}")
     conn.close()

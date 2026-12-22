@@ -10,8 +10,8 @@ import structlog
 from src.config import StrategyConfig
 from src.data.database import Database
 from src.data.kalshi_client import KalshiRestClient
-from src.data.models import CompletedTrade, MarketSnapshot, Position, PredictionResult, TradeSignal
-from src.execution.order_manager import OrderManager, OrderState
+from src.data.models import CompletedTrade, MarketSnapshot, PredictionResult
+from src.execution.order_manager import OrderState
 from src.strategy.edge_detector import EdgeDetector
 
 logger = structlog.get_logger()

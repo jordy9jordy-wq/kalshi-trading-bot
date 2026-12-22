@@ -9,7 +9,7 @@ Default log path: logs/bot.log
 """
 import json
 import sys
-from collections import Counter, defaultdict
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from statistics import mean, median, stdev
@@ -19,7 +19,7 @@ LOG_PATH = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("logs/bot.log")
 if not LOG_PATH.exists():
     print(f"ERROR: Log file not found at {LOG_PATH.resolve()}")
     print("The bot has not been run yet, or logs were cleared.")
-    print(f"Run the bot first, then re-run this script.")
+    print("Run the bot first, then re-run this script.")
     sys.exit(1)
 
 # -- Parse all JSON log lines --
@@ -100,7 +100,7 @@ pe = get_events("pre_expiry_exit_executed")
 tb = get_events("thesis_break_exit")
 
 print(f"{'='*60}")
-print(f"3. EXIT TYPES")
+print("3. EXIT TYPES")
 print(f"{'='*60}")
 print(f"  take_profit_executed:      {len(tp)}")
 print(f"  pre_expiry_exit_executed:  {len(pe)}")
@@ -116,7 +116,7 @@ print()
 # 4. Trade type distribution (signal_type from trade context)
 # ================================================================
 print(f"{'='*60}")
-print(f"4. TRADE TYPE DISTRIBUTION")
+print("4. TRADE TYPE DISTRIBUTION")
 print(f"{'='*60}")
 
 type_counter = Counter()
@@ -139,7 +139,7 @@ print()
 # 5. Entry price distribution (extreme prices >0.60 or <0.40?)
 # ================================================================
 print(f"{'='*60}")
-print(f"5. ENTRY PRICE ANALYSIS")
+print("5. ENTRY PRICE ANALYSIS")
 print(f"{'='*60}")
 if fills:
     prices = []
@@ -177,7 +177,7 @@ print()
 # 6. Edge value distribution at entry
 # ================================================================
 print(f"{'='*60}")
-print(f"6. EDGE VALUE DISTRIBUTION")
+print("6. EDGE VALUE DISTRIBUTION")
 print(f"{'='*60}")
 if fills:
     edges = []
@@ -218,7 +218,7 @@ cooldowns = get_events("entry_cooldown_active")
 thesis_blocks = get_events("thesis_break_cooldown_blocked")
 
 print(f"{'='*60}")
-print(f"7. TRADE REJECTIONS")
+print("7. TRADE REJECTIONS")
 print(f"{'='*60}")
 print(f"  trade_rejected:                {len(rejections)}")
 print(f"  entry_cooldown_active:         {len(cooldowns)}")
@@ -243,7 +243,7 @@ print()
 # 8. Timestamp patterns: winning vs losing trades
 # ================================================================
 print(f"{'='*60}")
-print(f"8. TIMESTAMP PATTERNS")
+print("8. TIMESTAMP PATTERNS")
 print(f"{'='*60}")
 
 def parse_ts(ts_str):
@@ -298,7 +298,7 @@ print()
 # SUMMARY
 # ================================================================
 print(f"{'='*60}")
-print(f"SUMMARY")
+print("SUMMARY")
 print(f"{'='*60}")
 print(f"  Total log lines:       {len(events)}")
 print(f"  Trades filled:         {len(fills)}")

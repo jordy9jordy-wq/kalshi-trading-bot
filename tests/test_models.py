@@ -5,11 +5,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal
 
-import pytest
 
 from src.data.models import (
     FeatureVector,
-    Market,
     Orderbook,
     OrderbookLevel,
     OrderRequest,

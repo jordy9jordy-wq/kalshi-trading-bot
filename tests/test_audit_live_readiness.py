@@ -8,18 +8,14 @@ internal formulas, and edge cases discovered during paper trading.
 
 from __future__ import annotations
 
-import math
-import re
 import uuid
 from datetime import datetime, timedelta, timezone
-from decimal import ROUND_CEILING, Decimal
+from decimal import Decimal
 
-import numpy as np
 import pytest
 
 from src.config import RiskConfig, StrategyConfig
 from src.data.models import (
-    FeatureVector,
     MarketSnapshot,
     Orderbook,
     OrderbookLevel,
@@ -30,7 +26,7 @@ from src.data.models import (
 )
 from src.execution.position_tracker import PositionState, PositionTracker
 from src.risk.position_sizer import PositionSizer
-from src.risk.risk_manager import RiskDecision, RiskManager
+from src.risk.risk_manager import RiskManager
 from src.strategy.edge_detector import EdgeDetector
 from src.strategy.fair_value import compute_fair_value, parse_strike_price
 

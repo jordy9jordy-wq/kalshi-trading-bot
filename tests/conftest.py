@@ -19,7 +19,6 @@ from src.config import (
 )
 from src.data.models import (
     FeatureVector,
-    Market,
     MarketSnapshot,
     Orderbook,
     OrderbookLevel,
