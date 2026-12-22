@@ -32,6 +32,9 @@ jobs:
       - name: Install dependencies
         run: pip install -e ".[dev,ml]"
 
+      - name: Check for syntax errors and undefined or unused names
+        run: ruff check src/ tests/ scripts/ backtest/ --select E9,F
+
       - name: Run unit tests
         run: pytest tests/ -x --tb=short --ignore=tests/test_integration_e2e.py
 

@@ -7,4 +7,4 @@ Run the calibration analysis to check model probability accuracy:
 5. If Brier score > 0.220, suggest the model may need reweighting
 6. If the model is worse than market (implied) calibration, note this and suggest investigating which strategies are dragging model accuracy
 
-If the database has fewer than 30 settlement trades with calibration data, inform the user they need more data for reliable calibration.
+If the database has fewer than 30 closed trades in settled markets, inform the user they need more data for reliable calibration.
