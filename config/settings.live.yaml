@@ -146,7 +146,7 @@ strategy:
   # It only removes entries. Set to false to undo.
   wiki_blocklist_enabled: false
   wiki_blocklist_snapshot: config/wiki_blocklist/2026-12-18.json
-  trend_continuation_enabled: true
+  trend_continuation_enabled: false          # Off since Dec 23 2026: clearly losing on 122 paper trades
   trend_continuation_min_streak: 2
   trend_continuation_max_phase: 2
   trend_continuation_min_implied_prob: 0.35

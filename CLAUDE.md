@@ -92,7 +92,7 @@ Per-asset overrides use dicts keyed by asset symbol (e.g., `asset_edge_multiplie
 ## Strategy Priority Order
 
 1. **Directional** — model vs market edge with streak confirmation
-2. **Trend continuation** — early entry after a streak of same-side settlements (only when no directional)
+2. **Trend continuation** — early entry after a streak of same-side settlements (only when no directional; off since Dec 23 2026, it lost clearly on paper)
 3. **FOMO** — contrarian retail panic (only when no directional; off)
 4. **Certainty scalp** — near-certain outcome in last 4 min (cannot trade under the 50c cap)
 5. **Settlement ride** — late-window hold-to-settlement (cannot trade under the 50c cap)
