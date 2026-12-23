@@ -85,7 +85,7 @@ Nothing is predicted or bought when the spot price is more than 20 seconds old. 
 | Strategy | When | Notes |
 |----------|------|-------|
 | **Directional** | Model and market disagree by more than the edge threshold for 2 cycles in a row | BTC. ETH only when BTC is moving strongly the same way |
-| **Trend continuation** | Minutes 0 to 4, after 2 or more windows settled the same way | Assumes a 60% chance that the streak goes on. Recorded results so far are near 45% |
+| **Trend continuation** | Minutes 0 to 4, after 2 or more windows settled the same way | Off. Assumes a 60% chance that the streak goes on; recorded results are near 45%. It lost about 9 cents per $1 on 122 paper trades |
 | **FOMO** | Fading a one-sided crowd | Off |
 | **Certainty scalp** | Last 4 minutes, market at 85% or more | Cannot trade under the 50 cent rule |
 | **Settlement ride** | After minute 10, hold to the end | Buys the side the market already favors, so it cannot trade under the 50 cent rule |
