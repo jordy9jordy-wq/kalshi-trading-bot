@@ -1,0 +1,57 @@
+# Strategy two on paper: one buy a window when the forecast beats Kalshi's price by
+# 2 cents after the fee, never above 50 cents, held to the end. Rules and evidence:
+# research/strategy_two.md. It has not shown that it makes money.
+#
+#   .venv/bin/kalshi-bot --dry-run -c config/settings.strategy2.yaml
+#
+# It keeps its own database, log and dashboard port, so it can run beside the old
+# strategy (config/settings.yaml). It refuses to start in live mode. It needs an hour
+# of prices before its first trade.
+mode: paper
+
+kalshi:
+  rate_limit_ms: 100
+  assets:
+    - series_ticker: "KXBTC15M"
+      symbol: "BTC"
+      primary_ws_url: "wss://ws-feed.exchange.coinbase.com"
+      primary_symbol: "BTC-USD"
+
+strategy:
+  profile: value_hold
+  value_hold_forecast: config/strategy_two_forecast.json
+  value_hold_margin: 0.02
+  value_hold_wait_seconds: 5
+  value_hold_bet_dollars: 20
+  stop_loss_max_dollar_loss: 20   # the sizer's cap on what one buy can lose; there is no stop-loss
+  use_time_profiles: false
+  cross_asset_divergence_enabled: false
+
+risk:
+  max_entry_price: 0.50           # never buy above 50 cents
+  max_spot_age_seconds: 20
+  max_position_per_market: 2000
+  max_contracts_per_cycle: 2000
+  max_total_exposure_dollars: 500.0   # paper balance = twice this
+  max_daily_loss_dollars: 100.0       # five lost buys
+  min_balance_dollars: 350.0
+  max_consecutive_losses: 5
+  cooldown_after_streak_minutes: 30
+
+averaging:
+  enabled: false
+
+binance_futures:
+  enabled: false
+
+scorecard:
+  enabled: false                  # it would change the bet size
+
+logging:
+  file: logs/strategy2.log
+
+database:
+  path: data/strategy2.db
+
+dashboard:
+  port: 8081

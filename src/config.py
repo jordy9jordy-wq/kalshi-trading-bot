@@ -65,6 +65,14 @@ class AveragingConfig(SettingsModel):
 
 
 class StrategyConfig(SettingsModel):
+    # "classic" = the strategies below, by priority. "value_hold" = strategy two and
+    # nothing else (src/strategy/value_hold.py, rules in research/strategy_two.md).
+    # Paper only: TradingBot refuses it in live mode.
+    profile: Literal["classic", "value_hold"] = "classic"
+    value_hold_forecast: str = "config/strategy_two_forecast.json"
+    value_hold_margin: float = 0.02  # Dollars a side must be worth above price plus fee
+    value_hold_wait_seconds: float = 5.0  # Offer the buyer's price this long, then pay the ask
+    value_hold_bet_dollars: float = 20.0  # The same for every buy
     poll_interval_seconds: float = 4.0
     min_edge_threshold: float = 0.03
     max_edge_threshold: float = 0.25

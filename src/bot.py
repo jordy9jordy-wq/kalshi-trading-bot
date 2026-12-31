@@ -40,6 +40,7 @@ from src.dashboard.server import DashboardServer, DashboardState
 from src.strategy.averager import Averager
 from src.strategy.edge_detector import EdgeDetector
 from src.strategy.signal_combiner import SignalCombiner
+from src.strategy.value_hold import ValueHold
 from src.strategy.wiki_blocklist import WikiBlocklist, load_wiki_blocklist
 
 logger = structlog.get_logger()
@@ -234,6 +235,18 @@ class TradingBot:
 
         # Strategy (needs vol_trackers, so must come after risk)
         self._signal_combiners = self._build_signal_combiners(settings.strategy)
+
+        # Strategy two replaces all of the above when its profile is chosen
+        self._value_hold: ValueHold | None = None
+        if settings.strategy.profile == "value_hold":
+            if settings.mode == "live":
+                raise ValueError("strategy.profile value_hold runs in paper mode only")
+            self._value_hold = ValueHold(
+                settings.strategy,
+                settings.risk.max_entry_price,
+                settled=lambda: self._dashboard_state.settlement_history.get("BTC", []),
+            )
+            self._feeds["BTC"].on_price(self._value_hold.prices.add)
 
         # Failed-strategy blocklist (frozen wiki snapshot). Off unless the flag is set.
         self._wiki_blocklist: WikiBlocklist | None = None
@@ -783,11 +796,12 @@ class TradingBot:
         current_position = self._position_tracker.get_market_position_count(ticker)
 
         # Generate signals
-        signals = (
-            []
-            if entries_off
-            else combiner.evaluate(prediction, snapshot, current_position, features=features)
-        )
+        if entries_off:
+            signals = []
+        elif self._value_hold is not None:
+            signals = await self._value_hold_signals(asset_symbol, snapshot, combiner)
+        else:
+            signals = combiner.evaluate(prediction, snapshot, current_position, features=features)
 
         # Failed-strategy blocklist: drop entries from blocked strategies, log the snapshot used
         if self._wiki_blocklist is not None and signals:
@@ -800,7 +814,7 @@ class TradingBot:
             )
 
         # Update edge analysis from the internal edge detector
-        edge_analysis = combiner._edge_detector.last_analysis
+        edge_analysis = (self._value_hold or combiner._edge_detector).last_analysis
         if edge_analysis:
             ds.edge = edge_analysis
 
@@ -1202,6 +1216,27 @@ class TradingBot:
                         self._cycle_count, "trade",
                         f"RESTING: {final_count}x {signal_item.side.upper()} @ {signal_item.suggested_price_dollars}, edge={signal_item.net_edge:.4f}",
                     )
+
+    async def _value_hold_signals(
+        self, asset_symbol: str, snapshot: MarketSnapshot, combiner: SignalCombiner
+    ) -> list[TradeSignal]:
+        """Strategy two's next order for this window, if any."""
+        ticker = snapshot.market_ticker
+        if asset_symbol != "BTC":
+            return []
+        # Its first offer waits a few seconds only, so look for fills now and not
+        # when the monitor loop comes round
+        if self._order_manager.get_resting_order_count(ticker, "yes") or (
+            self._order_manager.get_resting_order_count(ticker, "no")
+        ):
+            await self._process_resting_orders()
+        step = self._value_hold.evaluate(
+            snapshot, abs(self._position_tracker.get_market_position_count(ticker))
+        )
+        if step.cancel:
+            await self._order_manager.cancel_market_orders(ticker)
+        combiner.last_block_reasons = [step.note]
+        return step.signals
 
     async def _book_entry_fill(
         self,
@@ -2008,6 +2043,8 @@ class TradingBot:
             return {"mode": self._settings.mode, "message": "Already in this mode"}
 
         old_mode = self._settings.mode
+        if self._value_hold is not None:
+            return {"error": "Strategy two runs in paper mode only", "mode": old_mode}
 
         # Load appropriate settings file
         config_path = LIVE_SETTINGS if target_mode == "live" else PAPER_SETTINGS

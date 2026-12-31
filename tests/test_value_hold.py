@@ -1,0 +1,277 @@
+"""Strategy two: the forecast's inputs, the rule, its orders and its place in the bot."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import numpy as np
+import pytest
+
+from src.config import RiskConfig, StrategyConfig, load_settings
+from src.data.models import MarketSnapshot, Orderbook, OrderbookLevel, PriceTick
+from src.execution.position_tracker import HELD_TO_THE_END
+from src.risk.position_sizer import PositionSizer
+from src.strategy import value_hold as v
+
+FILE = "config/settings.strategy2.yaml"
+TICKER = "KXBTC15M-26DEC311215-15"
+OPEN = 1_798_740_000  # 12:00 PM UTC, Dec 31 2026
+ALWAYS_60 = {"cols": ["k_logit"], "mean": [0.0], "scale": [1.0], "coef": [0.0], "intercept": 0.405}
+
+
+def _book(yes_bid: str = "0.40", no_bid: str = "0.58", size: float = 500) -> Orderbook:
+    return Orderbook(
+        ticker=TICKER,
+        yes_levels=[OrderbookLevel(price_dollars=Decimal(yes_bid), quantity=size)],
+        no_levels=[OrderbookLevel(price_dollars=Decimal(no_bid), quantity=size)],
+        timestamp=datetime.now(timezone.utc),
+    )
+
+
+def _snapshot(left: float, book: Orderbook | None = None, source: str = "primary") -> MarketSnapshot:
+    return MarketSnapshot(
+        timestamp=datetime.now(timezone.utc),
+        market_ticker=TICKER,
+        spot_price=Decimal("90000"),
+        spot_prices_1min=[], spot_prices_5min=[], volumes_1min=[],
+        orderbook=book or _book(),
+        implied_yes_prob=Decimal("0.41"),
+        time_to_expiry_seconds=left,
+        volume=1000,
+        spot_source=source,
+    )  # fmt: skip
+
+
+def _strategy(cap: float = 0.50, hours: bool = True, **config) -> v.ValueHold:
+    s = v.ValueHold(
+        StrategyConfig(profile="value_hold", **config),
+        cap,
+        settled=list,
+        forecast={"minutes_left": {"10": {"parts": [ALWAYS_60]}, "7": {"parts": [ALWAYS_60]}}},
+    )
+    if hours:
+        _fill(s, OPEN + 900)
+    return s
+
+
+def _fill(s: v.ValueHold, until: int, seconds: int = 4800) -> None:
+    rng = np.random.default_rng(1)
+    price = 90000 + np.cumsum(rng.normal(0, 2, seconds))
+    for k, p in enumerate(price):
+        s.prices.add(PriceTick(
+            price=Decimal(str(round(float(p), 2))), volume=Decimal("1"),
+            timestamp=datetime.fromtimestamp(until - seconds + k + 0.5, timezone.utc),
+        ))  # fmt: skip
+
+
+def _at(s: v.ValueHold, left: float, held: int = 0, **kw) -> v.Step:
+    return s.evaluate(_snapshot(left, **kw), held, now=OPEN + 900 - left)
+
+
+# ---- the rule ----
+
+
+@pytest.mark.parametrize(
+    "chance, bid, ask, expected",
+    [
+        (0.60, 0.40, 0.42, "yes"),
+        (0.42, 0.40, 0.42, None),  # worth its price, no room for the fee and 2 cents
+        (0.455, 0.40, 0.42, None),  # 3.5 cents above the price, 1.8 after the fee
+        (0.45, 0.58, 0.60, "no"),
+        (0.75, 0.55, 0.57, None),  # a bargain, but above 50 cents
+        (0.60, 0.40, 1.00, None),
+    ],
+)
+def test_worth_buying(chance, bid, ask, expected):
+    got = v.worth_buying(chance, bid, ask, margin=0.02, cap=0.50)
+    assert (got[0] if got else None) == expected
+
+
+def test_room_is_after_the_taker_fee():
+    side, room = v.worth_buying(0.60, 0.40, 0.42, 0.02, 0.50)
+    assert side == "yes" and room == pytest.approx(0.18 - 0.07 * 0.42 * 0.58, abs=1e-6)
+
+
+# ---- the prices ----
+
+
+def test_quiet_seconds_keep_the_last_price_and_holes_stop_the_forecast():
+    p = v.SecondPrices()
+    for second, price in ((100, 1), (100.9, 2), (103, 3)):
+        p.add(PriceTick(price=Decimal(price), volume=Decimal(1),
+                        timestamp=datetime.fromtimestamp(second, timezone.utc)))  # fmt: skip
+    assert p.closes(105, 5).tolist() == [2, 2, 2, 3, 3]
+    assert p.closes(105, 6) is None  # nothing known at second 99
+    assert p.closes(103 + v.MAX_HOLE_SECONDS + 1, 5) is not None
+    assert p.closes(103 + v.MAX_HOLE_SECONDS + 2, 5) is None
+
+
+def test_nothing_at_or_after_the_moment_is_used():
+    s = _strategy()
+    before = s.prices.closes(OPEN + 300, v.HOUR + 5)
+    for second in range(OPEN + 300, OPEN + 900):
+        s.prices._last[second] = 1.0
+    assert (s.prices.closes(OPEN + 300, v.HOUR + 5) == before).all()
+
+
+def test_the_shipped_forecast_starts_from_kalshis_price():
+    m = json.loads(Path("config/strategy_two_forecast.json").read_text())
+    s = _strategy()
+    closes = s.prices.closes(OPEN + 300, v.HOUR + 5)
+    for mark in ("10", "7"):
+        got = [
+            v.chance_of_yes(m["minutes_left"][mark], v.inputs(
+                OPEN + 300, OPEN, closes, [(OPEN + 299.0, p - 0.01, p + 0.01)], {}))
+            for p in (0.1, 0.3, 0.5, 0.7, 0.9)
+        ]  # fmt: skip
+        assert got == sorted(got) and got[0] < 0.35 and got[-1] > 0.65
+
+
+# ---- one window, step by step ----
+
+
+def test_offer_first_then_the_sellers_price():
+    s = _strategy()
+    assert not _at(s, 640).signals
+    first = _at(s, 598)
+    assert [(x.side, x.suggested_price_dollars, x.post_only) for x in first.signals] == [("yes", "0.40", True)]
+    assert not _at(s, 595).signals
+    second = _at(s, 592)
+    assert second.cancel
+    assert [(x.side, x.suggested_price_dollars, x.post_only) for x in second.signals] == [("yes", "0.42", False)]
+    assert not _at(s, 588).signals  # one try a look
+
+
+def test_no_chase_when_the_price_ran_away():
+    s = _strategy()
+    assert _at(s, 598).signals
+    step = _at(s, 592, book=_book("0.57", "0.41"))
+    assert step.cancel and not step.signals
+
+
+def test_a_late_step_does_not_pay_up():
+    s = _strategy()
+    assert _at(s, 598).signals
+    step = _at(s, 560)
+    assert step.cancel and not step.signals
+
+
+def test_second_look_only_without_a_buy():
+    s = _strategy()
+    _at(s, 598)
+    assert not _at(s, 594, held=40).signals
+    assert not _at(s, 418, held=40).signals
+    t = _strategy()
+    assert not _at(t, 598, book=_book("0.58", "0.40")).signals  # nothing cheap on either side
+    assert _at(t, 418).signals
+
+
+@pytest.mark.parametrize("left", [620, 575, 500, 421, 395, 200, 70])
+def test_no_buy_away_from_the_two_moments(left):
+    assert not _at(_strategy(), left).signals
+
+
+def test_no_forecast_without_an_hour_of_prices_or_on_the_backup_feed():
+    assert not _at(_strategy(hours=False), 598).signals
+    assert not _at(_strategy(), 598, source="secondary").signals
+
+
+# ---- its place in the bot ----
+
+
+def test_same_dollars_every_time():
+    config = StrategyConfig(stop_loss_max_dollar_loss=20)
+    sizer = PositionSizer(RiskConfig(max_position_per_market=2000, max_total_exposure_dollars=500), config)
+    s = _strategy()
+    signal = _at(s, 598).signals[0]
+    for price, count in (("0.40", 50), ("0.25", 80), ("0.10", 200)):
+        x = signal.model_copy(update={"suggested_price_dollars": price, "net_edge": 0.3})
+        assert sizer.size(x, Decimal("1000"), Decimal("0")) == count
+
+
+def test_its_buys_are_held():
+    assert v.TAG in HELD_TO_THE_END
+
+
+def test_settings_file():
+    s = load_settings(FILE)
+    assert (s.mode, s.strategy.profile, s.risk.max_entry_price) == ("paper", "value_hold", 0.50)
+    assert [a.symbol for a in s.kalshi.assets] == ["BTC"]
+    assert s.database.path != load_settings("config/settings.yaml").database.path
+    for other in ("config/settings.yaml", "config/settings.live.yaml"):
+        assert load_settings(other).strategy.profile == "classic"
+
+
+def _bot(tmp_path, monkeypatch, mode: str = "paper"):
+    from src import bot as bot_module
+
+    monkeypatch.setattr(bot_module, "KalshiAuth", MagicMock())
+    settings = load_settings(FILE)
+    settings.mode = mode
+    settings.database.path = str(tmp_path / "bot.db")
+    settings.dashboard.enabled = False
+    return bot_module.TradingBot(settings)
+
+
+def test_live_mode_is_refused(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="paper mode only"):
+        _bot(tmp_path, monkeypatch, "live")
+
+
+async def test_no_switch_to_live(tmp_path, monkeypatch):
+    b = _bot(tmp_path, monkeypatch)
+    assert "error" in await b.switch_mode("live")
+    assert b._settings.mode == "paper"
+
+
+@pytest.mark.parametrize("seller_comes, paid", [(True, "0.40"), (False, "0.42")])
+async def test_one_window_through_the_bot(tmp_path, monkeypatch, seller_comes, paid):
+    """Offer, fill or pay up, no second buy, no sale before the end."""
+    b = _bot(tmp_path, monkeypatch)
+    await b._db.connect()
+    clock = SimpleNamespace(left=598.0)
+    book = {"now": _book()}
+    b._value_hold._forecast = _strategy(hours=False)._forecast
+    _fill(b._value_hold, OPEN + 900)
+    monkeypatch.setattr(v.time, "time", lambda: OPEN + 900 - clock.left)
+
+    async def snapshot(_ticker):
+        return _snapshot(clock.left, book["now"])
+
+    b._data_hub.get_snapshot = snapshot
+    b._kalshi_rest.get_market_result = AsyncMock(return_value=None)
+    market = SimpleNamespace(
+        ticker=TICKER, event_ticker="E", title="t", yes_sub_title="", volume=1000,
+        close_time=datetime.now(timezone.utc) + timedelta(minutes=10),
+        expiration_time=None, expected_expiration_time=None,
+    )  # fmt: skip
+    try:
+        await b._process_market(market)
+        assert b._position_tracker.get_position(TICKER) is None
+        assert b._order_manager.has_resting_entry(TICKER, "yes", v.TAG)
+        if seller_comes:
+            book["now"] = _book("0.39", "0.60")
+        for left in (594, 590, 586, 582, 420, 416, 412, 300, 120):
+            clock.left = left
+            await b._process_market(market)
+            if left == 582:
+                book["now"] = _book()
+        pos = b._position_tracker.get_position(TICKER)
+        assert (pos.side, pos.avg_entry_price, pos.strategy_tag) == ("yes", Decimal(paid), v.TAG)
+        assert pos.count == int(20 / float(paid))
+        assert not b._order_manager.get_active_orders()
+
+        config = b._settings.strategy
+        for bid, left in (("0.90", 300), ("0.02", 300), ("0.45", 80)):
+            shots = {TICKER: _snapshot(left, _book(bid, "0.05"))}
+            pos.entry_time = pos.last_fill_time = datetime.now(timezone.utc) - timedelta(minutes=8)
+            assert not b._position_tracker.check_take_profit(shots, config)
+            assert not b._position_tracker.check_stop_loss(shots)
+            assert not b._position_tracker.check_pre_expiry_exits(shots)
+    finally:
+        await b._db.close()

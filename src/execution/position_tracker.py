@@ -16,6 +16,9 @@ from src.strategy.edge_detector import EdgeDetector
 
 logger = structlog.get_logger()
 
+# Positions of these strategies settle; no early sale touches them
+HELD_TO_THE_END = ("settlement_ride", "certainty_scalp", "value_hold")
+
 
 class PositionState:
     """Internal position tracking for a single market."""
@@ -39,7 +42,7 @@ class PositionState:
         self.realized_pnl = Decimal("0")
         self.order_ids: list[str] = []
         self.high_water_bid: Decimal | None = None  # Best bid seen since entry
-        self.strategy_tag: str = ""  # "settlement_ride" = hold to settlement, skip all exits
+        self.strategy_tag: str = ""  # See HELD_TO_THE_END
         self.strike_price: Decimal | None = None  # Cached for paper settlement
         self.model_probability: float | None = None  # Cached for calibration tracking
         self.implied_probability: float | None = None  # Cached for calibration tracking
@@ -312,7 +315,7 @@ class PositionTracker:
         results: list[tuple[str, str]] = []
 
         for ticker, position in list(self._positions.items()):
-            if position.strategy_tag in ("settlement_ride", "certainty_scalp"):
+            if position.strategy_tag in HELD_TO_THE_END:
                 continue
             snapshot = snapshots.get(ticker)
             if snapshot is None:
@@ -392,7 +395,7 @@ class PositionTracker:
         breaks = []
         now = datetime.now(timezone.utc)
         for ticker, position in list(self._positions.items()):
-            if position.strategy_tag in ("settlement_ride", "certainty_scalp"):
+            if position.strategy_tag in HELD_TO_THE_END:
                 continue
             prediction = predictions.get(ticker)
             if prediction is None:
@@ -444,7 +447,7 @@ class PositionTracker:
         now = datetime.now(timezone.utc)
 
         for ticker, position in list(self._positions.items()):
-            if position.strategy_tag in ("settlement_ride", "certainty_scalp"):
+            if position.strategy_tag in HELD_TO_THE_END:
                 continue
             snapshot = snapshots.get(ticker)
             if snapshot is None:
@@ -580,7 +583,7 @@ class PositionTracker:
         now = datetime.now(timezone.utc)
 
         for ticker, position in list(self._positions.items()):
-            if position.strategy_tag in ("settlement_ride", "certainty_scalp"):
+            if position.strategy_tag in HELD_TO_THE_END:
                 continue
             snapshot = snapshots.get(ticker)
             if snapshot is None:
