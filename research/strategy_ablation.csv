@@ -1,0 +1,19 @@
+period,windows,signal,weight,speaks_in,windows_when_it_speaks,right_when_it_speaks,right_low,right_high,points_without_it,points_low,points_high,brier_e4_without_it,changes_the_side_in
+"building period, May to Aug 2026",628,momentum,0.38,0.47771,300,0.73667,68.037,78.788,1.4331,-0.48083,3.4072,-8.2824,0.058917
+"building period, May to Aug 2026",628,technical,0.18,0.92038,578,0.49654,45.884,53.461,2.3885,0.15847,4.5385,-32.475,0.097134
+"building period, May to Aug 2026",628,orderflow,0.02,0,,,,,,,,,
+"building period, May to Aug 2026",628,mean_reversion,0.1,0.55573,349,0.47851,42.274,53.425,1.5924,-0.92169,4.1738,-16.827,0.10191
+"building period, May to Aug 2026",628,cross_exchange,0.07,0,,,,,,,,,
+"building period, May to Aug 2026",628,taker_flow,0.01,0,,,,,,,,,
+"building period, May to Aug 2026",628,settlement_bias,0,0.92038,578,0.49654,45.611,53.646,-0.31847,-2.3257,1.5039,3.6438,0.073248
+"building period, May to Aug 2026",628,cross_asset,0.03,0.95382,599,0.47245,43.344,51.261,-0.95541,-3.3848,1.2946,-3.0732,0.082803
+"building period, May to Aug 2026",628,chainlink,0.02,0,,,,,,,,,
+"building period, May to Aug 2026",628,btc_beta,0.06,0,,,,,,,,,
+"building period, May to Aug 2026",628,hour_signal,0.005,0.35191,221,0.52941,46.396,59.616,-0.79618,-1.8869,0.16287,9.0707,0.014331
+"building period, May to Aug 2026",628,funding_rate,0.01,0.87261,548,0.51095,46.563,55.976,0,-1.7829,1.7576,-7.3302,0.070064
+"building period, May to Aug 2026",628,predicted_funding,0.005,0,,,,,,,,,
+"building period, May to Aug 2026",628,liquidation,0.005,0,,,,,,,,,
+"building period, May to Aug 2026",628,funding_divergence,0.01,0,,,,,,,,,
+"building period, May to Aug 2026",628,liquidation_ratio,0.005,0,,,,,,,,,
+"building period, May to Aug 2026",628,path_efficiency,0.02,0.47134,296,0.2973,24.407,35.41,-1.2739,-3.0865,0.5982,0.49714,0.06051
+"building period, May to Aug 2026",628,time_decay,0.1,0,,,,,,,,,

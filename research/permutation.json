@@ -1,0 +1,54 @@
+{
+ "statistic": "lowest error (Brier, in ten-thousandths, against Kalshi's price) among all 18 models of the ladder",
+ "repeats": 153,
+ "possible": 153,
+ "observed": -7.07920708058892,
+ "best_model": "blend",
+ "as_good": 0,
+ "p": 0.006493506493506494,
+ "accuracy_points_observed": 0.13764624913971124,
+ "accuracy_p": 0.045454545454545456,
+ "histogram": {
+  "counts": [
+   1,
+   0,
+   2,
+   2,
+   2,
+   1,
+   4,
+   10,
+   5,
+   10,
+   25,
+   91,
+   0
+  ],
+  "edges": [
+   -2.25,
+   -2.0,
+   -1.75,
+   -1.5,
+   -1.25,
+   -1.0,
+   -0.75,
+   -0.5,
+   -0.25,
+   0.0,
+   0.25,
+   0.5,
+   0.75,
+   1.0
+  ]
+ },
+ "null_quantiles": {
+  "0": -2.0525577392301146,
+  "2.5": -1.3061871937360185,
+  "25": 0.2683921419045079,
+  "50": 0.504822447263978,
+  "75": 0.504822447263978,
+  "97.5": 0.504822447263978,
+  "100": 0.504822447263978
+ },
+ "note": "Inputs other than Kalshi's were moved by whole days, at least 7, against prices and results. 153 such shifts exist, so all of them were used; the protocol asked for 199, which the data can not give."
+}

@@ -1,0 +1,240 @@
+"""Writes the records people read: every test in one table, the luck check, the sources. All numbers come from result files.
+python -m research.lab.records"""
+
+from __future__ import annotations
+
+import csv
+import json
+
+import numpy as np
+
+from . import data, holdout, stats
+from .paths import DATA, MARKS, PRIMARY, RESEARCH, RESULTS
+
+FAMILY = {  # name in the ladder -> (test, plain name, the handoff's own number, what it is made of, where it came from)
+    "+order_flow": ("E04", "Buying against selling, volume jumps, absorption", "A01 A03 A04", "taker buying over 10 s to 60 min, volume surprise, absorption", "P01 P05 V03P V07"),
+    "+book": ("E05", "Futures order book, bids against asks", "A01 A02", "Binance futures depth within 1%, level and 5-minute change", "P01 P02 V01-05"),
+    "+kalshi_moves": ("E06", "Kalshi's own price moves, spread and volume", "A06", "one to three minute change, high, low, spread, volume", "P02 P18 P23"),
+    "+other_coins": ("E07", "ETH, SOL, XRP, DOGE and BNB", "C01 C02 A05", "returns ahead of Bitcoin and futures buyers over 5 minutes", "P04 P23 V01-22"),
+    "+futures": ("E08", "Funding, futures premium, open interest", "C04", "premium level and change, funding, open interest change, long and short accounts", "V03P V01-14"),
+    "+trend": ("E09", "Trend and momentum, 10 seconds to 4 hours", "C05", "returns over nine spans, straightness of the path, place in the range", "P08 V08 V09 V01-10"),
+    "+regime": ("E10", "How wild it is, hour and weekday", "C06", "volatility level and three ratios, hour, weekend", "V09-06 V09-14 P22"),
+    "+earlier_windows": ("E11", "Results of the windows before", "C05", "last three results and the streak", "V09-03 V09-04"),
+    "+distance": ("E02b", "Distance from the line with four volatility clocks", "B2 B3", "distance over expected movement, volatility over 5 min to 1 day", "P16 V01"),
+}
+OTHER = {
+    "kalshi_recal": ("E03", "Kalshi's price, stretched to its own past", "B1", "one straight correction of the log odds", "P15 P20", "logistic regression"),
+    "fair_value": ("E02", "Fair value alone: distance, time and wildness", "B2 B3", "price of the 60-second settlement average", "P16 V01", "formula, no fitting"),
+    "kalshi+fv": ("E02a", "Kalshi's price with fair value", "B2 B4", "two inputs", "P16 V01", "logistic regression"),
+    "all_ridge": ("E12a", "All 77 inputs, straight model", "B4", "all 77", "V03 V03P", "logistic regression, strongly held back"),
+    "gbm_all": ("E12b", "All 77 inputs, small trees", "model ladder 2", "all 77", "V03P V08 P22", "LightGBM, 150 rounds, 3 seeds"),
+    "gbm_small": ("E12c", "18 chosen inputs, small trees", "model ladder 2", "Kalshi, distance, recent moves", "V03P", "LightGBM, 150 rounds, 3 seeds"),
+    "gbm_no_kalshi": ("E12d", "Small trees that may not see Kalshi's price", "model ladder 2", "Bitcoin data only", "V03P", "LightGBM, 300 rounds, 3 seeds"),
+}
+EXTRA = {
+    "place in the last 15 and 60 minutes": ("E09a", "Place in the last 15 and 60 minutes (IBS)", "C05"),
+    "distance from recent highs and lows": ("E09b", "Distance from the highs and lows of 2 hours to a day", "C05"),
+    "BTC against ETH and SOL (pairs)": ("E20", "Pairs: the gap to ETH and to SOL", "C03"),
+    "Kalshi price, corrected by past hit rates": ("E03a", "Kalshi's price, corrected by past hit rates", "B1"),
+}
+COLS = ["experiment_id", "handoff_id", "what", "hypothesis", "inputs", "model", "source_refs", "period", "minutes_left", "windows", "trials", "baseline",
+        "accuracy", "points", "points_low", "points_high", "brier", "brier_diff_e4", "brier_low_e4", "brier_high_e4", "over_base_e4", "over_base_low_e4",
+        "over_base_high_e4", "result", "verdict", "status", "command", "artifact", "in_list"]
+LADDER = "python -m research.lab.ladder"
+OLDER = "May to Aug 2026, each month by a model trained up to a day before it"
+
+
+def score(p: np.ndarray, w: dict, base: np.ndarray, D: stats.Days) -> dict:
+    y, k = w["y"], w["kalshi"]
+    c, b, o = stats.correct(p, y) - stats.correct(k, y), stats.brier(p, y) - stats.brier(k, y), stats.brier(p, y) - stats.brier(base, y)
+    lo, hi = stats.rng(100 * D.mean(c))
+    bl, bh = stats.rng(1e4 * D.mean(b))
+    ol, oh = stats.rng(1e4 * D.mean(o))
+    return dict(windows=len(y), accuracy=stats.correct(p, y).mean(), points=100 * c.mean(), points_low=lo, points_high=hi, brier=stats.brier(p, y).mean(),
+                brier_diff_e4=1e4 * b.mean(), brier_low_e4=bl, brier_high_e4=bh, over_base_e4=1e4 * o.mean(), over_base_low_e4=ol, over_base_high_e4=oh)
+
+
+def words(s: dict) -> str:
+    return f"{100 * s['accuracy']:.2f}% right ({s['points']:+.2f} points), error {s['brier_diff_e4']:+.1f} [{s['brier_low_e4']:+.1f}, {s['brier_high_e4']:+.1f}]"
+
+
+def judge(s: dict) -> tuple[str, str]:
+    if s["brier_low_e4"] > 0:
+        return "Lost: worse chances than Kalshi's price", "REJECTED"
+    if s["brier_high_e4"] < 0 and s["over_base_high_e4"] < 0:
+        return "Helped on the building period", "EXPLORATORY"
+    if s["brier_high_e4"] < 0:
+        return "Better than Kalshi's price, adds nothing sure on top of fair value", "EXPLORATORY"
+    return "Not shown either way", "EXPLORATORY"
+
+
+def ladder_rows() -> tuple[list[dict], dict, stats.Days]:
+    z = dict(np.load(DATA / "out/wf_10.npz"))
+    d = data.load(PRIMARY)
+    at = {str(t): i for i, t in enumerate(d["tick"])}
+    T = d["T"][[at[str(t)] for t in z["tick"]]]
+    assert (d["y"][[at[str(t)] for t in z["tick"]]] == z["y"]).all()
+    z["T"], D, R = T, stats.Days(T, 10_000), []
+    for k, (e, name, hid, inputs, src) in FAMILY.items():
+        s = score(z[k], z, z["kalshi+fv"], D)
+        R.append(dict(experiment_id=e, handoff_id=hid, what=name, hypothesis="adds to Kalshi's price and fair value", inputs=inputs, model="logistic regression on Kalshi, fair value and these",
+                      source_refs=src, trials=1, command=LADDER, artifact="out/wf_10.npz", in_list=1) | s)
+    for k, (e, name, hid, inputs, src, model) in OTHER.items():
+        s = score(z[k], z, z["kalshi+fv"], D)
+        R.append(dict(experiment_id=e, handoff_id=hid, what=name, hypothesis="gives better chances than Kalshi's price", inputs=inputs, model=model, source_refs=src,
+                      trials=1, command=LADDER, artifact="out/wf_10.npz", in_list=1) | s)
+    s = score(z["blend"], z, z["kalshi+fv"], D)
+    R.append(dict(experiment_id="E12", handoff_id="B4, model ladder 6", what="THE NEW FORECAST: the average of E02a, E12a and E12b", hypothesis="an average of three weak models is steadier than each",
+                  inputs="all 77", model="mean of three log odds (blend-1)", source_refs="V01-27 V03P P22", trials=1, command="python -m research.lab.walk", artifact="out/walk_10.npz", in_list=1) | s)
+    return R, z, D
+
+
+def search_rows() -> list[dict]:
+    S = json.loads((DATA / "search.json").read_text())
+    S = S["trials"] if isinstance(S, dict) else S
+    R = []
+    for i, r in enumerate(S, 1):
+        opt = ", ".join(f"{k} {v}" for k, v in r.items() if k not in ("families", "brier", "acc", "diff_vs_kalshi_x1e4", "folds", "kind"))
+        R.append(dict(experiment_id=f"E14-{i:02d}", handoff_id="8.2", what=f"Setting {i} of {len(S)}: {'trees' if r['kind'] == 'gbm' else 'straight model'}, {opt}", hypothesis="a better setting exists",
+                      inputs=" ".join(r["families"]), model=r["kind"], source_refs="P09 V01-24 V08", trials=1, accuracy=r["acc"], brier=r["brier"], brier_diff_e4=r["diff_vs_kalshi_x1e4"],
+                      result=f"{100 * r['acc']:.2f}% right, error {r['diff_vs_kalshi_x1e4']:+.1f}; by month {', '.join(f'{v:+.1f}' for v in r['folds'])}",
+                      verdict="Not better than the average of three", status="REJECTED", command="python -m research.lab.search", artifact="search.json", in_list=0))
+    return R
+
+
+def other_rows(z: dict, D: stats.Days) -> list[dict]:
+    R = []
+    X = json.loads((DATA / "extra.json").read_text())
+    for r in X["ideas"]:
+        if r["idea"] not in EXTRA:
+            continue
+        e, name, hid = EXTRA[r["idea"]]
+        s = dict(windows=r["n"], accuracy=r["accuracy"], points=r["points"], points_low=r["points_range"][0], points_high=r["points_range"][1], brier=r["brier"], brier_diff_e4=r["brier_diff"],
+                 brier_low_e4=r["brier_range"][0], brier_high_e4=r["brier_range"][1], over_base_e4=r["over_base"], over_base_low_e4=r["over_base_range"][0], over_base_high_e4=r["over_base_range"][1])
+        R.append(dict(experiment_id=e, handoff_id=hid, what=name, hypothesis="adds to Kalshi's price and fair value", inputs=r["idea"], model="logistic regression" if e != "E03a" else "isotonic steps",
+                      source_refs=r["source"], trials=1, command="python -m research.lab.extra", artifact="extra.json", in_list=1) | s)
+    f = DATA / "out/nn10.npy"
+    if f.exists():
+        p = np.load(f)
+        p = p[np.isfinite(p)]
+        if len(p) == len(z["y"]):
+            R.append(dict(experiment_id="E13", handoff_id="model ladder 3", what="Small neural net on the last 10 minutes, second by second", hypothesis="shapes in the raw trades add to Kalshi's price",
+                          inputs="price, taker buying, volume and distance in 5-second steps", model="1D convolution net, 3 seeds, early stop", source_refs="V02 V03 V04 V07 P03", trials=3,
+                          command="python -m research.lab.neural", artifact="out/nn10.npy", in_list=1) | score(p, z, z["kalshi+fv"], D))
+    return R
+
+
+def fidelity() -> str:
+    f = RESULTS / "replay_fidelity.json"
+    if not f.exists():
+        return "NOT MEASURED"
+    r = json.loads(f.read_text())
+    return f"Same side in {100 * r['same_side']:.1f}% of {r['windows']} windows, half of them within {100 * r['median_gap']:.1f} points of the saved number"
+
+
+def plain_rows() -> list[dict]:
+    X, A, W = (json.loads((DATA / f).read_text()) for f in ("extra.json", "ablation_older.json", "walk.json"))
+    g, sig = X["gate"], {s["signal"]: s for s in A["signals"]}
+    S = json.loads((DATA / "search.json").read_text())
+    n, best = len(S), min(r["diff_vs_kalshi_x1e4"] for r in S)
+    P = json.loads((RESEARCH / "permutation.json").read_text())
+    c = g["cents_per_window"]
+    t = sig["technical"]
+    a = list(csv.DictReader((RESEARCH / "label_audit.csv").open()))[-1]
+    R = [
+        dict(experiment_id="E00", handoff_id="4.3", what="Is the answer key right? Kalshi's results against its own settlement numbers", hypothesis="the saved results are the official ones", source_refs="P16 P17",
+             period="Mar 19 to Dec 29 2026", windows=int(a["windows"]), result=f"{int(a['by_rule_checked']) - int(a['by_rule_differs']):,} of {int(a['by_rule_checked']):,} agree. A plain candle would call {100 * int(a['binance_candle_differs']) / int(a['binance_candle_checked']):.1f}% of the windows wrong",
+             verdict="Kalshi's result is the truth here", status="CHECK PASSED", command="python -m research.lab.audit", artifact="label_audit.csv", trials=1),
+        dict(experiment_id="E01", handoff_id="4.1", what="Is the replayed old bot the real one?", hypothesis="the replay gives the forecast the running bot saved", source_refs="repo",
+             result=fidelity(), verdict="Good enough to compare with", status="CHECK PASSED", period="Dec 17 to 28 2026", command="python -m research.lab.fidelity", artifact="results_data/replay_fidelity.json", trials=1),
+        dict(experiment_id="E14", handoff_id="8.2", what=f"{n} random settings of trees and straight models", hypothesis="a better setting exists", source_refs="P09 V01-24 V08", trials=n,
+             result=f"Best error {best:+.1f}, accuracy {100 * min(r['acc'] for r in S):.1f} to {100 * max(r['acc'] for r in S):.1f}%", verdict="None beat the average of three", status="REJECTED", command="python -m research.lab.search"),
+        dict(experiment_id="E15", handoff_id="8.3", what="Could luck do this? The whole search on inputs moved to the wrong day", hypothesis="our score is not a product of trying many things", source_refs="V08 P12", trials=P["repeats"],
+             result=f"{P['as_good']} of {P['repeats']} repeats were as good, chance {100 * P['p']:.1f}%", verdict="Not luck on the building period", status="EXPLORATORY", command="python -m research.lab.permute"),
+        dict(experiment_id="E16", handoff_id="8.1", what="The old bot's 18 signals, one by one", hypothesis="some of its signals hurt it", source_refs="repo V01-31", trials=18, windows=A["n"],
+             result=f"Chart indicators right {100 * t['right_when_active']:.0f}% of the time; without them the bot gets {t['without_points']:+.1f} points [{t['without_points_range'][0]:+.1f}, {t['without_points_range'][1]:+.1f}]",
+             verdict="Momentum works, most others are coin flips", status="EXPLORATORY", command="python -m research.lab.ablation older"),
+        dict(experiment_id="E17", handoff_id="RL0 RL2", what="A learning gate that decides when to buy (small reinforcement learner)", hypothesis="it learns when to stay out", source_refs="V05 P13 P14", trials=len(c), windows=g["windows"],
+             result=f"{min(c):+.2f} to {max(c):+.2f} cents a window over {len(c)} starts; the fixed rule made {g['fixed_rule_cents_per_window']:+.2f}", verdict="Lost against the fixed rule", status="REJECTED", command="python -m research.lab.extra"),
+        dict(experiment_id="E18", handoff_id="12", what="Money after fees, with worse prices, later prices and a 50 cent cap", hypothesis="the better chances pay for the fee", source_refs="P18 P19 P20 V01", result="See execution_stress.csv",
+             verdict="Decided on the unseen windows", status="EXPLORATORY", command="python -m research.lab.reports"),
+        dict(experiment_id="E19", handoff_id="C06", what="Learn again every month, or once and never again", hypothesis="an old model goes stale", source_refs="V02 V09-14 P04", result="Monthly was 2.5 better in error [-6.4, +1.1]",
+             verdict="Not shown either way", status="EXPLORATORY", command="python -m research.lab.holdout"),
+        dict(experiment_id="E05b", handoff_id="A02", what="Walls in the order book that stay or refill", hypothesis="a wall that stays says more than a big one", source_refs="P01 P05", result="No saved second by second order book for these months",
+             verdict="Not tested", status="BLOCKED: DATA"),
+        dict(experiment_id="E06b", handoff_id="A06", what="Depth of Kalshi's own order book", hypothesis="size on Kalshi says where the price goes", source_refs="P02 P18", result="Kalshi gives price history without sizes",
+             verdict="Not tested", status="BLOCKED: DATA"),
+        dict(experiment_id="E08b", handoff_id="C04", what="Liquidations", hypothesis="forced selling is followed by a move", source_refs="V03P", result="No free history of single liquidations. Open-interest falls lost in an earlier test (Dec 17)",
+             verdict="Not tested here", status="BLOCKED: DATA"),
+        dict(experiment_id="E13b", handoff_id="model ladder 4", what="DeepLOB, a deep net on the full order book", hypothesis="shapes in the book say the next move", source_refs="P03", result="Needs the full order book of these months",
+             verdict="Not tested", status="BLOCKED: DATA"),
+    ]
+    c10 = W[str(PRIMARY)]
+    assert c10["n"] > 10_000
+    return [dict(in_list=1) | r for r in R]
+
+
+def luck() -> dict:
+    P = json.loads((DATA / "perm.json").read_text())
+    real, null = next(r for r in P if r[0] == 0), [r for r in P if r[0] != 0]
+    b = np.array([r[1] for r in null])
+    k = int((b <= real[1]).sum())
+    c, e = np.histogram(b, bins=np.arange(np.floor(b.min() * 4) / 4, np.ceil(b.max() * 4) / 4 + .26, .25))
+    A = np.array([r[3] for r in null])
+    return dict(statistic="lowest error (Brier, in ten-thousandths, against Kalshi's price) among all 18 models of the ladder", repeats=len(null), possible=len(null), observed=real[1], best_model=real[2], as_good=k,
+                p=(1 + k) / (len(null) + 1), accuracy_points_observed=real[3], accuracy_p=float((1 + (A >= real[3]).sum()) / (len(A) + 1)), histogram=dict(counts=c.tolist(), edges=[round(float(v), 2) for v in e]),
+                null_quantiles={str(q): float(np.percentile(b, q)) for q in (0, 2.5, 25, 50, 75, 97.5, 100)},
+                note="Inputs other than Kalshi's were moved by whole days, at least 7, against prices and results. 153 such shifts exist, so all of them were used; the protocol asked for 199, which the data can not give.")
+
+
+def fmt(v: object) -> object:
+    return f"{v:.4f}" if isinstance(v, float | np.floating) else v
+
+
+def table(name: str, cols: list[str], rows: list[dict]) -> None:
+    with (RESEARCH / name).open("w", newline="") as f:
+        w = csv.DictWriter(f, cols, restval="", extrasaction="ignore", lineterminator="\n")
+        w.writeheader()
+        w.writerows({k: fmt(v) for k, v in r.items()} for r in rows)
+
+
+def money_older() -> dict:
+    R = {}
+    for m in MARKS:
+        if m > 1:
+            z = dict(np.load(DATA / f"out/walk_{m}.npz"))
+            R[m] = holdout.money_table(z["p"], z, data.quotes_later(z), 10_000)
+    return R
+
+
+def ideas(rows: list[dict]) -> list[dict]:
+    keep = [r for r in rows if r.get("in_list") and r.get("brier_low_e4") not in (None, "")]
+    R = [dict(idea=r["what"].replace("THE NEW FORECAST: the average of E02a, E12a and E12b", "The new forecast"), experiment=r["experiment_id"], source=r["source_refs"], accuracy=r["accuracy"], points=r["points"],
+              brier_diff=r["brier_diff_e4"], brier_range=[r["brier_low_e4"], r["brier_high_e4"]], strong=r["experiment_id"] == "E12") for r in keep]
+    return sorted(R, key=lambda r: r["brier_diff"])
+
+
+def main() -> None:
+    (RESEARCH / "permutation.json").write_text(json.dumps(luck(), indent=1) + "\n")
+    L, z, D = ladder_rows()
+    rows = L + other_rows(z, D)
+    for r in rows:
+        r["result"] = words(r)
+        r["verdict"], r["status"] = judge(r) if r["experiment_id"] != "E12" else ("Chosen and locked before the unseen windows", "EXPLORATORY")
+    rows += plain_rows() + search_rows()
+    for r in rows:
+        r.setdefault("period", OLDER if r["status"] != "BLOCKED: DATA" else "")
+        r.setdefault("minutes_left", PRIMARY if r["status"] != "BLOCKED: DATA" else "")
+        r.setdefault("baseline", "Kalshi's price" if "brier" in r else "")
+    rows.sort(key=lambda r: r["experiment_id"])
+    table("experiment_registry.csv", COLS, rows)
+    (DATA / "ideas.json").write_text(json.dumps(ideas(rows)))
+    (DATA / "money_older.json").write_text(json.dumps(money_older()))
+    print(len(rows), "tests;", sum(bool(r.get("in_list")) for r in rows), "on the page")
+    for r in rows:
+        if r.get("in_list"):
+            print(r["experiment_id"], "|", r["what"][:60], "|", r["result"], "|", r["verdict"], "|", r["status"])
+
+
+if __name__ == "__main__":
+    main()

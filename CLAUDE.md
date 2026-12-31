@@ -121,6 +121,10 @@ The owner's rule: **never buy above 50 cents**, any strategy, either side. `risk
 - **One waiting entry**: a strategy does not place a new buy on a market side while its earlier buy there is still resting (`OrderManager.has_resting_entry`). A market making quote at an older price is replaced
 - **Dashboard state**: Update `DashboardState` fields in `bot.py`; the SSE server streams changes automatically
 
+## Research folder
+
+`research/` compares the bot's forecast with a new one on the same windows; start with `research/README.md`. It never trades and nothing in `src/` imports it. `python -m research.lab` lists the commands. The files named in `research/baseline_manifest.json` are locked: `tests/test_research_lab.py` fails when one changes, because the count on new windows (`shadow_report`) is only worth something with the same files.
+
 ## Important Notes
 
 - Never commit `config/kalshi_key.pem` or any private keys

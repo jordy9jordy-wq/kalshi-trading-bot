@@ -1,0 +1,95 @@
+{
+ "index_recording": {
+  "seconds_offset": 1,
+  "median_gap_dollars": 0.0023333333374466747,
+  "within_a_cent": 1.0,
+  "windows": 683
+ },
+ "marks": {
+  "older_12": {
+   "windows": 15679,
+   "usable": 15665,
+   "share": 0.9991070859110913,
+   "wide_or_missing_quote": 14,
+   "one_cent_spread": 0.9105011171401213
+  },
+  "older_10": {
+   "windows": 15679,
+   "usable": 15667,
+   "share": 0.9992346450666496,
+   "wide_or_missing_quote": 12,
+   "one_cent_spread": 0.9116614540116168
+  },
+  "older_7": {
+   "windows": 15679,
+   "usable": 15665,
+   "share": 0.9991070859110913,
+   "wide_or_missing_quote": 14,
+   "one_cent_spread": 0.8900734120651133
+  },
+  "older_5": {
+   "windows": 15679,
+   "usable": 15664,
+   "share": 0.9990433063333121,
+   "wide_or_missing_quote": 15,
+   "one_cent_spread": 0.9073672114402451
+  },
+  "older_3": {
+   "windows": 15679,
+   "usable": 15665,
+   "share": 0.9991070859110913,
+   "wide_or_missing_quote": 14,
+   "one_cent_spread": 0.9206511330992658
+  },
+  "older_1": {
+   "windows": 15679,
+   "usable": 15663,
+   "share": 0.9989795267555329,
+   "wide_or_missing_quote": 16,
+   "one_cent_spread": 0.923514013918151
+  },
+  "unseen_12": {
+   "windows": 11501,
+   "usable": 11383,
+   "share": 0.9897400226067299,
+   "wide_or_missing_quote": 118,
+   "one_cent_spread": 0.9991214969691645
+  },
+  "unseen_10": {
+   "windows": 11501,
+   "usable": 11383,
+   "share": 0.9897400226067299,
+   "wide_or_missing_quote": 118,
+   "one_cent_spread": 0.9991214969691645
+  },
+  "unseen_7": {
+   "windows": 11501,
+   "usable": 11383,
+   "share": 0.9897400226067299,
+   "wide_or_missing_quote": 118,
+   "one_cent_spread": 0.9989457963629974
+  },
+  "unseen_5": {
+   "windows": 11501,
+   "usable": 11383,
+   "share": 0.9897400226067299,
+   "wide_or_missing_quote": 118,
+   "one_cent_spread": 0.9987700957568304
+  },
+  "unseen_3": {
+   "windows": 11501,
+   "usable": 11383,
+   "share": 0.9897400226067299,
+   "wide_or_missing_quote": 118,
+   "one_cent_spread": 0.9979794430290785
+  },
+  "unseen_1": {
+   "windows": 11501,
+   "usable": 11383,
+   "share": 0.9897400226067299,
+   "wide_or_missing_quote": 118,
+   "one_cent_spread": 0.9875252569621366
+  }
+ },
+ "seconds": {}
+}
