@@ -52,7 +52,7 @@ def build() -> dict:
     R["votes"] = votes(R["round_two"])
     y = (RESEARCH.parent / "config/settings.strategy2.yaml").read_text()
     said = lambda k: re.search(rf"^\s*{k}:\s*(\S+)", y, re.M)  # noqa: E731
-    R["now"] = dict(cap=float(said("max_entry_price")[1]), contracts=int(said("value_hold_contracts")[1]), favorite=bool(said("value_hold_favorite_only") and said("value_hold_favorite_only")[1] == "true"))  # as the bot is set
+    R["now"] = dict(cap=float(said("max_entry_price")[1]), contracts=int(said("value_hold_contracts")[1]), wait=float(said("value_hold_wait_seconds")[1]), favorite=bool(said("value_hold_favorite_only") and said("value_hold_favorite_only")[1] == "true"))  # as the bot is set
     R["built"] = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     return R
 

@@ -1,0 +1,41 @@
+{
+ "what": "The 381 winter buys of R10, cents a buy after fees with the 95% range, at prices from Kalshi's public trades. No buy counts as zero.",
+ "buys": 381,
+ "pay_at_once": [
+  3.55,
+  -0.01,
+  6.81
+ ],
+ "offer_first": [
+  2.08,
+  -1.64,
+  5.41
+ ],
+ "offer_first_loose": [
+  3.27,
+  -0.39,
+  6.65
+ ],
+ "offer_minus_at_once": [
+  -1.47,
+  -3.5,
+  0.4
+ ],
+ "loose_minus_at_once": [
+  -0.29,
+  -1.93,
+  1.41
+ ],
+ "offers_filled": [
+  0.218,
+  0.425
+ ],
+ "at_once_where_the_offer_was_filled": [
+  -2.24,
+  -1.23
+ ],
+ "at_once_where_not": [
+  5.17,
+  7.09
+ ]
+}

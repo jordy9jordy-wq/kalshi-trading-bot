@@ -7,7 +7,7 @@ Paper only. The old strategy stays as it is until the owner says otherwise.
 1. **Bitcoin only, one look with 10 minutes left and, if nothing was bought, one more with 7 minutes left.**
 2. **Buy only when the forecast says a side is worth at least 2 cents more than it costs, fee included.** No opinion, no trade.
 3. **Only the side Kalshi's price favors, at 80 cents or less, on paper only.** The first version said never above 50 cents; the owner's yes for paper came on Dec 31, 3:47 PM Central. Real money keeps 50 cents.
-4. **Offer the buyer's price for 5 seconds, then pay the seller's price** if the rule still holds at that price.
+4. **Pay the seller's price at once.** The first version offered the buyer's price for 5 seconds. On real trades around the winter buys that made 1.5 cents less (-3.5 to +0.4): the offers that get filled are mostly the bad ones (R12).
 5. **One buy a window.** No adding after a fall, no turning round.
 6. **Hold to the end.** No take-profit, no stop, no sale with 90 seconds left.
 7. **The same number of contracts every time** (25 on paper, 40 in the first version, at most $20 and the fee). No bigger bet because the bot feels sure. This said "the same dollars" until a reviewer

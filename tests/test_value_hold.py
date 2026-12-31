@@ -129,6 +129,18 @@ def test_with_the_market_only(chance, bid, ask, expected):
     assert (got[0] if got else None) == expected
 
 
+def test_pays_at_once_and_asks_only_one_time():
+    s = _strategy(value_hold_wait_seconds=0)
+    (signal,) = _at(s, 598).signals
+    assert not signal.post_only and signal.suggested_price_dollars == "0.42"
+    step = _at(s, 595)  # nothing bought: the seller was gone
+    assert not step.signals and "gone" in step.note
+    s = _strategy(value_hold_wait_seconds=0)
+    assert _at(s, 598).signals
+    assert _at(s, 595, held=10).signals  # too few were on sale: the rest
+    assert not _at(s, 592, held=40).signals
+
+
 def test_the_switch_reaches_the_decision():
     assert _at(_strategy(), 600).signals  # the forecast says 60, the price 41: a buy
     step = _at(_strategy(value_hold_favorite_only=True), 600)
@@ -330,6 +342,7 @@ def test_settings_file():
     assert (s.mode, s.strategy.profile, s.risk.max_entry_price) == ("paper", "value_hold", 0.80)
     assert s.strategy.value_hold_favorite_only  # 80 cents only with the market, only on paper
     assert 0.80 * s.strategy.value_hold_contracts <= 20
+    assert s.strategy.value_hold_wait_seconds == 0
     assert [a.symbol for a in s.kalshi.assets] == ["BTC"]
     assert s.database.path != load_settings("config/settings.yaml").database.path
     for other in ("config/settings.yaml", "config/settings.live.yaml"):
@@ -380,10 +393,13 @@ async def test_no_switch_to_live(tmp_path, monkeypatch):
     assert b._settings.mode == "paper"
 
 
-@pytest.mark.parametrize("seller_comes, paid", [(True, "0.50"), (False, "0.52")])
-async def test_one_window_through_the_bot(tmp_path, monkeypatch, seller_comes, paid):
-    """Offer, fill or pay up, no second buy, no sale before the end."""
+@pytest.mark.parametrize(
+    "waits, seller_comes, paid", [(True, True, "0.50"), (True, False, "0.52"), (False, False, "0.52")]
+)
+async def test_one_window_through_the_bot(tmp_path, monkeypatch, waits, seller_comes, paid):
+    """Offer, fill or pay up (or pay at once), no second buy, no sale before the end."""
     b = _bot(tmp_path, monkeypatch)
+    b._settings.strategy.value_hold_wait_seconds = 4.5 if waits else 0
     await b._db.connect()
     clock = SimpleNamespace(left=598.0)
     dear = lambda: _book("0.50", "0.48")  # noqa: E731  YES is the favorite, the forecast says 60
@@ -406,8 +422,8 @@ async def test_one_window_through_the_bot(tmp_path, monkeypatch, seller_comes, p
     )  # fmt: skip
     try:
         await b._process_market(market)
-        assert b._position_tracker.get_position(TICKER) is None
-        assert b._order_manager.has_resting_entry(TICKER, "yes", v.TAG)
+        assert (b._position_tracker.get_position(TICKER) is None) == waits
+        assert b._order_manager.has_resting_entry(TICKER, "yes", v.TAG) == waits
         if seller_comes:
             book["now"] = _book("0.49", "0.50")
         for left in (594, 590, 586, 582, 420, 416, 412, 300, 120):

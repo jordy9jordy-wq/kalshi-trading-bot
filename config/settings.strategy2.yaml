@@ -23,10 +23,10 @@ kalshi:
 
 strategy:
   profile: value_hold
-  poll_interval_seconds: 2.4      # an offer waits two rounds, about 5 seconds
+  poll_interval_seconds: 2.4
   value_hold_forecast: config/strategy_two_forecast.json
   value_hold_margin: 0.02
-  value_hold_wait_seconds: 4.5
+  value_hold_wait_seconds: 0      # pay the seller's price at once: a waiting offer mostly gets the bad ones
   value_hold_favorite_only: true  # never against the market
   value_hold_contracts: 25        # the same number every time: at most $20 a buy, plus the fee
   stop_loss_max_dollar_loss: 20   # the sizer's cap on what one buy can lose; there is no stop-loss

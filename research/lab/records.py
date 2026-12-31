@@ -269,6 +269,18 @@ def market_rows() -> list[dict]:
     return out
 
 
+def offer_row() -> list[dict]:
+    """R12: offer the buyer's price first, or pay at once."""
+    f = RESULTS / "r12_offer.json"
+    if not f.exists():
+        return []
+    R = json.loads(f.read_text())
+    say = lambda r: f"{r[0]:+.1f} [{r[1]:+.1f}, {r[2]:+.1f}]"  # noqa: E731
+    return [dict(experiment_id="R12-1", handoff_id="round two", what="Offer the buyer's price for 5 seconds before paying the seller's, on the 381 winter buys of R10", hypothesis="a waiting offer makes the buy cheaper", source_refs="round_two_protocol.md", trials=2, windows=8617, minutes_left="10, then 7", period="Dec 10 2025 to Mar 18 2026",
+                 result=f"Cents a buy at real traders' prices: at once {say(R['pay_at_once'])}, offer first {say(R['offer_first'])}, difference {say(R['offer_minus_at_once'])}; counting any trade at our price as a fill {say(R['loose_minus_at_once'])}",
+                 verdict="Offering first is not better: the bot pays at once", status="REJECTED", command="python -m research.lab.r12_offer", artifact="results_data/r12_offer.json", in_list=0)]
+
+
 def filter_rows() -> list[dict]:
     """R9 and R9b: the old strategies' votes as a filter for the buys."""
     f, g = RESULTS / "r9_filter.json", RESULTS / "r9b_winter.json"
@@ -432,7 +444,7 @@ def main() -> None:
     for r in rows:
         r["result"] = words(r)
         r["verdict"], r["status"] = judge(r) if r["experiment_id"] != "E12" else ("Chosen and locked before the unseen windows", "EXPLORATORY")
-    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows() + market_rows() + filter_rows()
+    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows() + market_rows() + offer_row() + filter_rows()
     late = after_opening()
     for r in rows:
         if r["experiment_id"] in late:

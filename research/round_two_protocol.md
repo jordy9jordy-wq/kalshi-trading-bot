@@ -162,3 +162,20 @@ Another rule of the owner's (V6, other coins, first minute of a window) lost mon
 - **Judge:** cents a window over all 381, both ways on the same windows. No buy counts as zero.
 - **Expected:** offering first is between -0.5 and +0.5 cents, range across zero.
 - **What decides:** the bot offers first only if the cautious version is better with its whole 95% range above zero. Otherwise it pays at once, which is what the count on new windows assumes. May to August is shown beside it where trades are on file.
+
+**Result of R12 (Dec 31, 3:58 PM Central): the bot pays at once.** `results_data/r12_offer.json`, `python -m research.lab.r12_offer`. Cents a window over the 381 winter buys, at prices from Kalshi's public trades:
+
+| Way | Cents (95% range) |
+|---|---|
+| Pay at once | +3.6 (-0.0 to +6.8) |
+| Offer first, last in the queue | +2.1 (-1.6 to +5.4) |
+| Offer first, any trade at our price counts | +3.3 (-0.4 to +6.7) |
+| Offer first (last in the queue) minus at once | -1.5 (-3.5 to +0.4) |
+
+Why: the offers that got filled were the bad buys (-2.2 when paid at once), the ones that ran off were the good ones (+5.2). So "a waiting order is cheaper" holds for ordinary buys, not for these.
+Not shown that offering is worse either, but the rule asked for it to be better. On 69 buys of May to August with trades on file the difference is +0.3 (-4.2 to +4.6): says nothing.
+The honest size at real prices is the first line, and its range now just touches zero.
+
+## The dip rule V6 (from the owner's other thread, judged there on Dec 31)
+Kalshi's favorite, 2 cents cheap by another formula, after a dip that turned, in the first minute of a window. On eight other coins, 2,392 entries: +1.8 cents (-0.0 to +3.6) at the seller's price, +1.4 (-0.4 to +3.2) a second later: **not shown either way.**
+The dip added nothing there: the cheap favorite without a dip made +1.6 (+0.6 to +2.6) on 7,883. So V6 is not built into the bot. The cheapness is what counts, here and there.

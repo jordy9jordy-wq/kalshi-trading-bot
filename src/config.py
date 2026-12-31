@@ -77,7 +77,8 @@ class StrategyConfig(SettingsModel):
     # Buy only the side Kalshi's price favors. It costs over 50 cents by its nature, so with
     # risk.max_entry_price at 0.50 this buys next to nothing
     value_hold_favorite_only: bool = False
-    value_hold_wait_seconds: float = 5.0  # Offer the buyer's price this long, then pay the ask
+    # Offer the buyer's price this long, then pay the seller's. 0 = pay at once
+    value_hold_wait_seconds: float = 5.0
     value_hold_contracts: int = 40  # The same for every buy: $20 at most under a 50 cent cap
     poll_interval_seconds: float = 4.0
     min_edge_threshold: float = 0.03

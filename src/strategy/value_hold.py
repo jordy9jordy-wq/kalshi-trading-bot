@@ -368,10 +368,12 @@ class ValueHold:
         if not wanted:
             return Step(note=f"{mark} minutes left: not worth the price")
         side, room = wanted
-        self._waiting[ticker] = (side, now, mark, False)
+        at_once = self._config.value_hold_wait_seconds <= 0
+        self._waiting[ticker] = (side, now, mark, at_once)
+        whose = "paying the seller's" if at_once else "offering the buyer's"
         return Step(
-            [self._signal(snapshot, side, room, chance, maker=True)],
-            note=f"offering the buyer's price for {side.upper()}",
+            [self._signal(snapshot, side, room, chance, maker=not at_once)],
+            note=f"{whose} price for {side.upper()}",
         )
 
     def _wanted(self, chance: float, bid: float, ask: float) -> tuple[str, float] | None:
