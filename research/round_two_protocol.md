@@ -153,3 +153,12 @@ The bot already stops at a price per window: what the forecast says the side is 
 | only the extra buys | **-2.4 (-4.3 to -0.4) on 1,773** | +2.1 (-0.4 to +4.8) on 966 |
 
 The two blocks disagree about the extra buys, so buying right up to break-even is counted beside the main rule on new windows and decides nothing there. One cent of room was above zero in both blocks (+3.6 and +4.7), seen after looking: not used.
+
+## R12: offer first, or pay at once (rule written Dec 31, 3:57 PM Central, before the run)
+The bot offers the buyer's price for 5 seconds and then pays the seller's price. That saved 0.6 to 0.9 cents on ordinary buys. But these buys are picked because the price is behind, and it moves our way within seconds, so the good ones may run off and only the bad ones get filled.
+Another rule of the owner's (V6, other coins, first minute of a window) lost money by waiting at the buyer's price.
+- **Question:** on the 381 winter buys of R10, with Kalshi's public trades around each one, what does each way make? *Pay at once:* the price of the first real buyer from the decision second on. *Offer first:* filled at our price when a trade goes through **below** it within 5 seconds
+  (we are last in the queue), else the price of the first real buyer after 5 seconds, and no buy when that is above 80 cents or no longer 2 cents under break-even. A looser version counts a trade **at** our price as a fill.
+- **Judge:** cents a window over all 381, both ways on the same windows. No buy counts as zero.
+- **Expected:** offering first is between -0.5 and +0.5 cents, range across zero.
+- **What decides:** the bot offers first only if the cautious version is better with its whole 95% range above zero. Otherwise it pays at once, which is what the count on new windows assumes. May to August is shown beside it where trades are on file.
