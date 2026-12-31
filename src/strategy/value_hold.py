@@ -30,10 +30,14 @@ from src.strategy.edge_detector import EdgeDetector
 logger = structlog.get_logger()
 
 TAG = "value_hold"
+LAST_RESULT = "the last window's result is not known yet"
 HOUR = 3600
 WINDOW = 900
 LOOK_SECONDS = 20.0  # a look must fall in the first seconds after its minute
-MAX_HOLE_SECONDS = 60  # no trade in the last hour's prices for longer than this: no forecast
+# No trade for longer than this in the last hour's prices, or in the minute before the
+# window opened (which sets the line): no forecast. Coinbase itself is never quiet that long.
+MAX_HOLE_SECONDS = 30
+MAX_HOLE_BEFORE_OPEN = 15
 
 
 class SecondPrices:
@@ -43,10 +47,12 @@ class SecondPrices:
 
     def __init__(self) -> None:
         self._last: dict[int, float] = {}
+        self.newest = 0.0  # when the newest trade was made, by the exchange's clock
 
     def add(self, tick: PriceTick) -> None:
-        second = int(tick.timestamp.timestamp())
-        self._last[second] = float(tick.price)
+        at = tick.timestamp.timestamp()
+        self.newest = max(self.newest, at)
+        self._last[int(at)] = float(tick.price)
         if len(self._last) > 2 * self.KEEP:
             floor = max(self._last) - self.KEEP
             self._last = {s: p for s, p in self._last.items() if s >= floor}
@@ -56,25 +62,33 @@ class SecondPrices:
         for tick in newest_first:
             self._last.setdefault(int(tick.timestamp.timestamp()), float(tick.price))
 
-    def closes(self, until: int, count: int) -> np.ndarray | None:
-        """Prices of the ``count`` seconds before ``until``; a quiet second keeps the last price.
+    def closes(self, until: int, count: int) -> tuple[np.ndarray, np.ndarray] | None:
+        """The ``count`` seconds before ``until``: price, and seconds since the last trade.
 
-        None when the record starts too late or has a hole.
+        A quiet second keeps the last price. None when the record starts too late.
         """
         first = until - count
-        out = np.empty(count)
-        price, seen = None, first
+        price, quiet = np.empty(count), np.empty(count, int)
+        now, seen = None, first
         for s in range(first - MAX_HOLE_SECONDS, first):
             if s in self._last:
-                price, seen = self._last[s], s
+                now, seen = self._last[s], s
         for k in range(count):
             s = first + k
             if s in self._last:
-                price, seen = self._last[s], s
-            if price is None or s - seen > MAX_HOLE_SECONDS:
+                now, seen = self._last[s], s
+            if now is None:
                 return None
-            out[k] = price
-        return out
+            price[k], quiet[k] = now, s - seen
+        return price, quiet
+
+
+def no_holes(quiet: np.ndarray, opened: int) -> bool:
+    """Whether the prices are good enough. ``opened``: place of the window's first second."""
+    return (
+        quiet.max() <= MAX_HOLE_SECONDS
+        and quiet[max(opened - 60, 0) : opened].max(initial=0) <= MAX_HOLE_BEFORE_OPEN
+    )
 
 
 def _logit(p: float) -> float:
@@ -192,6 +206,7 @@ class Step:
     signals: list[TradeSignal] = field(default_factory=list)
     cancel: bool = False  # take the waiting order out first
     note: str = ""
+    ask_result: bool = False  # the result of the window before is not known yet: ask Kalshi
 
 
 class ValueHold:
@@ -216,6 +231,7 @@ class ValueHold:
         self._quotes: dict[str, deque[tuple[float, float, float]]] = {}
         self._looked: dict[str, set[int]] = {}
         self._waiting: dict[str, tuple[str, float, int]] = {}  # side, since, minutes-left model
+        self._warned = 0.0
         self.last_analysis: dict = {}
 
     def _results(self) -> dict[int, int]:
@@ -226,29 +242,59 @@ class ValueHold:
                 out[round(closed.timestamp())] = 1 if m["result"] == "yes" else -1
         return out
 
-    def chance(self, mark: int, ticker: str, now: float, left: float) -> float | None:
-        """The chance of YES, or None when an hour of prices is not there yet."""
-        second = int(now)
-        closes = self.prices.closes(second, HOUR + 5)
-        if closes is None:
-            return None
+    def prices_missing(self, now: float) -> bool:
+        """True when the last hour starts too late or has a hole."""
+        got = self.prices.closes(math.ceil(now), HOUR + 5)
+        return got is None or not no_holes(got[1], 0)
+
+    def chance(self, mark: int, ticker: str, now: float, left: float) -> tuple[float | None, str]:
+        """The chance of YES, or None and why there is no forecast."""
+        second = math.ceil(now)  # the running second counts, as far as it has come
         open_ts = round((now + left) / WINDOW) * WINDOW - WINDOW
-        values = inputs(second, open_ts, closes, list(self._quotes[ticker]), self._results())
-        return chance_of_yes(self._forecast["minutes_left"][str(mark)], values)
+        got = self.prices.closes(second, HOUR + 5)
+        if got is None or not no_holes(got[1], HOUR + 5 - (second - open_ts)):
+            return None, "not an hour of prices without a hole"
+        quotes = list(self._quotes[ticker])
+        for ago in (60, 120, 180):
+            if not any(second - ago - 30 < q[0] <= second - ago for q in quotes):
+                return None, "Kalshi's quotes of the last three minutes are not complete"
+        results = self._results()
+        if open_ts not in results:
+            return None, LAST_RESULT
+        values = inputs(second, open_ts, got[0], quotes, results)
+        return chance_of_yes(self._forecast["minutes_left"][str(mark)], values), ""
+
+    def _exchange_time(self, now: float, left: float) -> tuple[float, float]:
+        """A trade cannot be made in the future: when one is, this computer's clock is slow."""
+        slow = self.prices.newest - now
+        if slow <= 0:
+            return now, left
+        if slow > 2 and now - self._warned > 600:
+            self._warned = now
+            logger.warning("computer_clock_is_slow", seconds=round(slow, 1))
+        return now + slow, left - slow
+
+    def see(self, snapshot: MarketSnapshot, now: float | None = None) -> None:
+        """Keep the quote. Every cycle, also while entries are off."""
+        now, _ = self._exchange_time(time.time() if now is None else now, 0)
+        ticker, book = snapshot.market_ticker, snapshot.orderbook
+        if ticker not in self._quotes:
+            self._quotes = {ticker: deque(maxlen=200)}  # one market at a time: drop the last one
+            self._looked = {ticker: set()}
+            self._waiting = {}
+        if book.best_yes_bid is not None and book.best_yes_ask is not None:
+            quote = (now, float(book.best_yes_bid), float(book.best_yes_ask))
+            self._quotes[ticker].append(quote)
 
     def evaluate(self, snapshot: MarketSnapshot, held: int, now: float | None = None) -> Step:
         """Called every cycle for the open window. ``held``: contracts already bought in it."""
         now = time.time() if now is None else now
+        self.see(snapshot, now)
+        now, left = self._exchange_time(now, snapshot.time_to_expiry_seconds)
         ticker, book = snapshot.market_ticker, snapshot.orderbook
-        left = snapshot.time_to_expiry_seconds
         if book.best_yes_bid is None or book.best_yes_ask is None:
             return self._stop(ticker, "no quotes on both sides")
         bid, ask = float(book.best_yes_bid), float(book.best_yes_ask)
-        if ticker not in self._quotes:
-            self._quotes = {ticker: deque(maxlen=120)}  # one market at a time: drop the last one
-            self._looked = {ticker: set()}
-            self._waiting = {}
-        self._quotes[ticker].append((now, bid, ask))
 
         if held:
             self._waiting.pop(ticker, None)
@@ -263,7 +309,7 @@ class ValueHold:
                 return Step(note=f"offer waiting on {side.upper()}")
             if now - since > LOOK_SECONDS:  # paused or held up meanwhile: too late to pay up
                 return self._stop(ticker, "offer ran out")
-            chance = self.chance(mark, ticker, now, left)
+            chance, _ = self.chance(mark, ticker, now, left)
             wanted = chance is not None and worth_buying(
                 chance, bid, ask, self._config.value_hold_margin, self._max_price
             )
@@ -279,10 +325,11 @@ class ValueHold:
         mark = next((m for m in self._marks if 0 <= 60 * m - left < LOOK_SECONDS), None)
         if mark is None or mark in self._looked[ticker]:
             return Step(note="waiting for the next look")
+        chance, why = self.chance(mark, ticker, now, left)
+        if chance is None:  # it is tried again until the look is over
+            logger.info("value_hold_no_forecast", ticker=ticker, minutes_left=mark, why=why)
+            return Step(note=f"no forecast: {why}", ask_result=why == LAST_RESULT)
         self._looked[ticker].add(mark)
-        chance = self.chance(mark, ticker, now, left)
-        if chance is None:
-            return Step(note="not an hour of prices yet: no forecast")
         wanted = worth_buying(chance, bid, ask, self._config.value_hold_margin, self._max_price)
         self.last_analysis = {
             "side": wanted[0] if wanted else "none",
@@ -302,6 +349,7 @@ class ValueHold:
             yes_ask=ask,
             side=wanted[0] if wanted else None,
             net_edge=round(wanted[1], 4) if wanted else None,
+            price_age=round(now - self.prices.newest, 1),
         )
         if not wanted:
             return Step(note=f"{mark} minutes left: not worth the price")

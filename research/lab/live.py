@@ -62,9 +62,10 @@ def test() -> None:
     (DATA / "out/live_test.json").write_text(json.dumps(R, indent=1))
 
 
-def rule(cap: float | None = 0.50) -> dict:
-    """The whole rule on May to August: a look with 10 minutes left and, without a buy, one with 7. One entry a window."""
-    a, b = (np.load(DATA / f"out/live_{m}.npz") for m in LOOKS)
+def rule(cap: float | None = 0.50, kind: str = "live") -> dict:
+    """The whole rule on May to August: a look with 10 minutes left and, without a buy, one with 7. One entry a window.
+    kind: live = taught and fed with Binance's prices, taught_walk = both Coinbase's, through the bot's own code."""
+    a, b = (np.load(DATA / f"out/{kind}_{m}.npz") for m in LOOKS)
     ta, tb = (money.trades(z["V1"], z["bid"], z["ask"], z["y"], margin=0.02, cap=cap) for z in (a, b))
     at = {t: i for i, t in enumerate(b["tick"])}
     j = np.array([at.get(t, -1) for t in a["tick"]])
@@ -73,26 +74,39 @@ def rule(cap: float | None = 0.50) -> dict:
     return dict(tick=a["tick"], T=a["T"], y=a["y"], late=late, trades=tr)
 
 
-def against_old() -> None:
+def against_old(kind: str = "live") -> dict:
     """Strategy two beside the old one on May to August. The old forecast was replayed on about one window in eight of these months, with 10 minutes
-    left. Its bet here: its side at 40 to 50 cents when it beats price plus fee, held to the end. Its other bets can not be replayed."""
-    r = rule()
-    R = dict(strategy_two=money.summary(r["trades"], r["T"]), over_50_too=money.summary(rule(None)["trades"], r["T"]), late=int(r["late"].sum()))
+    left. Its bet here: its side at 40 to 50 cents when its own signals say something and it beats price plus fee, held to the end. Left out: its smallest
+    edge, quiet hours and path filter, other moments, resting fills, take-profit and stop, its other bets, bet sizes. With those filters it buys less."""
+    r = rule(kind=kind)
+    R = dict(strategy_two=money.summary(r["trades"], r["T"]), over_50_too=money.summary(rule(None, kind)["trades"], r["T"]), late=int(r["late"].sum()))
+    t, w = r["trades"], stats.Days(r["T"])
+    cost = np.where(t["ok"], np.nan_to_num(t["pay"]) + t["fee"], 1.0)
+    each = np.where(t["ok"], t["net"] / cost, 0.0)  # the same dollars on every buy instead of the same contracts
+    R["for_each_dollar_bet"] = [100 * float(each[t["ok"]].mean()), *(100 * x for x in stats.rng(w.sums(each) / np.maximum(w.sums(t["ok"].astype(float)), 1)))]
     z = np.load(DATA / "out/old10.npz")
-    old = dict(zip(z["tick"], z["p"], strict=True))
+    old = {t: (p, r != 0.5) for t, p, r in zip(z["tick"], z["p"], z["raw"], strict=True)}
     k = np.array([i for i, t in enumerate(r["tick"]) if t in old])
-    q = np.load(DATA / "out/live_10.npz")
-    p = np.array([old[t] for t in q["tick"][k]])
+    q = np.load(DATA / f"out/{kind}_10.npz")
+    p, says = (np.array([old[t][c] for t in q["tick"][k]]) for c in (0, 1))
     o = money.trades(p, q["bid"][k], q["ask"][k], q["y"][k], cap=0.50)
-    ok = o["ok"] & (o["pay"] >= 0.40) & (p != 0.5)
+    ok = o["ok"] & (o["pay"] >= 0.40) & says
     o = o | dict(ok=ok) | {c: np.where(ok, o[c], 0.0) for c in ("net", "gross", "fee")}
     n = {c: v[k] for c, v in r["trades"].items()}
     w = stats.Days(r["T"][k])
     d = n["net"] - o["net"]
-    R["same_windows"] = dict(windows=len(k), old=money.summary(o, r["T"][k]), two=money.summary(n, r["T"][k]), cents_a_window_better=[100 * float(d.mean()), *(100 * x for x in stats.rng(w.mean(d)))])
+    R["same_windows"] = dict(windows=len(k), old=money.summary(o, r["T"][k]), two=money.summary(n, r["T"][k]), cents_a_window_better=[100 * float(d.mean()), *(100 * x for x in stats.rng(w.mean(d)))],
+                             never_buying_better=[-100 * float(o["net"].mean()), *sorted(-100 * x for x in stats.rng(w.mean(o["net"])))])
+    R["curves"] = dict(T=r["T"][k].tolist(), old=o["net"].tolist(), two=n["net"].tolist())
+    return R
+
+
+def show_rule() -> None:
+    R = against_old()
+    R.pop("curves")
     (DATA / "out/live_rule.json").write_text(json.dumps(R, indent=1))
     show = lambda s: {c: s.get(c) for c in ("windows", "trades", "won", "needed", "cents_per_trade", "cents_per_trade_range", "cents_per_window", "worst_fall_dollars")}  # noqa: E731
-    print(json.dumps({"two, May to August": show(R["strategy_two"]), "any price": show(R["over_50_too"]), "from the second look": R["late"], "same windows, old": show(R["same_windows"]["old"]), "same windows, two": show(R["same_windows"]["two"]), "better by, cents a window": R["same_windows"]["cents_a_window_better"]}, indent=1))
+    print(json.dumps({"two, May to August": show(R["strategy_two"]), "any price": show(R["over_50_too"]), "from the second look": R["late"], "same windows, old": show(R["same_windows"]["old"]), "same windows, two": show(R["same_windows"]["two"]), "better by, cents a window": R["same_windows"]["cents_a_window_better"], "never buying is better by": R["same_windows"]["never_buying_better"], "for each dollar bet": R["for_each_dollar_bet"]}, indent=1))
 
 
 def short(x: object) -> object:
@@ -115,4 +129,4 @@ def export() -> None:
 
 
 if __name__ == "__main__":
-    {"test": test, "old": against_old, "export": export}[sys.argv[1]]()
+    {"test": test, "old": show_rule, "export": export}[sys.argv[1]]()

@@ -10,17 +10,18 @@ Paper only. The old strategy stays as it is until the owner says otherwise.
 4. **Offer the buyer's price for 5 seconds, then pay the seller's price** if the rule still holds at that price.
 5. **One buy a window.** No adding after a fall, no turning round.
 6. **Hold to the end.** No take-profit, no stop, no sale with 90 seconds left.
-7. **The same dollars every time.** No bigger bet because the bot feels sure.
+7. **The same number of contracts every time** (40 on paper, at most $20). No bigger bet because the bot feels sure. This said "the same dollars" until a reviewer
+   showed on Dec 31 that the tests count contracts: with equal dollars the very cheap buys weigh far more, and the older result shrinks from +4 to +1.1 cents for each dollar bet (-9.7 to +12.3).
 8. No trade on prices older than 20 seconds. The daily loss limit and the pause after a losing streak stay.
 
 ## Where each part comes from
 | Part | What was found | Label |
 |---|---|---|
 | Forecast that starts from Kalshi's price | right 70.1 times in 100 against 66.7 for the old bot, 3,963 unseen windows | holds, but it is no better than Kalshi's price |
-| 2 cents of room, 10 minutes left | +3.7 cents a contract on older windows, +2.4 (+0.2 to +4.6) on 1,428 buys of unseen ones | a lead. Found among 30 numbers, after the opening |
+| 2 cents of room, 10 minutes left, any price | +3.7 cents a contract on older windows, +2.4 (+0.2 to +4.6) on 1,428 buys of unseen ones | a lead. Found among 30 numbers, after the opening. 91% of those buys cost more than 50 cents, which the rule forbids |
 | The same, 7 minutes left | +2.8 on older windows, +1.6 (-0.7 to +3.8) on 1,103 | not shown either way |
-| 5 or 3 minutes left | -1.8 and -4.6 on unseen windows | left out |
-| At 50 cents or less | 132 buys, +6.6 (-1.4 to +15.0) | not shown either way |
+| 5 or 3 minutes left | -1.8 and -4.6 on unseen windows. On older ones 5 minutes had looked good: +2.3 (+0.4 to +4.2) | left out. It shows how a clear plus on older months can fail |
+| At 50 cents or less, 10 minutes left | 621 buys on older windows, +2.4 (-1.4 to +6.3); 132 on unseen ones, +6.6 (-1.4 to +15.0) | not shown either way |
 | Buyer's price for 5 seconds first | 0.6 to 0.9 cents a contract cheaper | holds. A saving, not an edge |
 | Hold to the end | no early sale of about 4,000 kinds beat it; sales at 65 or 75 cents, half at 75, and out at half the price lost | holds |
 | One buy a window | adding to the loser or to the winner lost | holds |
@@ -44,12 +45,35 @@ V1 is taken, because it is a short list of numbers anyone can read, unless V2's 
 - Money at 50 cents or less: somewhere between -2 and +4 cents a contract, range includes zero. **Against the old strategy it does better mainly because it stays out.**
 
 ## What ends it
-Counted on new windows only, on paper, beside the old strategy on the same windows. First look at 300 buys: whole range below zero ends it. Judged at 1,000 buys.
-Better than the old strategy means: money per window higher, whole 95% range of the difference above zero. "It makes money" may only be said when its own range is above zero.
+Counted from public data on windows that open after the forecast is fixed (`strategy_two_lock.json`), with `python -m research.lab.count_two`. In cents a contract, beside the old strategy and beside never trading.
+The bot's own paper trades are practice for the orders, not the count: its daily stops skip buys.
+- **First look at 300 buys.** Whole range below zero ends it. That only catches a disaster: the range is about 5 cents wide to each side then.
+- **Judged at 1,000 buys** (about four months at 7 a day). The range is about 2.7 cents wide to each side, so it can only show an edge of roughly 4 cents or more.
+- **Zero inside the range at 1,000, the likeliest outcome:** it is called "not shown", nothing real is traded on it, and the owner chooses between stopping and going on to 4,000.
+- **Better than the old strategy** means money per window higher with the whole 95% range above zero, **and** better than never trading. Staying out alone already beats a strategy that loses.
+- "It makes money" may only be said when its own range is above zero.
+- Beside the money, the forecast's error against Kalshi's price on all windows is shown. It says more with fewer windows.
+- The same rule with prices up to 80 cents is counted silently next to it. The bot does not trade it.
 
 ## Added on Dec 31, 11:40 AM Central, before looking
 **V1 was taken** (V2's error was not lower with the whole range).
 
 The forecast was taught on Binance's prices, and the bot sees Coinbase's. On the first four days of Coinbase prices, fed through the bot's own code, the two gave nearly the same chance (usually 0.9 points apart),
-but the bot would have bought about half as often again (116 buys against 78). So the same forecast is now taught on Coinbase's own seconds, all of March 18 to August 31, and compared on May to August.
+but the bot would have bought about a third more often with one buy a window (95 buys against 71, only 51 of them the same). So the same forecast is now taught on Coinbase's own seconds, all of March 18 to August 31, and compared on May to August.
 The Coinbase-taught one goes into the bot when its error on Coinbase's prices is the lower one, both looks together. Money is shown afterwards and decides nothing. The rule stays as it is.
+
+## Results on May to August, Binance's prices
+These are the months on which the recipe and the rule were chosen, so this is not a fresh test.
+- 11,624 windows, 910 buys, 7.4 a day (3 to 6 were expected). Won 33.4%, needed 32.1%: **+1.3 cents a contract (-1.5 to +4.1), not shown either way.** By month: +1.1, +3.7, -8.2, +5.5.
+- 519 of the buys come from the look with 7 minutes left. Paid a minute later it is +0.6 (-2.3 to +3.4). Without its three best days +0.2.
+- With other price limits: 60 cents +2.7 (+0.3 to +5.3), 70 cents +3.4 (+0.9 to +5.7), 80 cents +3.4 (+1.2 to +5.6) on 1,850 buys, no limit +3.5 (+1.6 to +5.3). The lead sits above 50 cents. Picked after looking, so again only a lead.
+- **The old strategy** on the 1,479 windows where it could be replayed, 10 minutes left, its side at 40 to 50 cents when its own signals said something: 122 buys, -6.1 cents (-14.7 to +2.3). Strategy two there: 120 buys, +0.3 (-7.4 to +8.0).
+  Better by 0.53 cents a window (-0.40 to +1.47), **not shown**. Never trading would be better by 0.51 (-0.18 to +1.24): nearly all of the gain is the old one's loss. Its smallest edge, quiet hours, path filter, other moments, stops and other bets are not in the replay; with its filters it buys less.
+
+## What three reviewers found (Dec 31, 12:45 PM Central), and what changed
+- The bot stopped for the day after about one lost buy (a $20 fall from the day's best). Off now; the $100 daily limit stays.
+- The old strategy had been charged with 106 buys it would not have made. Counted right now; the numbers above are the new ones.
+- Equal dollars and equal contracts were mixed. The plan did not say what happens when nothing is shown. Both are written down above.
+- Trades of the running second were left out, so a jump made the bot see an old price beside a new quote. They count now.
+- A slow computer clock, a missing last result, missing quotes after a pause and a hole in the prices before the open gave a wrong chance without a word. Now the clock is corrected by the exchange's own time, and in the other cases there is no forecast and the log says why.
+- Coinbase's swings look about 10% bigger than Binance's, which pulls the forecast towards the cheap side. That is why it is taught again on Coinbase.

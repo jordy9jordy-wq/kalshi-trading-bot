@@ -1,6 +1,6 @@
 """Does the bot's own code give the tested forecast? Once on the prices it was tested on, once on Coinbase's, which the bot really sees.
 
-    python -m research.lab.parity same        # Binance's seconds through the bot's code: must equal the tested inputs
+    python -m research.lab.parity same        # Binance's seconds through the bot's code: must equal the tested inputs. Only rngpos differs: the bot has last prices, not each second's high and low
     python -m research.lab.parity coinbase    # Coinbase's seconds of the days in raw/cbday
 """
 
@@ -40,7 +40,7 @@ def quotes(K: dict, tick: str, T: int) -> list[tuple[float, float, float]]:
 def rebuild(d: dict, k: np.ndarray, closes: object, K: dict, P: dict) -> list[dict | None]:
     out = []
     for i in k:
-        T, c = int(d["T"][i]), closes(int(d["T"][i]))
+        T, c = int(d["T"][i]), closes(int(d["T"][i]), int(d["close"][i]) - 900)
         out.append(None if c is None else V.inputs(T, int(d["close"][i]) - 900, c, quotes(K, str(d["tick"][i]), T), P))
     return out
 
@@ -51,7 +51,7 @@ def same() -> None:
     for m in live.LOOKS:
         d = data.load(m)
         k = np.linspace(200, len(d["T"]) - 1, 1500).astype(int)
-        R = rebuild(d, k, lambda T: np.asarray(C[T - NEED - S0 : T - S0], float), K, P)
+        R = rebuild(d, k, lambda T, _: np.asarray(C[T - NEED - S0 : T - S0], float), K, P)
         X = d["X"][k]
         worst = {n: float(np.abs(np.array([r[n] for r in R]) - X[:, d["names"].index(n)]).max()) for n in live.LIVE}
         p = np.array([V.chance_of_yes(F[str(m)], r) for r in R])
@@ -69,10 +69,10 @@ def coinbase() -> None:
         i = np.maximum.accumulate(np.where(np.isfinite(last), np.arange(len(last)), 0))
         Z[s] = (last[i], np.arange(len(last)) - i)
 
-    def closes(T: int) -> np.ndarray | None:
+    def closes(T: int, opened: int) -> np.ndarray | None:
         for s, (p, hole) in Z.items():
             a, b = T - NEED - s, T - s
-            if a >= 60 and b <= len(p) and hole[a:b].max() <= V.MAX_HOLE_SECONDS:
+            if a >= 60 and b <= len(p) and V.no_holes(hole[a:b], NEED - (T - opened)):
                 return p[a:b]
         return None
 
@@ -90,8 +90,10 @@ def coinbase() -> None:
                 M = live.fit(d["X"][tr], d["y"][tr], n, False)
                 A[te] = [V.chance_of_yes(M, dict(zip(n, x, strict=True))) for x in d["X"][k[te]]]
                 B[te] = [V.chance_of_yes(M, I[j]) for j in te]
+        q = np.isfinite(A)  # days before May only teach
+        k, A, B = k[q], A[q], B[q]
         y, t, bid, ask, mid = (d[c][k] for c in ("y", "T", "bid", "ask", "mid"))
-        r = R[m] = dict(windows=len(k), left_out=int(sum(any(s + 4500 <= T < s + 90900 for s in Z) for T in d["T"])) - len(k), usual_gap=float(np.median(np.abs(A - B))), gap_95=float(np.percentile(np.abs(A - B), 95)),
+        r = R[m] = dict(windows=len(k), left_out=int(sum(any(s + 4500 <= T < s + 90900 for s in Z) for T in d["T"])) - len(k), usual_gap=float(np.median(np.abs(A - B))), gap_95=float(np.percentile(np.abs(A - B), 95)), toward_the_cheap_side=float(np.mean((B - A) * np.where(d["mid"][k] < 0.5, 1, -1))),
                         right={c: round(100 * float(stats.correct(v, y).mean()), 2) for c, v in (("tested prices", A), ("Coinbase", B), ("Kalshi", mid))})
         w = stats.Days(t)
         for c, e in (("error Coinbase minus tested", stats.brier(B, y) - stats.brier(A, y)), ("error Coinbase minus Kalshi", stats.brier(B, y) - stats.brier(mid, y))):

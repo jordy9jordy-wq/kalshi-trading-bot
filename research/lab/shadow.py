@@ -34,7 +34,7 @@ KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
 COINBASE = "https://api.exchange.coinbase.com/products/BTC-USD/trades"
 COINS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB")
 LOG = RESULTS / "shadow_windows.csv"
-COLS = ["ticker", "open_ts", "decision_ts", "minutes_left", "p_yes_new", "p_yes_old_bot", "kalshi_mid", "yes_bid", "yes_ask", "settled_yes"]
+COLS = ["ticker", "open_ts", "decision_ts", "minutes_left", "p_yes_new", "p_yes_old_bot", "kalshi_mid", "yes_bid", "yes_ask", "settled_yes", "old_has_opinion"]
 
 
 def guard() -> dict:
@@ -179,8 +179,8 @@ def run(w: Path, *a: str, code: str | None = None) -> None:
     subprocess.run([sys.executable, *(["-c", code] if code else ["-m"]), *a], cwd=w, env=env, check=True, stdout=subprocess.DEVNULL if code is None else None)
 
 
-def old_bot(w: Path, L: list[list]) -> dict[str, float]:
-    """The current bot, replayed on the Coinbase trades it would have received."""
+def old_bot(w: Path, L: list[list]) -> dict[str, tuple[float, int]]:
+    """The current bot, replayed on the Coinbase trades it would have received: its chance, and whether its own signals said anything."""
     (w / "list.json").write_text(json.dumps(L))
     if not (w / "idx.json").exists():
         new = json.loads(get(COINBASE + "?limit=1"))[0]["trade_id"]
@@ -194,7 +194,7 @@ def old_bot(w: Path, L: list[list]) -> dict[str, float]:
     run(w, "research.lab.fetch_eth", "list.json", "eth.json")
     run(w, "research.lab.replay", "list.json", "raw/cb", "eth.json", "out/old10.npz")
     z = np.load(w / "out/old10.npz")
-    return {str(t): float(p) for t, p in zip(z["tick"], z["p"], strict=True)}
+    return {str(t): (float(p), int(r != 0.5)) for t, p, r in zip(z["tick"], z["p"], z["raw"], strict=True)}
 
 
 def count(w: Path, first: dt.date, last: dt.date, after: float, old: bool) -> list[dict]:
@@ -228,7 +228,7 @@ def count(w: Path, first: dt.date, last: dt.date, after: float, old: bool) -> li
         P = old_bot(w, [[r["ticker"], r["decision_ts"]] for r in R if r["minutes_left"] == PRIMARY])
         for r in R:
             if r["minutes_left"] == PRIMARY and r["ticker"] in P:
-                r["p_yes_old_bot"] = round(P[r["ticker"]], 4)
+                r["p_yes_old_bot"], r["old_has_opinion"] = round(P[r["ticker"]][0], 4), P[r["ticker"]][1]
     return R
 
 

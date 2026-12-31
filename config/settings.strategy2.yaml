@@ -20,10 +20,11 @@ kalshi:
 
 strategy:
   profile: value_hold
+  poll_interval_seconds: 2.4      # an offer waits two rounds, about 5 seconds
   value_hold_forecast: config/strategy_two_forecast.json
   value_hold_margin: 0.02
-  value_hold_wait_seconds: 5
-  value_hold_bet_dollars: 20
+  value_hold_wait_seconds: 4.5
+  value_hold_contracts: 40        # the same number every time: at most $20 a buy
   stop_loss_max_dollar_loss: 20   # the sizer's cap on what one buy can lose; there is no stop-loss
   use_time_profiles: false
   cross_asset_divergence_enabled: false
@@ -31,11 +32,12 @@ strategy:
 risk:
   max_entry_price: 0.50           # never buy above 50 cents
   max_spot_age_seconds: 20
-  max_position_per_market: 2000
-  max_contracts_per_cycle: 2000
+  max_position_per_market: 40
+  max_contracts_per_cycle: 40
   max_total_exposure_dollars: 500.0   # paper balance = twice this
-  max_daily_loss_dollars: 100.0       # five lost buys
-  min_balance_dollars: 350.0
+  max_daily_loss_dollars: 100.0       # about eight lost buys
+  drawdown_limit_enabled: false       # its $20 would stop the day after two lost buys
+  min_balance_dollars: 50.0           # paper money: the worst fall on older windows was $470
   max_consecutive_losses: 5
   cooldown_after_streak_minutes: 30
 

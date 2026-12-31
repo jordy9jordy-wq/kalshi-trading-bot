@@ -250,6 +250,8 @@ class TradingBot:
                 settled=lambda: self._dashboard_state.settlement_history.get("BTC", []),
             )
             self._feeds["BTC"].on_price(self._value_hold.prices.add)
+            # Without a key the books come over REST: never reuse one from the cycle before
+            self._data_hub.REST_BOOK_TTL_SECONDS = 1.0
 
         # Failed-strategy blocklist (frozen wiki snapshot). Off unless the flag is set.
         self._wiki_blocklist: WikiBlocklist | None = None
@@ -491,7 +493,7 @@ class TradingBot:
             )
 
         if self._value_hold is not None:
-            tasks.append(asyncio.create_task(self._load_last_hour(), name="last_hour"))
+            tasks.append(asyncio.create_task(self._last_hour_loop(), name="last_hour"))
 
         # Wait until shutdown signal
         await asyncio.gather(*tasks)
@@ -804,6 +806,8 @@ class TradingBot:
         # Generate signals
         if entries_off:
             signals = []
+            if self._value_hold is not None and asset_symbol == "BTC":
+                self._value_hold.see(snapshot)  # its forecast needs the quotes later on
         elif self._value_hold is not None:
             signals = await self._value_hold_signals(asset_symbol, snapshot, combiner)
         else:
@@ -1223,16 +1227,18 @@ class TradingBot:
                         f"RESTING: {final_count}x {signal_item.side.upper()} @ {signal_item.suggested_price_dollars}, edge={signal_item.net_edge:.4f}",
                     )
 
-    async def _load_last_hour(self) -> None:
-        """Strategy two's prices from before the start. Without them it waits an hour."""
+    async def _last_hour_loop(self) -> None:
+        """Strategy two's prices from before the start, and again after a hole in the feed."""
         symbol = self._settings.kalshi.assets[0].primary_symbol
-        try:
-            trades = await last_hour(symbol, self._value_hold.prices.KEEP + 60)
-        except Exception:
-            logger.warning("last_hour_failed", symbol=symbol, exc_info=True)
-            return
-        self._value_hold.prices.fill(trades)
-        logger.info("last_hour_loaded", symbol=symbol, trades=len(trades))
+        while self._running:
+            if self._value_hold.prices_missing(time.time()):
+                try:
+                    trades = await last_hour(symbol, self._value_hold.prices.KEEP + 60)
+                    self._value_hold.prices.fill(trades)
+                    logger.info("last_hour_loaded", symbol=symbol, trades=len(trades))
+                except Exception:
+                    logger.warning("last_hour_failed", symbol=symbol, exc_info=True)
+            await asyncio.sleep(60)
 
     async def _value_hold_signals(
         self, asset_symbol: str, snapshot: MarketSnapshot, combiner: SignalCombiner
@@ -1252,6 +1258,10 @@ class TradingBot:
         )
         if step.cancel:
             await self._order_manager.cancel_market_orders(ticker)
+        if step.ask_result:
+            series = self._settings.kalshi.assets[0].series_ticker
+            settled = await self._kalshi_rest.get_settled_markets(series, limit=5)
+            self._dashboard_state.settlement_history[asset_symbol] = settled
         combiner.last_block_reasons = [step.note]
         return step.signals
 

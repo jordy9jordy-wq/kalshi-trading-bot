@@ -179,6 +179,56 @@ def lead_row() -> list[dict]:
                  verdict=f"A lead, not proven, and at 50 cents or less not shown. Both are counted on new windows on paper, judged at {r['judged_at_new_trades']:,} trades", status="EXPLORATORY", command="python -m research.lab.lead", artifact="results_data/lead.json", in_list=1)]
 
 
+ROUND_TWO = {  # idea -> (what, why it could help, versions a, b, c)
+    "R1": ("Kalshi's own trades, second by second", "a big or hurried buyer may know something the quote does not show yet"),
+    "R2": ("Kalshi's prices for other coins and for the hourly Bitcoin market", "the crowd's view may show there first"),
+    "R3": ("Every single trade on the Binance futures market", "futures often move before the spot price"),
+    "R4": ("A direction model trained on five years of Bitcoin minutes", "100 times more examples for a small effect"),
+    "R5": ("More windows, and all moments of a window together", "the same inputs, learned from more cases"),
+    "R7": ("Polymarket's price for the same 15 minutes", "two crowds may be right more often than one"),
+}
+
+
+def round_two_rows() -> list[dict]:
+    """The new sources of round_two_protocol.md, three versions each, against blend-1. Written from out/r2, kept in results_data/round_two.json."""
+    kept, R = RESULTS / "round_two.json", {}
+    for f in sorted((DATA / "out/r2").glob("*.json")):
+        d = json.loads(f.read_text())
+        if len(f.stem) == 3 and "full_against_blend1" in d:
+            R[f.stem.upper()] = {k: d[k] for k in ("note", "inputs", "windows_scored", "days", "right", "full_against_blend1", "full_against_kalshi", "small_against_price_fv", "small_against_kalshi", "verdict") if k in d}
+    if R:
+        kept.write_text(json.dumps(R, indent=1) + "\n")
+    elif kept.exists():
+        R = json.loads(kept.read_text())
+    out = []
+    for k, d in sorted(R.items()):
+        what, why = ROUND_TWO[k[:2]]
+        b, w = d["full_against_blend1"], d["full_against_blend1"]["error_range_95"]
+        good, bad = w[1] < 0, w[0] > 0
+        out.append(dict(experiment_id=k, handoff_id="round two", what=f"{what}, version {k[2].lower()}: {d['note']}", hypothesis=why, inputs=", ".join(d["inputs"]) if isinstance(d.get("inputs"), list) else "", source_refs="round_two_protocol.md", trials=1, windows=d["windows_scored"],
+                        baseline="blend-1", result=f"Error against blend-1 {b['error_e4']:+.2f} [{w[0]:+.2f}, {w[1]:+.2f}], right calls {b['points']:+.2f} points",
+                        verdict="A lead" if good else "Lost: worse with it" if bad else "Not shown either way: it ends here", status="EXPLORATORY" if not bad else "REJECTED", command=f"python -m research.lab.r2_{k[:2].lower()}", artifact="results_data/round_two.json"))
+    return out
+
+
+def strategy_rows() -> list[dict]:
+    """Strategy two on May to August: the whole rule, the old strategy beside it, and other price caps."""
+    f = DATA / "out/live_rule.json"
+    if not f.exists():
+        return []
+    r, t = json.loads(f.read_text()), json.loads((DATA / "out/live_test.json").read_text())
+    (RESULTS / "strategy_two.json").write_text(json.dumps(dict(rule=r, forecast=t), indent=1) + "\n")
+    s, m = r["strategy_two"], r["same_windows"]
+    b = m["cents_a_window_better"]
+    common = dict(source_refs="strategy_two.md", period=OLDER, artifact="results_data/strategy_two.json", in_list=0)
+    return [
+        dict(experiment_id="S01", handoff_id="strategy two", what="Strategy two: one buy a window when the forecast beats price plus fee by 2 cents, 50 cents or less, held", hypothesis="trusting Kalshi's price until the forecast clearly beats it loses less", trials=1, windows=s["windows"], minutes_left="10, then 7",
+             result=f"{cents(s)} a contract on {s['trades']} buys, won {100 * s['won']:.1f}%, needed {100 * s['needed']:.1f}%", verdict="Not shown either way. Counted on new windows on paper", status="EXPLORATORY", command="python -m research.lab.live old", **common),
+        dict(experiment_id="S02", handoff_id="strategy two", what="Strategy two against the old strategy on the same windows, both at 50 cents or less", hypothesis="it is better", trials=1, windows=m["windows"], baseline="the old strategy, 10 minutes left",
+             result=f"Old {cents(m['old'])} on {m['old']['trades']} buys, strategy two {cents(m['two'])} on {m['two']['trades']}. Better by {b[0]:+.2f} cents a window [{b[1]:+.2f}, {b[2]:+.2f}]", verdict="Not shown either way", status="EXPLORATORY", command="python -m research.lab.live old", **common),
+    ]
+
+
 def fidelity() -> str:
     f = RESULTS / "replay_fidelity.json"
     if not f.exists():
@@ -292,6 +342,10 @@ def limits(r: dict) -> tuple[str, str]:
         return "Building period only, a small learner with few inputs", "several random starts"
     if e == "E18":
         return "Quoted prices, size on offer not known, one contract", "whole days drawn 10,000 times"
+    if e[0] == "R":
+        return "Building period only", "whole days drawn 10,000 times"
+    if e[0] == "S":
+        return "Building period only, on Binance's prices. Quoted prices, size on offer not known. The old strategy was replayed on one window in eight", "whole days drawn 10,000 times"
     base = "Binance stands in for the settlement index. "
     return base + ("Unseen months are used up" if r["status"] == "OOS TESTED" else "Building period only"), "whole days drawn 10,000 times" + ("" if e == "E13" or r.get("trials") != 1 else "; part of the luck check E15" if e not in ("E03a", "E09a", "E09b", "E20", "E12") else "")
 
@@ -319,7 +373,7 @@ def main() -> None:
     for r in rows:
         r["result"] = words(r)
         r["verdict"], r["status"] = judge(r) if r["experiment_id"] != "E12" else ("Chosen and locked before the unseen windows", "EXPLORATORY")
-    rows += plain_rows() + lead_row() + search_rows()
+    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows()
     late = after_opening()
     for r in rows:
         if r["experiment_id"] in late:

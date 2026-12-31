@@ -75,7 +75,7 @@ class StrategyConfig(SettingsModel):
     value_hold_forecast: str = "config/strategy_two_forecast.json"
     value_hold_margin: float = 0.02  # Dollars a side must be worth above price plus fee
     value_hold_wait_seconds: float = 5.0  # Offer the buyer's price this long, then pay the ask
-    value_hold_bet_dollars: float = 20.0  # The same for every buy
+    value_hold_contracts: int = 40  # The same for every buy, at most $20 under the 50 cent cap
     poll_interval_seconds: float = 4.0
     min_edge_threshold: float = 0.03
     max_edge_threshold: float = 0.25

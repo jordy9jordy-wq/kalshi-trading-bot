@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -16,6 +17,7 @@ from src.config import RiskConfig, StrategyConfig, load_settings
 from src.data.models import MarketSnapshot, Orderbook, OrderbookLevel, PriceTick
 from src.execution.position_tracker import HELD_TO_THE_END
 from src.risk.position_sizer import PositionSizer
+from src.risk.risk_manager import RiskManager
 from src.strategy import value_hold as v
 
 FILE = "config/settings.strategy2.yaml"
@@ -47,30 +49,48 @@ def _snapshot(left: float, book: Orderbook | None = None, source: str = "primary
     )  # fmt: skip
 
 
+TAPE = [
+    (OPEN - 3900 + k + 0.5, round(float(p), 2))
+    for k, p in enumerate(90000 + np.cumsum(np.random.default_rng(1).normal(0, 2, 4800)))
+]
+LAST = [{"result": "yes", "close_time": datetime.fromtimestamp(OPEN, timezone.utc).isoformat()}]
+
+
+def _tick(at: float, price: float | str) -> PriceTick:
+    return PriceTick(
+        price=Decimal(str(price)), volume=Decimal("1"),
+        timestamp=datetime.fromtimestamp(at, timezone.utc),
+    )  # fmt: skip
+
+
 def _strategy(cap: float = 0.50, hours: bool = True, **config) -> v.ValueHold:
     s = v.ValueHold(
         StrategyConfig(profile="value_hold", **config),
         cap,
-        settled=list,
+        settled=lambda: LAST,
         forecast={"minutes_left": {"10": {"parts": [ALWAYS_60]}, "7": {"parts": [ALWAYS_60]}}},
     )
-    if hours:
-        _fill(s, OPEN + 900)
+    s.tape = TAPE if hours else []
     return s
 
 
-def _fill(s: v.ValueHold, until: int, seconds: int = 4800) -> None:
-    rng = np.random.default_rng(1)
-    price = 90000 + np.cumsum(rng.normal(0, 2, seconds))
-    for k, p in enumerate(price):
-        s.prices.add(PriceTick(
-            price=Decimal(str(round(float(p), 2))), volume=Decimal("1"),
-            timestamp=datetime.fromtimestamp(until - seconds + k + 0.5, timezone.utc),
-        ))  # fmt: skip
+def _live(s: v.ValueHold, now: float, hole: tuple[float, float] = (0, 0)) -> None:
+    """The feeds up to ``now``: every trade, and Kalshi's quote every 5 seconds of the window."""
+    before = s.prices.newest
+    t = max(math.floor(before), OPEN)
+    for at, price in s.tape:
+        if before < at <= now and not hole[0] <= at < hole[1]:
+            while t < at:
+                s.see(_snapshot(OPEN + 900 - t), now=t)
+                t += 5
+            s.prices.add(_tick(at, price))
 
 
-def _at(s: v.ValueHold, left: float, held: int = 0, **kw) -> v.Step:
-    return s.evaluate(_snapshot(left, **kw), held, now=OPEN + 900 - left)
+def _at(s: v.ValueHold, left: float, held: int = 0, clock: float = 0, **kw) -> v.Step:
+    """One cycle with ``left`` seconds to go, on a computer whose clock is ``clock`` ahead."""
+    now = OPEN + 900 - left
+    _live(s, now)
+    return s.evaluate(_snapshot(left - clock, **kw), held, now=now + clock)
 
 
 # ---- the rule ----
@@ -103,26 +123,35 @@ def test_room_is_after_the_taker_fee():
 def test_quiet_seconds_keep_the_last_price_and_holes_stop_the_forecast():
     p = v.SecondPrices()
     for second, price in ((100, 1), (100.9, 2), (103, 3)):
-        p.add(PriceTick(price=Decimal(price), volume=Decimal(1),
-                        timestamp=datetime.fromtimestamp(second, timezone.utc)))  # fmt: skip
-    assert p.closes(105, 5).tolist() == [2, 2, 2, 3, 3]
+        p.add(_tick(second, price))
+    prices, quiet = p.closes(105, 5)
+    assert (prices.tolist(), quiet.tolist()) == ([2, 2, 2, 3, 3], [0, 1, 2, 0, 1])
     assert p.closes(105, 6) is None  # nothing known at second 99
-    assert p.closes(103 + v.MAX_HOLE_SECONDS + 1, 5) is not None
-    assert p.closes(103 + v.MAX_HOLE_SECONDS + 2, 5) is None
+
+    quiet = np.zeros(400, int)
+    assert v.no_holes(quiet, 100)
+    quiet[200] = v.MAX_HOLE_SECONDS
+    assert v.no_holes(quiet, 100)
+    quiet[200] += 1
+    assert not v.no_holes(quiet, 100)
+    quiet[:] = 0
+    quiet[90] = v.MAX_HOLE_BEFORE_OPEN + 1  # the minute that sets the line is stricter
+    assert not v.no_holes(quiet, 100) and v.no_holes(quiet, 80)
 
 
 def test_nothing_at_or_after_the_moment_is_used():
     s = _strategy()
-    before = s.prices.closes(OPEN + 300, v.HOUR + 5)
-    for second in range(OPEN + 300, OPEN + 900):
-        s.prices._last[second] = 1.0
-    assert (s.prices.closes(OPEN + 300, v.HOUR + 5) == before).all()
+    _live(s, OPEN + 300)
+    before, _ = s.prices.closes(OPEN + 300, v.HOUR + 5)
+    _live(s, OPEN + 900)
+    assert (s.prices.closes(OPEN + 300, v.HOUR + 5)[0] == before).all()
 
 
 def test_the_shipped_forecast_starts_from_kalshis_price():
     m = json.loads(Path("config/strategy_two_forecast.json").read_text())
     s = _strategy()
-    closes = s.prices.closes(OPEN + 300, v.HOUR + 5)
+    _live(s, OPEN + 300)
+    closes, _ = s.prices.closes(OPEN + 300, v.HOUR + 5)
     for mark in ("10", "7"):
         got = [
             v.chance_of_yes(m["minutes_left"][mark], v.inputs(
@@ -181,17 +210,72 @@ def test_no_forecast_without_an_hour_of_prices_or_on_the_backup_feed():
     assert not _at(_strategy(), 598, source="secondary").signals
 
 
+def _seen(s: v.ValueHold, monkeypatch) -> list[dict]:
+    """The inputs of every forecast it makes from here on."""
+    got, real = [], v.inputs
+    monkeypatch.setattr(v, "inputs", lambda *a: got.append(real(*a)) or got[-1])
+    return got
+
+
+def test_the_running_second_counts(monkeypatch):
+    """A jump in the second of the look must not leave an old price beside a new quote."""
+    s = _strategy()
+    got = _seen(s, monkeypatch)
+    _live(s, OPEN + 300.6)
+    s.prices.add(_tick(OPEN + 300.7, 1.0))
+    s.evaluate(_snapshot(599.2), 0, now=OPEN + 300.8)
+    assert got[0]["dist_bp"] < -1000
+
+
+@pytest.mark.parametrize("clock", [-20, -5, 0])
+def test_a_slow_clock_changes_nothing(monkeypatch, clock):
+    s = _strategy()
+    got = _seen(s, monkeypatch)
+    assert _at(s, 598.4, clock=clock).signals
+    t = _strategy()
+    _at(t, 598.4)
+    assert got[0] == pytest.approx(got[1], abs=0.02)
+
+
+def test_no_forecast_without_the_last_result_until_it_is_there():
+    s = _strategy()
+    s._settled = list
+    step = _at(s, 598)
+    assert step.ask_result and not step.signals
+    s._settled = lambda: LAST
+    assert _at(s, 595).signals  # the look is not used up
+
+
+def test_no_forecast_on_missing_quotes_or_a_hole_before_the_open():
+    s = _strategy()
+    _live(s, OPEN + 302)
+    s._quotes[TICKER].clear()  # it was switched off until now
+    assert not s.evaluate(_snapshot(598), 0, now=OPEN + 302).signals
+    for hole, signals in (((OPEN - 40, OPEN - 10), 0), ((OPEN - 200, OPEN - 180), 1)):
+        t = _strategy()
+        _live(t, OPEN + 302, hole)
+        assert len(t.evaluate(_snapshot(598), 0, now=OPEN + 302).signals) == signals
+
+
 # ---- its place in the bot ----
 
 
-def test_same_dollars_every_time():
+def test_same_number_every_time():
     config = StrategyConfig(stop_loss_max_dollar_loss=20)
     sizer = PositionSizer(RiskConfig(max_position_per_market=2000, max_total_exposure_dollars=500), config)
     s = _strategy()
     signal = _at(s, 598).signals[0]
-    for price, count in (("0.40", 50), ("0.25", 80), ("0.10", 200)):
+    for price, count in (("0.50", 40), ("0.25", 40), ("0.03", 40)):
         x = signal.model_copy(update={"suggested_price_dollars": price, "net_edge": 0.3})
         assert sizer.size(x, Decimal("1000"), Decimal("0")) == count
+
+
+def test_a_few_lost_buys_do_not_end_the_day():
+    risk = RiskManager(load_settings(FILE).risk)
+    signal = _at(_strategy(), 598).signals[0]
+    for _ in range(4):
+        assert risk.check(signal, 40, Decimal(1000), [], 598).approved
+        risk.record_trade(Decimal("-13"))
 
 
 def test_its_buys_are_held():
@@ -209,12 +293,9 @@ def test_settings_file():
 
 def test_prices_from_before_the_start_do_not_replace_live_ones():
     p = v.SecondPrices()
-    tick = lambda s, price: PriceTick(  # noqa: E731
-        price=Decimal(price), volume=Decimal(1), timestamp=datetime.fromtimestamp(s, timezone.utc)
-    )
-    p.add(tick(OPEN + 5, "101"))
-    p.fill([tick(OPEN + 5.5, "99"), tick(OPEN + 4.9, "98"), tick(OPEN + 4.1, "97")])
-    assert list(p.closes(OPEN + 6, 2)) == [98, 101]  # the last trade of each second
+    p.add(_tick(OPEN + 5, "101"))
+    p.fill([_tick(OPEN + 5.5, "99"), _tick(OPEN + 4.9, "98"), _tick(OPEN + 4.1, "97")])
+    assert p.closes(OPEN + 6, 2)[0].tolist() == [98, 101]  # the last trade of each second
 
 
 def _bot(tmp_path, monkeypatch, mode: str = "paper"):
@@ -261,10 +342,12 @@ async def test_one_window_through_the_bot(tmp_path, monkeypatch, seller_comes, p
     clock = SimpleNamespace(left=598.0)
     book = {"now": _book()}
     b._value_hold._forecast = _strategy(hours=False)._forecast
-    _fill(b._value_hold, OPEN + 900)
-    monkeypatch.setattr(v.time, "time", lambda: OPEN + 900 - clock.left)
+    b._value_hold.tape = TAPE
+    b._dashboard_state.settlement_history["BTC"] = LAST
+    monkeypatch.setattr(v, "time", SimpleNamespace(time=lambda: OPEN + 900 - clock.left))
 
     async def snapshot(_ticker):
+        _live(b._value_hold, OPEN + 900 - clock.left)
         return _snapshot(clock.left, book["now"])
 
     b._data_hub.get_snapshot = snapshot
@@ -287,7 +370,7 @@ async def test_one_window_through_the_bot(tmp_path, monkeypatch, seller_comes, p
                 book["now"] = _book()
         pos = b._position_tracker.get_position(TICKER)
         assert (pos.side, pos.avg_entry_price, pos.strategy_tag) == ("yes", Decimal(paid), v.TAG)
-        assert pos.count == int(20 / float(paid))
+        assert pos.count == 40
         assert not b._order_manager.get_active_orders()
 
         config = b._settings.strategy

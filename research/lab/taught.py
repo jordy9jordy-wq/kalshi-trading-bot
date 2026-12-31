@@ -38,7 +38,7 @@ def build() -> None:
             for k in np.flatnonzero((d["T"] >= s + 4500) & (d["T"] < s + 90900)):
                 T = int(d["T"][k])
                 a, b = T - NEED - s, T - s
-                if hole[a:b].max() > V.MAX_HOLE_SECONDS:
+                if not V.no_holes(hole[a:b], NEED - (T - int(d["close"][k]) + 900)):
                     continue
                 x = V.inputs(T, int(d["close"][k]) - 900, price[a:b], quotes(K, str(d["tick"][k]), T), P)
                 keep[m][0].append(k)
