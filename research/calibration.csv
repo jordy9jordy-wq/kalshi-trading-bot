@@ -119,19 +119,156 @@ period,minutes_left,forecast,low,high,n,said,was,was_low,was_high
 "building period, May to Aug 2026",1,Kalshi,0.7,0.8,154,0.75419,0.81169,0.75658,0.86301
 "building period, May to Aug 2026",1,Kalshi,0.8,0.9,265,0.85205,0.86792,0.82692,0.90511
 "building period, May to Aug 2026",1,Kalshi,0.9,1,5042,0.99117,0.99068,0.98777,0.99321
-"building period, May to Aug 2026",10,"old bot, replayed windows",0.2,0.3,3,0.26963,0,,
-"building period, May to Aug 2026",10,"old bot, replayed windows",0.3,0.4,70,0.36575,0.085714,0.028571,0.15068
-"building period, May to Aug 2026",10,"old bot, replayed windows",0.4,0.5,134,0.44701,0.46269,0.39344,0.54264
-"building period, May to Aug 2026",10,"old bot, replayed windows",0.5,0.6,172,0.54188,0.57558,0.5031,0.64597
-"building period, May to Aug 2026",10,"old bot, replayed windows",0.6,0.7,70,0.63703,0.8,0.7,0.88889
-"building period, May to Aug 2026",10,"old bot, replayed windows",0.7,0.8,7,0.7229,0.85714,,
-"building period, May to Aug 2026",10,"new, replayed windows",0,0.1,20,0.065861,0.05,0,0.15
-"building period, May to Aug 2026",10,"new, replayed windows",0.1,0.2,48,0.15569,0.14583,0.061224,0.24444
-"building period, May to Aug 2026",10,"new, replayed windows",0.2,0.3,55,0.24271,0.25455,0.14815,0.36364
-"building period, May to Aug 2026",10,"new, replayed windows",0.3,0.4,51,0.34982,0.31373,0.19608,0.44231
-"building period, May to Aug 2026",10,"new, replayed windows",0.4,0.5,60,0.45635,0.55,0.42857,0.67283
-"building period, May to Aug 2026",10,"new, replayed windows",0.5,0.6,53,0.54007,0.64151,0.5098,0.76364
-"building period, May to Aug 2026",10,"new, replayed windows",0.6,0.7,57,0.65334,0.63158,0.50943,0.74577
-"building period, May to Aug 2026",10,"new, replayed windows",0.7,0.8,50,0.75345,0.66,0.52941,0.78723
-"building period, May to Aug 2026",10,"new, replayed windows",0.8,0.9,42,0.84739,0.90476,0.81387,0.97674
-"building period, May to Aug 2026",10,"new, replayed windows",0.9,1,20,0.93727,0.85,0.66667,1
+"building period, May to Aug 2026",10,"old bot, replayed windows",0.2,0.3,8,0.26632,0.125,,
+"building period, May to Aug 2026",10,"old bot, replayed windows",0.3,0.4,252,0.36386,0.15079,0.11245,0.19466
+"building period, May to Aug 2026",10,"old bot, replayed windows",0.4,0.5,439,0.44816,0.38952,0.35106,0.43177
+"building period, May to Aug 2026",10,"old bot, replayed windows",0.5,0.6,561,0.53555,0.59537,0.56035,0.63066
+"building period, May to Aug 2026",10,"old bot, replayed windows",0.6,0.7,198,0.63361,0.81313,0.75647,0.86773
+"building period, May to Aug 2026",10,"old bot, replayed windows",0.7,0.8,21,0.72475,0.90476,0.75,1
+"building period, May to Aug 2026",10,"new, replayed windows",0,0.1,69,0.069906,0.072464,0.014706,0.13893
+"building period, May to Aug 2026",10,"new, replayed windows",0.1,0.2,161,0.15546,0.14907,0.098671,0.19889
+"building period, May to Aug 2026",10,"new, replayed windows",0.2,0.3,179,0.24548,0.25698,0.19289,0.32204
+"building period, May to Aug 2026",10,"new, replayed windows",0.3,0.4,196,0.34958,0.32653,0.26395,0.38974
+"building period, May to Aug 2026",10,"new, replayed windows",0.4,0.5,200,0.45187,0.48,0.41176,0.54681
+"building period, May to Aug 2026",10,"new, replayed windows",0.5,0.6,160,0.54296,0.55625,0.47876,0.63696
+"building period, May to Aug 2026",10,"new, replayed windows",0.6,0.7,168,0.65131,0.67857,0.6149,0.7381
+"building period, May to Aug 2026",10,"new, replayed windows",0.7,0.8,160,0.74716,0.74375,0.67455,0.80746
+"building period, May to Aug 2026",10,"new, replayed windows",0.8,0.9,130,0.85127,0.88462,0.8217,0.93846
+"building period, May to Aug 2026",10,"new, replayed windows",0.9,1,56,0.93648,0.92857,0.84906,0.98361
+"unseen windows, Sep to Dec 2026",12,new,0,0.1,121,0.075367,0.082645,0.040323,0.13045
+"unseen windows, Sep to Dec 2026",12,new,0.1,0.2,699,0.15777,0.16595,0.13959,0.19496
+"unseen windows, Sep to Dec 2026",12,new,0.2,0.3,1303,0.25383,0.24405,0.22188,0.265
+"unseen windows, Sep to Dec 2026",12,new,0.3,0.4,1734,0.35081,0.33795,0.31475,0.36028
+"unseen windows, Sep to Dec 2026",12,new,0.4,0.5,1879,0.45054,0.4529,0.43071,0.47507
+"unseen windows, Sep to Dec 2026",12,new,0.5,0.6,1831,0.54939,0.52977,0.50579,0.55521
+"unseen windows, Sep to Dec 2026",12,new,0.6,0.7,1569,0.64958,0.63862,0.61354,0.66412
+"unseen windows, Sep to Dec 2026",12,new,0.7,0.8,1323,0.74788,0.71051,0.68429,0.73558
+"unseen windows, Sep to Dec 2026",12,new,0.8,0.9,757,0.8439,0.83884,0.81059,0.86533
+"unseen windows, Sep to Dec 2026",12,new,0.9,1,167,0.92654,0.92814,0.88636,0.96914
+"unseen windows, Sep to Dec 2026",12,Kalshi,0,0.1,87,0.078057,0.091954,0.035704,0.16092
+"unseen windows, Sep to Dec 2026",12,Kalshi,0.1,0.2,559,0.1601,0.15742,0.12637,0.18878
+"unseen windows, Sep to Dec 2026",12,Kalshi,0.2,0.3,1247,0.25397,0.23256,0.21019,0.25429
+"unseen windows, Sep to Dec 2026",12,Kalshi,0.3,0.4,1814,0.35164,0.32415,0.30454,0.34427
+"unseen windows, Sep to Dec 2026",12,Kalshi,0.4,0.5,2035,0.45096,0.44521,0.42265,0.46726
+"unseen windows, Sep to Dec 2026",12,Kalshi,0.5,0.6,2003,0.54844,0.54119,0.51784,0.56407
+"unseen windows, Sep to Dec 2026",12,Kalshi,0.6,0.7,1679,0.64873,0.63371,0.61077,0.65693
+"unseen windows, Sep to Dec 2026",12,Kalshi,0.7,0.8,1252,0.74551,0.75399,0.7303,0.77697
+"unseen windows, Sep to Dec 2026",12,Kalshi,0.8,0.9,610,0.84231,0.85246,0.82131,0.8804
+"unseen windows, Sep to Dec 2026",12,Kalshi,0.9,1,97,0.92531,0.93814,0.87755,0.98114
+"unseen windows, Sep to Dec 2026",10,new,0,0.1,497,0.065619,0.052314,0.034883,0.07073
+"unseen windows, Sep to Dec 2026",10,new,0.1,0.2,1106,0.1511,0.15732,0.13799,0.17684
+"unseen windows, Sep to Dec 2026",10,new,0.2,0.3,1312,0.25169,0.25762,0.23422,0.2821
+"unseen windows, Sep to Dec 2026",10,new,0.3,0.4,1383,0.35067,0.34201,0.31571,0.3681
+"unseen windows, Sep to Dec 2026",10,new,0.4,0.5,1413,0.45169,0.41897,0.39526,0.44397
+"unseen windows, Sep to Dec 2026",10,new,0.5,0.6,1396,0.55019,0.54298,0.51927,0.5677
+"unseen windows, Sep to Dec 2026",10,new,0.6,0.7,1351,0.6497,0.65285,0.62629,0.67822
+"unseen windows, Sep to Dec 2026",10,new,0.7,0.8,1245,0.7487,0.72289,0.69694,0.74675
+"unseen windows, Sep to Dec 2026",10,new,0.8,0.9,1122,0.84741,0.81283,0.78961,0.83567
+"unseen windows, Sep to Dec 2026",10,new,0.9,1,558,0.93426,0.94624,0.92607,0.96552
+"unseen windows, Sep to Dec 2026",10,Kalshi,0,0.1,366,0.068794,0.054645,0.033612,0.07781
+"unseen windows, Sep to Dec 2026",10,Kalshi,0.1,0.2,1028,0.15254,0.14105,0.12195,0.16105
+"unseen windows, Sep to Dec 2026",10,Kalshi,0.2,0.3,1308,0.25092,0.24083,0.21831,0.26274
+"unseen windows, Sep to Dec 2026",10,Kalshi,0.3,0.4,1496,0.35024,0.32353,0.29897,0.34766
+"unseen windows, Sep to Dec 2026",10,Kalshi,0.4,0.5,1503,0.45085,0.42382,0.39766,0.45078
+"unseen windows, Sep to Dec 2026",10,Kalshi,0.5,0.6,1484,0.54966,0.55121,0.53051,0.57258
+"unseen windows, Sep to Dec 2026",10,Kalshi,0.6,0.7,1480,0.65079,0.63919,0.61308,0.66447
+"unseen windows, Sep to Dec 2026",10,Kalshi,0.7,0.8,1316,0.75009,0.76064,0.73488,0.78448
+"unseen windows, Sep to Dec 2026",10,Kalshi,0.8,0.9,998,0.84768,0.82966,0.80617,0.85197
+"unseen windows, Sep to Dec 2026",10,Kalshi,0.9,1,404,0.93158,0.96287,0.94307,0.97847
+"unseen windows, Sep to Dec 2026",7,new,0,0.1,1543,0.049878,0.047959,0.038214,0.058677
+"unseen windows, Sep to Dec 2026",7,new,0.1,0.2,1287,0.14772,0.14996,0.13014,0.17041
+"unseen windows, Sep to Dec 2026",7,new,0.2,0.3,1013,0.24824,0.24975,0.22572,0.27488
+"unseen windows, Sep to Dec 2026",7,new,0.3,0.4,935,0.34741,0.3508,0.32388,0.37966
+"unseen windows, Sep to Dec 2026",7,new,0.4,0.5,879,0.44703,0.42776,0.39293,0.46512
+"unseen windows, Sep to Dec 2026",7,new,0.5,0.6,946,0.54831,0.50951,0.47557,0.54245
+"unseen windows, Sep to Dec 2026",7,new,0.6,0.7,942,0.65158,0.63376,0.60599,0.66154
+"unseen windows, Sep to Dec 2026",7,new,0.7,0.8,1044,0.75002,0.72222,0.6954,0.74978
+"unseen windows, Sep to Dec 2026",7,new,0.8,0.9,1214,0.85061,0.85091,0.83078,0.87014
+"unseen windows, Sep to Dec 2026",7,new,0.9,1,1580,0.9511,0.94494,0.93272,0.95727
+"unseen windows, Sep to Dec 2026",7,Kalshi,0,0.1,1363,0.054856,0.045488,0.035608,0.056116
+"unseen windows, Sep to Dec 2026",7,Kalshi,0.1,0.2,1290,0.14795,0.13178,0.11265,0.15125
+"unseen windows, Sep to Dec 2026",7,Kalshi,0.2,0.3,1095,0.2476,0.23105,0.20781,0.2536
+"unseen windows, Sep to Dec 2026",7,Kalshi,0.3,0.4,1000,0.34897,0.349,0.32,0.37872
+"unseen windows, Sep to Dec 2026",7,Kalshi,0.4,0.5,958,0.45016,0.4238,0.39121,0.45958
+"unseen windows, Sep to Dec 2026",7,Kalshi,0.5,0.6,969,0.55011,0.52219,0.49143,0.55367
+"unseen windows, Sep to Dec 2026",7,Kalshi,0.6,0.7,1019,0.65093,0.64082,0.61281,0.66901
+"unseen windows, Sep to Dec 2026",7,Kalshi,0.7,0.8,1106,0.75041,0.74593,0.72,0.7739
+"unseen windows, Sep to Dec 2026",7,Kalshi,0.8,0.9,1188,0.84906,0.86279,0.84382,0.881
+"unseen windows, Sep to Dec 2026",7,Kalshi,0.9,1,1395,0.94593,0.95627,0.94341,0.96854
+"unseen windows, Sep to Dec 2026",5,new,0,0.1,2330,0.040362,0.040343,0.031942,0.048815
+"unseen windows, Sep to Dec 2026",5,new,0.1,0.2,1134,0.14603,0.15961,0.14016,0.18074
+"unseen windows, Sep to Dec 2026",5,new,0.2,0.3,891,0.24861,0.22671,0.19275,0.26175
+"unseen windows, Sep to Dec 2026",5,new,0.3,0.4,718,0.3497,0.35794,0.32329,0.39381
+"unseen windows, Sep to Dec 2026",5,new,0.4,0.5,670,0.449,0.45224,0.41515,0.48828
+"unseen windows, Sep to Dec 2026",5,new,0.5,0.6,634,0.55038,0.54259,0.50231,0.58104
+"unseen windows, Sep to Dec 2026",5,new,0.6,0.7,696,0.65273,0.5704,0.53162,0.60628
+"unseen windows, Sep to Dec 2026",5,new,0.7,0.8,820,0.75183,0.73415,0.70573,0.76151
+"unseen windows, Sep to Dec 2026",5,new,0.8,0.9,1024,0.85276,0.82227,0.80035,0.84403
+"unseen windows, Sep to Dec 2026",5,new,0.9,1,2466,0.96199,0.95742,0.95,0.96545
+"unseen windows, Sep to Dec 2026",5,Kalshi,0,0.1,2275,0.042503,0.03956,0.030499,0.048727
+"unseen windows, Sep to Dec 2026",5,Kalshi,0.1,0.2,1160,0.14717,0.1569,0.13629,0.17828
+"unseen windows, Sep to Dec 2026",5,Kalshi,0.2,0.3,892,0.24899,0.22197,0.19073,0.25459
+"unseen windows, Sep to Dec 2026",5,Kalshi,0.3,0.4,756,0.34964,0.35847,0.32535,0.39349
+"unseen windows, Sep to Dec 2026",5,Kalshi,0.4,0.5,686,0.44898,0.45044,0.41482,0.48495
+"unseen windows, Sep to Dec 2026",5,Kalshi,0.5,0.6,682,0.55092,0.54252,0.50072,0.58432
+"unseen windows, Sep to Dec 2026",5,Kalshi,0.6,0.7,729,0.65161,0.58985,0.55239,0.62449
+"unseen windows, Sep to Dec 2026",5,Kalshi,0.7,0.8,848,0.75103,0.74646,0.71904,0.77382
+"unseen windows, Sep to Dec 2026",5,Kalshi,0.8,0.9,1077,0.85224,0.8403,0.8186,0.86191
+"unseen windows, Sep to Dec 2026",5,Kalshi,0.9,1,2278,0.9584,0.96356,0.9556,0.97192
+"unseen windows, Sep to Dec 2026",3,new,0,0.1,3346,0.030132,0.0263,0.021238,0.031334
+"unseen windows, Sep to Dec 2026",3,new,0.1,0.2,864,0.14537,0.16088,0.13956,0.1828
+"unseen windows, Sep to Dec 2026",3,new,0.2,0.3,569,0.24737,0.2812,0.24355,0.31827
+"unseen windows, Sep to Dec 2026",3,new,0.3,0.4,496,0.34894,0.33871,0.29766,0.3794
+"unseen windows, Sep to Dec 2026",3,new,0.4,0.5,458,0.45104,0.44978,0.40205,0.49675
+"unseen windows, Sep to Dec 2026",3,new,0.5,0.6,451,0.54711,0.47894,0.43364,0.52097
+"unseen windows, Sep to Dec 2026",3,new,0.6,0.7,500,0.65257,0.596,0.54918,0.64272
+"unseen windows, Sep to Dec 2026",3,new,0.7,0.8,596,0.74927,0.70805,0.66981,0.74588
+"unseen windows, Sep to Dec 2026",3,new,0.8,0.9,764,0.85361,0.8233,0.79296,0.85053
+"unseen windows, Sep to Dec 2026",3,new,0.9,1,3339,0.973,0.97544,0.96974,0.98099
+"unseen windows, Sep to Dec 2026",3,Kalshi,0,0.1,3396,0.028971,0.02768,0.022423,0.032961
+"unseen windows, Sep to Dec 2026",3,Kalshi,0.1,0.2,847,0.14578,0.16057,0.1371,0.18439
+"unseen windows, Sep to Dec 2026",3,Kalshi,0.2,0.3,568,0.24877,0.28345,0.24813,0.3209
+"unseen windows, Sep to Dec 2026",3,Kalshi,0.3,0.4,489,0.34927,0.37014,0.32547,0.41651
+"unseen windows, Sep to Dec 2026",3,Kalshi,0.4,0.5,468,0.4485,0.4188,0.37448,0.46358
+"unseen windows, Sep to Dec 2026",3,Kalshi,0.5,0.6,470,0.54983,0.50213,0.46063,0.54445
+"unseen windows, Sep to Dec 2026",3,Kalshi,0.6,0.7,511,0.65176,0.61057,0.56831,0.6549
+"unseen windows, Sep to Dec 2026",3,Kalshi,0.7,0.8,581,0.74946,0.71773,0.67951,0.75448
+"unseen windows, Sep to Dec 2026",3,Kalshi,0.8,0.9,765,0.85397,0.83922,0.81233,0.86587
+"unseen windows, Sep to Dec 2026",3,Kalshi,0.9,1,3288,0.9724,0.97567,0.96995,0.9809
+"unseen windows, Sep to Dec 2026",1,new,0,0.1,4946,0.011136,0.012535,0.0091832,0.016012
+"unseen windows, Sep to Dec 2026",1,new,0.1,0.2,353,0.14346,0.15014,0.11271,0.18631
+"unseen windows, Sep to Dec 2026",1,new,0.2,0.3,215,0.24637,0.30233,0.24347,0.36918
+"unseen windows, Sep to Dec 2026",1,new,0.3,0.4,162,0.34936,0.29012,0.22093,0.36146
+"unseen windows, Sep to Dec 2026",1,new,0.4,0.5,146,0.45112,0.44521,0.36878,0.52663
+"unseen windows, Sep to Dec 2026",1,new,0.5,0.6,145,0.5525,0.48276,0.4,0.56001
+"unseen windows, Sep to Dec 2026",1,new,0.6,0.7,153,0.64856,0.60784,0.52409,0.69065
+"unseen windows, Sep to Dec 2026",1,new,0.7,0.8,214,0.75387,0.71495,0.65174,0.77341
+"unseen windows, Sep to Dec 2026",1,new,0.8,0.9,307,0.85301,0.87622,0.84365,0.90845
+"unseen windows, Sep to Dec 2026",1,new,0.9,1,4742,0.98937,0.99241,0.98975,0.99477
+"unseen windows, Sep to Dec 2026",1,Kalshi,0,0.1,4892,0.0098071,0.011447,0.0083529,0.014715
+"unseen windows, Sep to Dec 2026",1,Kalshi,0.1,0.2,371,0.14713,0.14555,0.11346,0.17797
+"unseen windows, Sep to Dec 2026",1,Kalshi,0.2,0.3,222,0.24673,0.24324,0.18956,0.29952
+"unseen windows, Sep to Dec 2026",1,Kalshi,0.3,0.4,194,0.35052,0.33505,0.26841,0.40285
+"unseen windows, Sep to Dec 2026",1,Kalshi,0.4,0.5,140,0.447,0.42857,0.34394,0.51493
+"unseen windows, Sep to Dec 2026",1,Kalshi,0.5,0.6,177,0.55062,0.53672,0.47428,0.60336
+"unseen windows, Sep to Dec 2026",1,Kalshi,0.6,0.7,162,0.6513,0.60494,0.53448,0.67501
+"unseen windows, Sep to Dec 2026",1,Kalshi,0.7,0.8,233,0.75124,0.7382,0.68443,0.79135
+"unseen windows, Sep to Dec 2026",1,Kalshi,0.8,0.9,295,0.85337,0.89153,0.85148,0.92698
+"unseen windows, Sep to Dec 2026",1,Kalshi,0.9,1,4697,0.99045,0.9934,0.99084,0.99568
+"unseen windows, Sep to Dec 2026",10,"old bot, replayed windows",0.1,0.2,1,0.15835,0,,
+"unseen windows, Sep to Dec 2026",10,"old bot, replayed windows",0.2,0.3,32,0.26502,0.03125,0,0.10009
+"unseen windows, Sep to Dec 2026",10,"old bot, replayed windows",0.3,0.4,563,0.36375,0.19893,0.16995,0.23091
+"unseen windows, Sep to Dec 2026",10,"old bot, replayed windows",0.4,0.5,1089,0.44977,0.35629,0.32782,0.38591
+"unseen windows, Sep to Dec 2026",10,"old bot, replayed windows",0.5,0.6,1604,0.535,0.56234,0.53981,0.58381
+"unseen windows, Sep to Dec 2026",10,"old bot, replayed windows",0.6,0.7,614,0.63577,0.81596,0.78628,0.84521
+"unseen windows, Sep to Dec 2026",10,"old bot, replayed windows",0.7,0.8,60,0.73682,0.91667,0.8305,0.98334
+"unseen windows, Sep to Dec 2026",10,"new, replayed windows",0,0.1,180,0.066128,0.072222,0.038042,0.10996
+"unseen windows, Sep to Dec 2026",10,"new, replayed windows",0.1,0.2,401,0.15187,0.19202,0.15819,0.22637
+"unseen windows, Sep to Dec 2026",10,"new, replayed windows",0.2,0.3,425,0.25265,0.25882,0.21792,0.30075
+"unseen windows, Sep to Dec 2026",10,"new, replayed windows",0.3,0.4,450,0.35151,0.34,0.29723,0.38637
+"unseen windows, Sep to Dec 2026",10,"new, replayed windows",0.4,0.5,503,0.45081,0.42942,0.39065,0.47069
+"unseen windows, Sep to Dec 2026",10,"new, replayed windows",0.5,0.6,484,0.54995,0.54339,0.49897,0.58557
+"unseen windows, Sep to Dec 2026",10,"new, replayed windows",0.6,0.7,485,0.6498,0.6433,0.59957,0.68944
+"unseen windows, Sep to Dec 2026",10,"new, replayed windows",0.7,0.8,430,0.74972,0.69302,0.64748,0.74067
+"unseen windows, Sep to Dec 2026",10,"new, replayed windows",0.8,0.9,404,0.8456,0.81188,0.7745,0.8475
+"unseen windows, Sep to Dec 2026",10,"new, replayed windows",0.9,1,201,0.9358,0.9403,0.89795,0.9741

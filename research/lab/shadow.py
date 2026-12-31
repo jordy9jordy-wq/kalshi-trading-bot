@@ -250,6 +250,12 @@ def report(L: list[dict], man: dict) -> dict:
         if q.any():
             S |= dict(n_old=int(q.sum()), acc_old=float(stats.correct(o[q], y[q]).mean()), acc_new_there=float(stats.correct(n[q], y[q]).mean()))
         lines += [f"{len(P):,} windows so far. Right: new {100 * S['acc_new']:.1f}%, Kalshi's price {100 * S['acc_kalshi']:.1f}%" + (f", old bot {100 * S['acc_old']:.1f}% (new on the same {S['n_old']:,}: {100 * S['acc_new_there']:.1f}%)" if q.any() else "") + ".", ""]
+        lead = money.trades(n, b, a, y, margin=0.02)
+        S["lead"] = dict(trades=int(lead["ok"].sum()), judged_at=1000)
+        lines += [f"The lead (test E21, buy only when the forecast beats price plus fee by 2 cents): {S['lead']['trades']:,} paper buys so far, judged at 1,000. Until then only the number of buys is shown.", ""]
+        if S["lead"]["trades"] >= 1000:
+            S["lead"] |= money.summary(lead, t)
+            lines += [f"It made {S['lead']['cents_per_trade']:+.2f} cents a trade ({S['lead']['cents_per_trade_range'][0]:+.2f} to {S['lead']['cents_per_trade_range'][1]:+.2f}).", ""]
         if len(np.unique(t // 86400)) >= 10:
             S["against_kalshi"] = stats.compare(k, n, y, t)
             if q.any():

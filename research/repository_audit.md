@@ -37,10 +37,10 @@ So two of the strategies that are on do any trading.
 | Finding | How sure |
 |---|---|
 | The "30 minute" look-back is the last 3,600 trades. In late December that was about 5 minutes (middle value 5.4, 541 windows), from March to August about 11 | measured |
-| With 10 minutes left the bot's own signals say nothing in more than half of all windows. What is left is Kalshi's price or a plain 50% | measured, 628 windows |
+| With 10 minutes left the bot's own signals say nothing in more than half of all windows. What is left is Kalshi's price or a plain 50% | measured, 5,479 windows: an opinion of its own in 45% |
 | A plain 50% is counted as YES by the rule. That is a fixed habit, not a forecast | seen |
 | Momentum is right about 74% of the time when it speaks. That is mostly the distance the price already moved, which Kalshi's price also holds | measured |
-| Chart indicators (weight 0.18) are right 50% of the time. Straight-or-choppy path was right 30% of the time | measured, building period |
+| Chart indicators (weight 0.18) are right 50% of the time. Straight-or-choppy path was right 30% of the time | measured, building period and unseen months |
 | `settlement_bias` has weight 0 and `btc_beta` does nothing for Bitcoin itself | seen |
 | Momentum counts five times inside one signal, and again in indicators, path and time decay. These are not separate votes | seen |
 | The chance it names is too close to 50%. It is not a calibrated chance | measured |

@@ -129,6 +129,44 @@ def monthly() -> str:
     return f"Learning again every month changed the error by {1e4 * r['brier_diff']:+.1f} [{1e4 * r['brier_range'][0]:+.1f}, {1e4 * r['brier_range'][1]:+.1f}] against learning once"
 
 
+def opened() -> dict | None:
+    return json.loads(holdout.OUT.read_text()) if holdout.OUT.exists() else None
+
+
+def cents(r: dict, k: str = "cents_per_trade") -> str:
+    return f"{r[k]:+.2f} [{r[k + '_range'][0]:+.2f}, {r[k + '_range'][1]:+.2f}]"
+
+
+def after_opening() -> dict[str, dict]:
+    """What the one look says, by test. Empty as long as the unseen windows are closed."""
+    H = opened()
+    if H is None:
+        return {}
+    m, k, F = H["primary"]["result"], H["marks"][str(PRIMARY)]["against_kalshi"], H["refit_monthly"]["against_kalshi"]
+    a, b = H["money_paired"]["new"]["main"], H["money_all"][str(PRIMARY)]["main"]
+    U = {s["signal"]: s for s in json.loads((DATA / "ablation_unseen.json").read_text())["signals"]}["technical"]
+    e = lambda r: f"{1e4 * r['brier_diff']:+.1f} [{1e4 * r['brier_range'][0]:+.1f}, {1e4 * r['brier_range'][1]:+.1f}]"  # noqa: E731
+    return {
+        "E12": dict(more=f"Unseen windows: {m['uplift']:+.1f}% more right calls than the old bot [{m['uplift_range'][0]:+.1f}, {m['uplift_range'][1]:+.1f}] on {m['n']:,}; error against Kalshi's price {e(k)} on {k['n']:,}",
+                    verdict="Better than the old bot, not better than Kalshi's price", status="OOS TESTED"),
+        "E16": dict(more=f"On the unseen windows right {100 * U['right_when_active']:.0f}%, without them {U['without_points']:+.1f} points [{U['without_points_range'][0]:+.1f}, {U['without_points_range'][1]:+.1f}]",
+                    verdict="Chart indicators hurt it in both periods", status="OOS TESTED"),
+        "E18": dict(more=f"Unseen windows, cents a trade after fees: {cents(a)} on the {a['windows']:,} matched windows, {cents(b)} on all {b['windows']:,}", verdict="No profit", status="OOS TESTED"),
+        "E19": dict(more=f"Unseen windows, learned again every month, error against Kalshi's price: {e(F)}", status="OOS TESTED"),
+    }
+
+
+def lead_row() -> list[dict]:
+    f = RESULTS / "lead.json"
+    if not f.exists():
+        return []
+    r = json.loads(f.read_text())
+    a, b = r["periods"]["building period"], r["periods"]["unseen windows"]
+    return [dict(experiment_id="E21", handoff_id="12", what="Buy only when the forecast beats price plus fee by 2 cents, 10 minutes left", hypothesis="found after the opening, among 30 money numbers", source_refs="E18", trials=30,
+                 result=f"Cents a trade: {cents(a['at once'])} on the building period, {cents(b['at once'])} on the unseen windows; paid one minute later {cents(b['one minute later'])}", period="May 1 to Dec 29 2026", windows=a["at once"]["windows"] + b["at once"]["windows"],
+                 verdict=f"A lead, not proven. Counted on new windows on paper, judged at {r['judged_at_new_trades']:,} trades", status="EXPLORATORY", command="python -m research.lab.lead", artifact="results_data/lead.json", in_list=1)]
+
+
 def fidelity() -> str:
     f = RESULTS / "replay_fidelity.json"
     if not f.exists():
@@ -158,10 +196,10 @@ def plain_rows() -> list[dict]:
              result=f"{P['as_good']} of {P['repeats']} repeats were as good, chance {100 * P['p']:.1f}%", verdict="Not luck on the building period", status="EXPLORATORY", command="python -m research.lab.permute"),
         dict(experiment_id="E16", handoff_id="8.1", what="The old bot's 18 signals, one by one", hypothesis="some of its signals hurt it", source_refs="repo V01-31", trials=18, windows=A["n"],
              result=f"Chart indicators right {100 * t['right_when_active']:.0f}% of the time; without them the bot gets {t['without_points']:+.1f} points [{t['without_points_range'][0]:+.1f}, {t['without_points_range'][1]:+.1f}]",
-             verdict="Momentum works, most others are coin flips", status="EXPLORATORY", command="python -m research.lab.ablation older"),
+             period="May to Dec 2026", verdict="Momentum works, most others are coin flips", status="EXPLORATORY", command="python -m research.lab.ablation older"),
         dict(experiment_id="E17", handoff_id="RL0 RL2", what="A learning gate that decides when to buy (small reinforcement learner)", hypothesis="it learns when to stay out", source_refs="V05 P13 P14", trials=len(c), windows=g["windows"],
              result=f"{min(c):+.2f} to {max(c):+.2f} cents a window over {len(c)} starts; the fixed rule made {g['fixed_rule_cents_per_window']:+.2f}", verdict="Lost against the fixed rule", status="REJECTED", command="python -m research.lab.extra"),
-        dict(experiment_id="E18", handoff_id="12", what="Money after fees, with worse prices, later prices and a 50 cent cap", hypothesis="the better chances pay for the fee", source_refs="P18 P19 P20 V01", result="See execution_stress.csv",
+        dict(experiment_id="E18", handoff_id="12", what="Money after fees, with worse prices, later prices and a 50 cent cap", hypothesis="the better chances pay for the fee", source_refs="P18 P19 P20 V01", result="See execution_stress.csv", period="Sep to Dec 2026",
              verdict="Decided on the unseen windows", status="EXPLORATORY", command="python -m research.lab.reports"),
         dict(experiment_id="E19", handoff_id="C06", what="Learn again every month, or once and never again", hypothesis="an old model goes stale", source_refs="V02 V09-14 P04", result=monthly(), windows=11624, period="May to Aug 2026",
              verdict="Not shown either way", status="EXPLORATORY", command="python -m research.lab.monthly", artifact="results_data/monthly.json"),
@@ -226,7 +264,13 @@ def main() -> None:
     for r in rows:
         r["result"] = words(r)
         r["verdict"], r["status"] = judge(r) if r["experiment_id"] != "E12" else ("Chosen and locked before the unseen windows", "EXPLORATORY")
-    rows += plain_rows() + search_rows()
+    rows += plain_rows() + lead_row() + search_rows()
+    late = after_opening()
+    for r in rows:
+        if r["experiment_id"] in late:
+            x = late[r["experiment_id"]]
+            r["result"] = x.pop("more") if r["experiment_id"] == "E18" else r["result"] + ". " + x.pop("more")
+            r |= x
     for r in rows:
         r.setdefault("period", OLDER if r["status"] != "BLOCKED: DATA" else "")
         r.setdefault("minutes_left", PRIMARY if r["status"] != "BLOCKED: DATA" else "")

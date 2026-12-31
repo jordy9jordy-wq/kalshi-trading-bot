@@ -1,5 +1,8 @@
 # Research: is a new forecast better than the bot's own?
 
+**Answer: yes against the old bot, no against Kalshi's price.** On 3,963 unseen windows, 10 minutes left, the new forecast was right 70.1% and the old bot 66.7%:
+5.2% more right calls (3.6 to 6.8), short of the 8% goal. Kalshi's own price was right 70.0%. No profit after fees on paper.
+
 Start with `client_decision_packet.md` (what we found) and the Research page. Nothing here trades, and nothing in `src/` or `config/` was changed.
 
 | File | What it holds |

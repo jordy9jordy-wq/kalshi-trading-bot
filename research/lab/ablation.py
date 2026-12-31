@@ -13,6 +13,8 @@ from . import data, stats
 from . import incumbent as inc
 from .paths import DATA, SPLIT
 
+MAY = 1777593600  # May 1 2026 UTC: the building period of every other table
+
 
 @njit(cache=True)
 def rebuild(hist: np.ndarray, mid: np.ndarray, w: np.ndarray, keep: np.ndarray) -> np.ndarray:
@@ -67,7 +69,7 @@ def main(part: str = "older") -> dict:
     z = np.load(DATA / "out/old10.npz")
     r = data.results()
     close = z["T"] + 600
-    k = close <= SPLIT if part == "older" else close > SPLIT
+    k = (close <= SPLIT) & (z["T"] >= MAY) if part == "older" else close > SPLIT
     if part != "older" and not (data.DATA / "out/unseen_paired.npz").exists():
         raise SystemExit("the unseen windows are not open yet")
     d = {n: z[n][k] for n in ("hist", "mid", "T", "p", "tick")}
