@@ -68,3 +68,15 @@ One-minute quotes show the price but not the size on offer, so this is an upper 
 
 ## After this
 Forward count on windows opening after the freeze, with the frozen files. No order is placed by any of this. Nothing in `src/` or `config/` changes.
+
+## Notes added later (dated, before the unseen windows were opened)
+- Dec 31 2026, before the freeze: two more groups will be reported, Kalshi spread (1 cent, wider) and whether buyers or sellers
+  lead at the same time in BTC, ETH and SOL futures. The main question and its gates did not change.
+- Dec 31 2026, before the freeze: the bot's own look-back is the last 3,600 trades or 30 minutes, whichever is shorter. Very quiet
+  windows with fewer than 3,600 trades are therefore kept in the replay, not dropped.
+- Dec 31 2026, before the freeze: a second reading is named in advance, the same recipe trained again at the start of each month.
+  It is reported beside the frozen candidate and can not replace it.
+- Dec 31 2026: the script that opens the unseen windows was rehearsed on May to August windows only. That rehearsal on 361 older
+  windows gave the old bot 64.0% and the new forecast 69.0% (uplift +7.8%, range +2.8 to +13.0).
+- Known before opening: on 541 saved forecasts of Dec 17 to 28 the old bot was right 69.1% and Kalshi's price 71.5% at 10 minutes left.
+  Those windows lie inside the unseen period. The candidate itself had not been scored on them.
