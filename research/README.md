@@ -3,6 +3,9 @@
 **Answer: yes against the old bot, no against Kalshi's price.** On 3,963 unseen windows, 10 minutes left, the new forecast was right 70.1% and the old bot 66.7%:
 5.2% more right calls (3.6 to 6.8), short of the 8% goal. Kalshi's own price was right 70.0%. No profit after fees on paper.
 
+Two things to know about that 5.2%. The old bot was **replayed**, because it only ran from Dec 17 2026. And it said exactly 50% in 11.5% of the windows, which counts as YES:
+give it Kalshi's side there and the gain is 1.2% (0.1 to 2.3).
+
 Start with `client_decision_packet.md` (what we found) and the Research page. Nothing here trades, and nothing in `src/` or `config/` was changed.
 
 | File | What it holds |
@@ -13,9 +16,14 @@ Start with `client_decision_packet.md` (what we found) and the Research page. No
 | `source_registry.csv`, `sources/` | every video and paper: what it says, what we did with it |
 | `experiment_registry.csv` | everything tried, failures too |
 | `model_comparison.csv`, `strategy_ablation.csv`, `calibration.csv`, `regime_metrics.csv`, `execution_stress.csv`, `permutation.json` | the numbers behind the page |
-| `*_window_predictions.csv.gz`, `paired_window_results.csv.gz` | one row per window |
+| `*_window_predictions.csv.gz`, `paired_window_results.csv.gz` | the forecasts, window by window. `prediction_files.md` has their columns and hashes |
+| `results_data/` | the raw result files behind every number. `followup.json` holds what the reviewers asked for after the opening |
 | `independent_audit.md` | what separate reviewers found, and what was done |
 | `lab/` | the code, `python -m research.lab` lists the commands |
 | `page/` | the Research page: five static files that read `data/`, made by `python -m research.lab export page/data` |
 
 Look at the page: `python -m research.lab export research/page/data && python -m http.server -d research/page 8765`, then open http://127.0.0.1:8765.
+That command needs the downloaded market data, which is too big for this repository: set `LAB_DATA` to its folder (default `/home/user/lab`). `data_quality_report.md` says how to
+load it again. Paths that start with `out/` in the lists are inside that folder. The tests run without it.
+
+What was **not** done: the old bot's trading strategies (directional, market making) were not taken apart one by one, because nobody saved the order book of every moment. Only its forecast and its 18 signals were.

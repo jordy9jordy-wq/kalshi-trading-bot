@@ -24,6 +24,7 @@ COMMANDS = {
     "sources": ("sources", "source_registry.csv"),
     "records": ("records", "experiment_registry.csv, permutation.json"),
     "lead": ("lead", "a money lead found after the opening, checked with later prices"),
+    "followup": ("followup", "numbers the reviewers asked for after the opening"),
     "latency": ("latency", "how long one forecast takes"),
     "score": ("reports", "all tables and the two reports"),
     "shadow_report": ("shadow", "count the locked forecast on new windows: WORKDIR"),

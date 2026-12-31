@@ -78,7 +78,9 @@ def ints(a: np.ndarray, k: int = 10_000) -> list:
 
 
 def whole(v: float) -> str:
-    """Whole percent the way the page rounds: 4.5 becomes 5, not 4."""
+    """Whole percent the way the page rounds: 4.5 becomes 5, not 4. Close to one half with a decimal, so that 50.3% does not read as 50%."""
+    if 0.485 < v < 0.515 and v != 0.5:
+        return f"{math.floor(round(1000 * v, 6) + 0.5) / 10:.1f}%"
     return f"{math.floor(round(100 * v, 6) + 0.5)}%"
 
 
@@ -148,12 +150,17 @@ def details(tick: str, x: np.ndarray, names: list[str], z: dict, i: int, ridge: 
         s = sorted(zip(inc.SIG, old["s"] * inc.W, strict=True), key=lambda t: -abs(t[1]))[:4]
         R["old"] = dict(p=round(old["p"], 3), own=round(old["own"], 3), top=[[OLD[n], round(float(w), 3)] for n, w in s if abs(w) > 1e-4], back=round(old["back"] / 60, 1))
         lean = OLD[s[0][0]]
-        if abs(old["own"] - 0.5) < 0.03:
-            say.append("The old bot had no opinion of its own. " + ("It said exactly 50%, which counts as YES." if round(old["p"], 3) == 0.5 else
-                       f"It ended at {whole(old['p'])}, pulled there by Kalshi's price."))
+        if old["raw"] == 0.5:  # the same rule as the money table: its own signals said nothing
+            R["old"]["top"] = []
+        if round(old["p"], 4) == 0.5:
+            text = "The old bot had no opinion. It said exactly 50%, which counts as YES."
+        elif old["raw"] == 0.5:
+            text = f"The old bot had no opinion of its own at that moment. It ended at {whole(old['p'])}."
         else:
-            say.append(f"The old bot leaned {'YES' if old['own'] > 0.5 else 'NO'}, mostly on {lean}, and ended at {whole(old['p'])}.")
-    say.append(f"The new forecast said {whole(p)}." + (f" It moved off Kalshi's price mostly because of {top[0][0]}." if abs(p - mid) >= 0.01 and top else ""))
+            weak = " only a little" if abs(old["own"] - 0.5) < 0.05 else ""
+            text = f"The old bot leaned{weak} towards {'YES' if old['own'] > 0.5 else 'NO'}, mostly on {lean}, and ended at {whole(old['p'])}."
+        R["old"]["say"] = text
+    say.append(f"The new forecast said {whole(p)}" + (f", about {abs(100 * (p - mid)):.0f} points {'above' if p > mid else 'below'} Kalshi's price." if abs(p - mid) >= 0.015 else ", about the same as Kalshi's price."))
     m = "" if not (final and strike) else f" by {money(final - strike)}"
     say.append(f"It settled {end}{m}." + (" The price crossed the line after the forecast." if crossed else ""))
     R["say"] = say
@@ -161,9 +168,9 @@ def details(tick: str, x: np.ndarray, names: list[str], z: dict, i: int, ridge: 
     def cause(q: float, is_old: bool) -> str:
         if (q >= 0.5) == (y == 1):
             return ""
-        if is_old and round(q, 3) == 0.5:
+        if is_old and round(q, 4) == 0.5:
             return "No opinion, counted as YES"
-        if is_old and abs(old["own"] - 0.5) >= 0.03 and (old["own"] >= 0.5) == (q >= 0.5) and (q >= 0.5) != (now >= 0):
+        if is_old and old["raw"] != 0.5 and (old["own"] >= 0.5) == (q >= 0.5) and (q >= 0.5) != (now >= 0):
             return "Old signals went against the price"
         if 0.45 <= q <= 0.55:
             return "Too close to call"
@@ -186,7 +193,7 @@ def days(name: str, out: Path) -> dict:
     with sqlite3.connect(DATA / "raw/k.db") as q:
         for i, t in enumerate(map(str, z["tick"])):
             j = oi.get(t)
-            o = None if j is None else dict(p=float(old["p"][j]), own=float(old["own"][j]), s=H[j, -1, :18].astype(float), back=float(old["back3600"][j]))
+            o = None if j is None else dict(p=float(old["p"][j]), own=float(old["own"][j]), raw=float(old["raw"][j]), s=H[j, -1, :18].astype(float), back=float(old["back3600"][j]))
             r = details(t, d["X"][at[t]], d["names"], z, i, ridge, o, M)
             rows = {e: (b, a) for e, b, a in q.execute("select end_ts, bc, ac from k where ticker=?", (t,))}
             op = M[t][0]
@@ -218,7 +225,7 @@ def main(out: Path) -> None:
              registry=[{k: r[k] for k in ("experiment_id", "what", "result", "verdict", "status", "in_list")} for r in csv.DictReader((RESEARCH / "experiment_registry.csv").open())] if (RESEARCH / "experiment_registry.csv").exists() else [],
              ideas=read(DATA / "ideas.json"), money_older=read(DATA / "money_older.json"), fidelity=read(RESEARCH / "results_data/replay_fidelity.json"),
              labels=list(csv.DictReader((RESEARCH / "label_audit.csv").open()))[-1] if (RESEARCH / "label_audit.csv").exists() else None,
-             shadow=read(RESEARCH / "results_data/shadow.json"), lead=read(RESEARCH / "results_data/lead.json"), manifest=read(RESEARCH / "baseline_manifest.json"), sources=sources(), scopes=[])
+             shadow=read(RESEARCH / "results_data/shadow.json"), followup=read(RESEARCH / "results_data/followup.json"), lead=read(RESEARCH / "results_data/lead.json"), manifest=read(RESEARCH / "baseline_manifest.json"), sources=sources(), scopes=[])
     for n in ("unseen", "log", "older"):
         r = scope(n)
         if r is None:

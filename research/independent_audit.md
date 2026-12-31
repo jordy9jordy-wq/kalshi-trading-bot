@@ -4,6 +4,7 @@
 | Reviewer | When | State |
 |---|---|---|
 | Three fresh Claude reviewers, each with its own part. They got the code, not our conclusions, and were asked to prove it wrong | Dec 31 2026, 1:20 to 1:32 AM Central, **before** the unseen windows were opened | done, 26 findings |
+| Three more fresh Claude reviewers, who had not seen the first round. They worked the result out again from the raw files with their own code, and read every document and every part of the page | Dec 31 2026, 2:10 to 2:25 AM Central, **after** the opening | done, about 30 findings |
 | Codex on the owner's Windows desktop | asked Dec 31 2026, 1:17 AM Central | not started by the time of the opening: the computer was asleep. The job waits there |
 
 None of the reviewers could open the unseen windows. Three reviewers of one family of models can share a blind spot; that is why Codex was asked as well.
@@ -51,3 +52,44 @@ None of the reviewers could open the unseen windows. Three reviewers of one fami
 ## Where we did not agree
 - A reviewer wanted the fee rounded up. Kalshi rounds the fee of a whole order, not of each contract, so for more than one contract the true number lies between the two. We kept the formula of the protocol.
 - A reviewer called the leak of Jun 29 a true look-ahead. It is one. We did not train the model again, because that would be a new model after the lock for a change of 0.0003.
+
+# Second round, after the opening
+
+## What they worked out again
+- Every headline number of the 3,963 windows from the raw files, with separate code: right calls, both ranges, the exact test, Brier and log loss, the 50% readings, all six times, money and fees. **All equal.**
+- The draw: the 4,000 windows are the first 4,000 of a list shuffled before anything was scored, and the replay ran on all of them.
+- The order of the commits: rules, then the model, then the seal, then the opening.
+- 1,372 numbers on the page against the files: 1,367 equal, 5 differ in the last digit by rounding.
+- No private trade, name or key is in the folder.
+
+## What they found, and what was done
+None of these changes the main result. The first four changed what we say about it.
+
+| # | Finding | What was done |
+|---|---|---|
+| 1 | The lead (test E21) mostly buys above 50 cents: 91% of the unseen buys. The owner's rule forbids that. At 50 cents or less it is not shown | **Said in every place.** The version at 50 cents or less is counted beside it |
+| 2 | The gain was explained too kindly: copying Kalshi's price alone gives 5.0% of the 5.2% | **Rewritten** |
+| 3 | Taking out the chart indicators was listed as its own gain. After the 50% fix it adds +0.2 (-0.6 to +0.9) | **Rewritten**, test E16 too |
+| 4 | The report says the old bot "only with an opinion" buys as the running bot does. The running bot also has price and edge limits; 335 of 1,785 buys fit the price | **Corrected in the decision note.** The report itself was made by sealed code and is left as it was made |
+| 5 | The range +3.6% to +6.8% is for the replayed bot. Against the real one it is wider, about 0% to 10% | **Said** in the note and on the page |
+| 6 | The new forecast loses more per buy than the old bot (-1.9 against -1.8 cents). It lost fewer dollars because it buys half as often | **Said** |
+| 7 | "3 to 20 buys a day" were monthly averages | **Rewritten** |
+| 8 | On the 541 windows the real bot saved, it was as right as the new forecast once its 50% answers take Kalshi's side | **Said** |
+| 9 | Twelve sources in the list named the luck check or the pairs test wrongly | **Corrected** |
+| 10 | "On the building months it was a little better than Kalshi's price": its chances were, its right calls were not | **Corrected** |
+| 11 | All ten example windows are 50% answers | **Said**, with six others in the note. The page lists the others |
+| 12 | The list of tests had no limits and no hashes, the files of forecasts had no hashes and no list of columns | **Added.** See `prediction_files.md` |
+| 13 | No test for the settlement average, for inputs that see the future, or for missing numbers on the page | **Added** |
+| 14 | The strategies of the old bot were not taken apart, and nobody said so | **Said** |
+| 15 | Page: Money, unseen windows, 1 minute left broke, and kept the old numbers on screen | **Fixed.** A part that fails now says so |
+| 16 | Page: "It moved off Kalshi's price mostly because of X" named an input that pushed the other way in about a quarter of the windows | **Taken out** |
+| 17 | Page: in the bot's own log, the reasons came from the replay, beside a number the bot saved. They differ in 37 windows | **Fixed.** No reasons are shown there |
+| 18 | Page: the 8% goal was shown for slices and other periods too | **Fixed.** Only for the one result it was set for |
+| 19 | Page: the profit of the new forecast changed with the choice "Against" | **Fixed.** All windows are the main number, the shared ones stand beside it |
+| 20 | Page: the 50 cent rule was not mentioned on the Money page | **Added,** with its own number |
+| 21 | Page: "Twice the fee" is also a pickier rule, so it looked better than the normal fee | **Renamed,** with the number of buys |
+| 22 | Page: the luck check and the learning curve did not say that they are about the building period | **Added** |
+| 23 | Page: on a phone the names lay over the chart and a tab was out of sight | **Fixed** |
+| 24 | Smaller wording: time zones, 3 to 5 thousandths of a second, an eighth of Kelly, momentum 74.8% and 72.5% | **Corrected** |
+
+The Codex review will be added here when the desktop is awake.

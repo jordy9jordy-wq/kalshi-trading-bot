@@ -4,12 +4,19 @@ python -m research.lab.records"""
 from __future__ import annotations
 
 import csv
+import gzip
+import hashlib
 import json
+import shutil
+
+from pathlib import Path
 
 import numpy as np
 
 from . import data, holdout, stats
 from .paths import DATA, MARKS, PRIMARY, RESEARCH, RESULTS
+
+COPIES = ("search.json", "extra.json", "perm.json", "walk.json", "ablation_older.json", "ablation_unseen.json", "money_older.json")  # small result files, kept with the code
 
 FAMILY = {  # name in the ladder -> (test, plain name, the handoff's own number, what it is made of, where it came from)
     "+order_flow": ("E04", "Buying against selling, volume jumps, absorption", "A01 A03 A04", "taker buying over 10 s to 60 min, volume surprise, absorption", "P01 P05 V03P V07"),
@@ -39,7 +46,7 @@ EXTRA = {
 }
 COLS = ["experiment_id", "handoff_id", "what", "hypothesis", "inputs", "model", "source_refs", "period", "minutes_left", "windows", "trials", "baseline",
         "accuracy", "points", "points_low", "points_high", "brier", "brier_diff_e4", "brier_low_e4", "brier_high_e4", "over_base_e4", "over_base_low_e4",
-        "over_base_high_e4", "result", "verdict", "status", "command", "artifact", "in_list"]
+        "over_base_high_e4", "result", "verdict", "status", "limitations", "null_method", "command", "code_hash", "data_hash", "artifact", "in_list"]
 LADDER = "python -m research.lab.ladder"
 OLDER = "May to Aug 2026, each month by a model trained up to a day before it"
 
@@ -145,12 +152,14 @@ def after_opening() -> dict[str, dict]:
     m, k, F = H["primary"]["result"], H["marks"][str(PRIMARY)]["against_kalshi"], H["refit_monthly"]["against_kalshi"]
     a, b = H["money_paired"]["new"]["main"], H["money_all"][str(PRIMARY)]["main"]
     U = {s["signal"]: s for s in json.loads((DATA / "ablation_unseen.json").read_text())["signals"]}["technical"]
+    top = json.loads((RESULTS / "followup.json").read_text())["old_bot_fixes"]["unseen windows"]["chart_indicators_on_top"]
     e = lambda r: f"{1e4 * r['brier_diff']:+.1f} [{1e4 * r['brier_range'][0]:+.1f}, {1e4 * r['brier_range'][1]:+.1f}]"  # noqa: E731
     return {
         "E12": dict(more=f"Unseen windows: {m['uplift']:+.1f}% more right calls than the old bot [{m['uplift_range'][0]:+.1f}, {m['uplift_range'][1]:+.1f}] on {m['n']:,}; error against Kalshi's price {e(k)} on {k['n']:,}",
                     verdict="Better than the old bot, not better than Kalshi's price", status="OOS TESTED"),
-        "E16": dict(more=f"On the unseen windows right {100 * U['right_when_active']:.0f}%, without them {U['without_points']:+.1f} points [{U['without_points_range'][0]:+.1f}, {U['without_points_range'][1]:+.1f}]",
-                    verdict="Chart indicators hurt it in both periods", status="OOS TESTED"),
+        "E16": dict(more=f"On the unseen windows right {100 * U['right_when_active']:.0f}%, without them {U['without_points']:+.1f} points [{U['without_points_range'][0]:+.1f}, {U['without_points_range'][1]:+.1f}]. "
+                    f"Most of that is the 50% answers: once those take Kalshi's side, leaving the indicators out adds {top['points']:+.1f} [{top['points_range'][0]:+.1f}, {top['points_range'][1]:+.1f}]",
+                    verdict="Chart indicators point the right way half the time. Taking them out helps in both periods, but after the 50% fix the rest is not shown", status="OOS TESTED"),
         "E18": dict(more=f"Unseen windows, cents a trade after fees: {cents(a)} on the {a['windows']:,} matched windows, {cents(b)} on all {b['windows']:,}", verdict="No profit", status="OOS TESTED"),
         "E19": dict(more=f"Unseen windows, learned again every month, error against Kalshi's price: {e(F)}", status="OOS TESTED"),
     }
@@ -162,9 +171,12 @@ def lead_row() -> list[dict]:
         return []
     r = json.loads(f.read_text())
     a, b = r["periods"]["building period"], r["periods"]["unseen windows"]
+    c = json.loads((RESULTS / "followup.json").read_text())["lead_under_50_cents"]
+    ca, cb = c["building period"], c["unseen windows"]
     return [dict(experiment_id="E21", handoff_id="12", what="Buy only when the forecast beats price plus fee by 2 cents, 10 minutes left", hypothesis="found after the opening, among 30 money numbers", source_refs="E18", trials=30,
-                 result=f"Cents a trade: {cents(a['at once'])} on the building period, {cents(b['at once'])} on the unseen windows; paid one minute later {cents(b['one minute later'])}", period="May 1 to Dec 29 2026", windows=a["at once"]["windows"] + b["at once"]["windows"],
-                 verdict=f"A lead, not proven. Counted on new windows on paper, judged at {r['judged_at_new_trades']:,} trades", status="EXPLORATORY", command="python -m research.lab.lead", artifact="results_data/lead.json", in_list=1)]
+                 result=f"Cents a trade: {cents(a['at once'])} on the building period, {cents(b['at once'])} on the unseen windows; paid one minute later {cents(b['one minute later'])}. "
+                 f"{100 * cb['share_of_all_lead_buys_above_50_cents']:.0f}% of the unseen buys cost more than 50 cents. At 50 cents or less: {cents(ca)} on {ca['trades']} and {cents(cb)} on {cb['trades']}", period="May 1 to Dec 29 2026", windows=a["at once"]["windows"] + b["at once"]["windows"],
+                 verdict=f"A lead, not proven, and at 50 cents or less not shown. Both are counted on new windows on paper, judged at {r['judged_at_new_trades']:,} trades", status="EXPLORATORY", command="python -m research.lab.lead", artifact="results_data/lead.json", in_list=1)]
 
 
 def fidelity() -> str:
@@ -257,6 +269,49 @@ def ideas(rows: list[dict]) -> list[dict]:
     return sorted(R, key=lambda r: r["brier_diff"])
 
 
+def digest(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def limits(r: dict) -> tuple[str, str]:
+    """What a row can not tell, and how chance was measured for it."""
+    e = r["experiment_id"]
+    if r["status"] == "BLOCKED: DATA":
+        return "No data, so no result", ""
+    if e.startswith("E14"):
+        return "Building period only, one try each, no range of its own", "Not in the luck check: that repeated the 17 models"
+    if e in ("E00", "E01"):
+        return "A check of the data, not a forecast", ""
+    if e == "E15":
+        return "Only 153 whole-day shifts exist, and the 60 settings were not repeated", "inputs moved by whole days"
+    if e == "E21":
+        return "Found after the opening among 30 numbers. Most buys cost more than 50 cents", "whole days drawn 10,000 times"
+    if e == "E16":
+        return "Replayed bot, 8 of 18 signals have no history. Signals were taken out one by one, its trading strategies were not", "whole days drawn 10,000 times"
+    if e == "E17":
+        return "Building period only, a small learner with few inputs", "several random starts"
+    if e == "E18":
+        return "Quoted prices, size on offer not known, one contract", "whole days drawn 10,000 times"
+    base = "Binance stands in for the settlement index. "
+    return base + ("Unseen months are used up" if r["status"] == "OOS TESTED" else "Building period only"), "whole days drawn 10,000 times" + ("" if e == "E13" or r.get("trials") != 1 else "; part of the luck check E15" if e not in ("E03a", "E09a", "E09b", "E20", "E12") else "")
+
+
+def prediction_files() -> str:
+    """What each file of forecasts holds, with its hash, so that a copy can be checked."""
+    F = [("baseline_window_predictions.csv.gz", "the replayed old bot, one row per window, 10 minutes left"), ("candidate_window_predictions.csv.gz", "the new forecast, six rows per window: 12, 10, 7, 5, 3 and 1 minutes left"),
+         ("paired_window_results.csv.gz", "both on the same windows, 10 minutes left, building period and unseen"), ("results_data/paired_windows.csv.gz", "the 3,963 unseen windows of the main result, written by the opening itself")]
+    L = ["# The files of forecasts", "", "Made by `python -m research.lab.records`. A hash is the SHA-256 of the file as it lies here.", "", "| File | What | Rows | Hash |", "|---|---|---|---|"]
+    for f, what in F:
+        with gzip.open(RESEARCH / f, "rt") as g:
+            n = sum(1 for _ in g) - 1
+        L.append(f"| `{f}` | {what} | {n:,} | `{digest(RESEARCH / f)}` |")
+    L += ["", "| Column | What it is |", "|---|---|", "| `period` | `older` = building period, each month by a model that knew only earlier ones; `unseen` = Sep to Dec 2026, opened once |", "| `ticker` | Kalshi's own name of the window |",
+          "| `decision_ts` | the second the forecast was made for, UTC. Only data up to it was used |", "| `minutes_left`, `mark_minutes_left` | minutes until the window ends |", "| `p_yes_new`, `p_yes_old_bot` | the chance of YES each one named, 0 to 1. At 0.5 or more it counts as YES |",
+          "| `p_yes_own_signals_only` | the old bot before it is pulled to Kalshi's price |", "| `kalshi_mid`, `yes_bid`, `yes_ask` | Kalshi's quote at that second, in dollars; mid is the middle |", "| `settled_yes` | 1 when Kalshi settled YES |",
+          "| `old_right`, `new_right` | 1 when the named side won |", "", "The settlement rule and the locked inputs are in `baseline_manifest.json`. The bot's own saved forecasts are private and are not here: only their totals are, in `holdout_report.md`.", ""]
+    return "\n".join(L)
+
+
 def main() -> None:
     (RESEARCH / "permutation.json").write_text(json.dumps(luck(), indent=1) + "\n")
     L, z, D = ladder_rows()
@@ -271,14 +326,24 @@ def main() -> None:
             x = late[r["experiment_id"]]
             r["result"] = x.pop("more") if r["experiment_id"] == "E18" else r["result"] + ". " + x.pop("more")
             r |= x
+    man = json.loads((RESEARCH / "baseline_manifest.json").read_text())
     for r in rows:
         r.setdefault("period", OLDER if r["status"] != "BLOCKED: DATA" else "")
         r.setdefault("minutes_left", PRIMARY if r["status"] != "BLOCKED: DATA" else "")
         r.setdefault("baseline", "Kalshi's price" if "brier" in r else "")
+        m = RESEARCH / "lab" / (r["command"].split("research.lab.")[1].split()[0] + ".py") if r.get("command") else None
+        r["limitations"], r["null_method"] = limits(r)
+        r["code_hash"] = digest(m)[:12] if m else ""
+        r["data_hash"] = man["data"]["out/feat_10.npz"][:12] if m else ""
+        if r.get("artifact") in COPIES:
+            r["artifact"] = "results_data/" + r["artifact"]
     rows.sort(key=lambda r: r["experiment_id"])
     table("experiment_registry.csv", COLS, rows)
     (DATA / "ideas.json").write_text(json.dumps(ideas(rows)))
     (DATA / "money_older.json").write_text(json.dumps(money_older()))
+    for f in COPIES:
+        shutil.copyfile(DATA / f, RESULTS / f)
+    (RESEARCH / "prediction_files.md").write_text(prediction_files())
     print(len(rows), "tests;", sum(bool(r.get("in_list")) for r in rows), "on the page")
     for r in rows:
         if r.get("in_list"):

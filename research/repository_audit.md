@@ -39,15 +39,16 @@ So two of the strategies that are on do any trading.
 | The "30 minute" look-back is the last 3,600 trades. In late December that was about 5 minutes (middle value 5.4, 541 windows), from March to August about 11 | measured |
 | With 10 minutes left the bot's own signals say nothing in more than half of all windows. What is left is Kalshi's price or a plain 50% | measured, 5,479 windows: an opinion of its own in 45% |
 | A plain 50% is counted as YES by the rule. That is a fixed habit, not a forecast | seen |
-| Momentum is right about 74% of the time when it speaks. That is mostly the distance the price already moved, which Kalshi's price also holds | measured |
+| Momentum is right 74.8% of the time when it speaks on the building period and 72.5% on the unseen windows. That is mostly the distance the price already moved, which Kalshi's price also holds | measured |
 | Chart indicators (weight 0.18) are right 50% of the time. Straight-or-choppy path was right 30% of the time | measured, building period and unseen months |
+| Taking the chart indicators out gives 1.8 more right calls in every 100 windows, mostly because fewer answers are exactly 50%. Once those answers take Kalshi's side, it adds only 0.2 (-0.6 to +0.9), not shown. Taking momentum out does about the same (+2.0) for the same reason | measured on unseen months, `results_data/followup.json` |
 | `settlement_bias` has weight 0 and `btc_beta` does nothing for Bitcoin itself | seen |
 | Momentum counts five times inside one signal, and again in indicators, path and time decay. These are not separate votes | seen |
 | The chance it names is too close to 50%. It is not a calibrated chance | measured |
 
 ## Gates before an order
 Entry price at most 50 cents and at least 40 cents, spot price at most 20 seconds old, edge 3 to 12%, spread, zone, phase, quiet hours,
-quarter Kelly, daily loss, losses in a row, exposure, one waiting entry per side. The strategy scorecard can halve or stop a strategy that loses.
+an eighth of Kelly for `directional`, daily loss, losses in a row, exposure, one waiting entry per side. The strategy scorecard can halve or stop a strategy that loses.
 
 ## Was the comparison fair to it?
 - The bot saved its forecasts only from Dec 17 to 28 2026. For the earlier months it was **replayed** on every Coinbase trade it would have received.
@@ -55,9 +56,10 @@ quarter Kelly, daily loss, losses in a row, exposure, one waiting entry per side
   than that in 1.7% and names another side in 2 windows: the bot keeps old indicator values when the last price and the number of prices did not change.
 - On 541 windows with a saved forecast, the replay from public data picks the same side 84.8% of the time and is right equally often (69.1% both). With 82 windows
   called differently, it could still be about 3 points better or worse than the real bot. No sign of that was found.
+- The money replay buys whenever the forecast beats price plus fee. The real bot also wants a price of 40 to 50 cents and an edge of 3 to 12%: only 335 of 1,785 replayed buys fit the price rule. The replay judges the forecast, not the bot's trading.
 - The running bot cut the Chainlink weight in wild hours and could use weights by time of day (they never loaded). Neither is in the replay. Both make it slightly worse on older
   windows, so leaving them out is kind to it.
-- Not in the replay, because no history exists: Kalshi's order book sizes, Kraken, Chainlink, liquidations. Together they carry 0.145 of the weight.
+- Not in the replay, because no history exists: eight of the 18 signals (Kalshi's order flow, Kraken gap, taker flow, Chainlink, predicted funding, liquidations, funding gap, liquidation ratio). Together they carry 0.145 of the weight.
 - Its weights were set by hand by earlier authors. Which months they looked at is **missing**. No fitted part was trained on the unseen windows.
 
 ## Where things run

@@ -251,3 +251,62 @@ def test_the_page_counts_like_the_python_code(tmp_path: Path) -> None:
         assert v == pytest.approx(money.trades(p, bid, ask, y)["net"].sum(), abs=1e-9)
     for k, v in (("won", "won"), ("paid", "paid"), ("needed", "needed"), ("cents", "cents_per_trade"), ("net", "total_dollars"), ("fall", "worst_fall_dollars")):
         assert m[k] == pytest.approx(b[v], abs=1e-9), k
+
+
+def test_the_answer_is_the_average_of_the_last_minute_and_a_tie_is_yes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import csv
+    import gzip
+
+    from research.lab import audit
+
+    assert audit.yes(100.0, 100.0) and audit.yes(100.01, 100.0) and not audit.yes(99.99, 100.0)
+    monkeypatch.setattr(audit, "DATA", tmp_path)
+    (tmp_path / "ex").mkdir()
+    q = 1_788_000_300 // 900 * 900 + 900
+    with gzip.open(tmp_path / "ex/rec_brti.csv.gz", "wt", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["ts_index", "value"])
+        w.writerows([s, 100.0 if s < q else 500.0] for s in range(q - 59, q))  # a flat minute
+        w.writerow([q, 160.0])  # and a jump on the very last reading
+    mean, n = audit.index_averages(0)[q]
+    assert n == 60 and mean == pytest.approx(101.0)  # the last tick alone would have said 160
+    assert not audit.yes(mean, 102.0)
+
+
+def test_the_look_ahead_check_was_run_on_this_very_code() -> None:
+    from research.lab.freeze import ROOT, sha
+
+    r = json.loads((RESEARCH / "results_data/timing_check.json").read_text())
+    assert r["windows_checked"] >= 500 and r["changed"] == 0 and r["later_changed"] == r["later_windows"] > 0
+    assert sha(ROOT / "research/lab/features.py") == json.loads((RESEARCH / "baseline_manifest.json").read_text())["code"]["research/lab/features.py"]
+
+
+def test_files_of_forecasts_are_the_ones_in_the_list() -> None:
+    import hashlib
+
+    text = (RESEARCH / "prediction_files.md").read_text()
+    for name in ("baseline_window_predictions.csv.gz", "candidate_window_predictions.csv.gz", "paired_window_results.csv.gz", "results_data/paired_windows.csv.gz"):
+        assert f"`{name}`" in text and hashlib.sha256((RESEARCH / name).read_bytes()).hexdigest() in text, name
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not here")
+def test_the_page_never_makes_up_a_missing_number(tmp_path: Path) -> None:
+    """No forecast, no quote worth a buy, too few days: the page must say nothing, not zero."""
+    shutil.copy(RESEARCH / "page/calc.js", tmp_path / "calc.mjs")
+    (tmp_path / "run.mjs").write_text("""
+import {cases, compare, money, days, trade} from './calc.mjs';
+const S = {open: [0, 900, 1800], y: [1, 0, 1], groups: {}, marks: {10: {n: [6000, null, 4000], o: [null, 5000, 5000], k: [5000, 5000, 5000], b: [4900, 4900, 9900], a: [5100, 5100, 10000]}}};
+const r = cases(S, 10), q = {y: 1, a: .6, b: .58};
+console.log(JSON.stringify({n: r.length, old: r.map(x => x.o), pair: compare(r, 'o').n, none: compare([], 'o'), few: days(r, x => [1, 1], s => s[0] / s[1]), nobuy: money([], 'n').trades,
+  free: trade(.99, {y: 1, a: 1, b: .99}), cap: [trade(.9, q) && 1, trade(.9, q, .5)], loss: trade(.9, {y: 0, a: .6, b: .58}).net}));""")
+    js = json.loads(subprocess.run(["node", str(tmp_path / "run.mjs")], capture_output=True, text=True, check=True).stdout)
+    assert js["n"] == 2 and js["old"] == [None, 0.5] and js["pair"] == 1
+    assert js["none"] is None and js["few"] is None and js["nobuy"] == 0 and js["free"] is None
+    assert js["cap"] == [1, None]
+    assert js["loss"] == pytest.approx(-0.6 - 0.07 * 0.6 * 0.4)
+
+
+def test_the_fifty_cent_rule_leaves_out_dearer_buys() -> None:
+    p, bid, ask, y = np.array([0.9, 0.7, 0.2]), np.array([0.58, 0.48, 0.55]), np.array([0.60, 0.50, 0.57]), np.array([1, 0, 0])
+    r = money.trades(p, bid, ask, y, cap=0.50)
+    assert r["ok"].tolist() == [False, True, True] and r["side"].tolist() == [0, 1, -1]

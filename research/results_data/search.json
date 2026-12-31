@@ -1,0 +1,1375 @@
+[
+{
+"kind": "gbm",
+"rounds": 50,
+"lr": 0.02,
+"leaves": 15,
+"mdl": 200,
+"ff": 0.5,
+"families": [
+"other_coins",
+"futures",
+"regime"
+],
+"brier": 0.18774432578067032,
+"acc": 0.715244322092223,
+"diff_vs_kalshi_x1e4": 0.79,
+"folds": [
+4.5,
+1.8,
+-1.9,
+-1.2
+]
+},
+{
+"kind": "gbm",
+"rounds": 100,
+"lr": 0.04,
+"leaves": 3,
+"mdl": 800,
+"ff": 0.5,
+"families": [
+"order_flow",
+"book",
+"kalshi_moves",
+"other_coins",
+"distance"
+],
+"brier": 0.18778781183684076,
+"acc": 0.7124053682037165,
+"diff_vs_kalshi_x1e4": 1.23,
+"folds": [
+7.3,
+1.9,
+0.2,
+-4.5
+]
+},
+{
+"kind": "gbm",
+"rounds": 400,
+"lr": 0.01,
+"leaves": 3,
+"mdl": 100,
+"ff": 0.8,
+"families": [
+"order_flow",
+"book",
+"kalshi_moves",
+"other_coins",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.1876865679335999,
+"acc": 0.7137818306951136,
+"diff_vs_kalshi_x1e4": 0.19,
+"folds": [
+7.2,
+-1.5,
+0.2,
+-5.1
+]
+},
+{
+"kind": "gbm",
+"rounds": 250,
+"lr": 0.04,
+"leaves": 7,
+"mdl": 100,
+"ff": 0.8,
+"families": [
+"order_flow",
+"book",
+"kalshi_moves",
+"futures",
+"trend",
+"earlier_windows"
+],
+"brier": 0.18966165090430123,
+"acc": 0.7077598072952512,
+"diff_vs_kalshi_x1e4": 20.04,
+"folds": [
+39.4,
+29.2,
+3.8,
+7.8
+]
+},
+{
+"kind": "gbm",
+"rounds": 100,
+"lr": 0.01,
+"leaves": 5,
+"mdl": 800,
+"ff": 0.5,
+"families": [
+"order_flow",
+"book",
+"kalshi_moves",
+"futures",
+"trend",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18760401593948015,
+"acc": 0.7140399174122505,
+"diff_vs_kalshi_x1e4": -0.62,
+"folds": [
+4.2,
+-0.6,
+-3.2,
+-2.9
+]
+},
+{
+"kind": "gbm",
+"rounds": 100,
+"lr": 0.04,
+"leaves": 3,
+"mdl": 200,
+"ff": 0.8,
+"families": [
+"book",
+"trend",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.1875567080248215,
+"acc": 0.7107708189951824,
+"diff_vs_kalshi_x1e4": -1.07,
+"folds": [
+4.6,
+1.5,
+-6.4,
+-4.0
+]
+},
+{
+"kind": "gbm",
+"rounds": 400,
+"lr": 0.02,
+"leaves": 5,
+"mdl": 100,
+"ff": 0.5,
+"families": [
+"order_flow",
+"kalshi_moves",
+"trend"
+],
+"brier": 0.1880060461993674,
+"acc": 0.7100825877494839,
+"diff_vs_kalshi_x1e4": 3.47,
+"folds": [
+13.1,
+11.2,
+-4.4,
+-6.0
+]
+},
+{
+"kind": "gbm",
+"rounds": 50,
+"lr": 0.04,
+"leaves": 3,
+"mdl": 800,
+"ff": 0.8,
+"families": [
+"book",
+"kalshi_moves",
+"trend",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18745626146113797,
+"acc": 0.7128355127322781,
+"diff_vs_kalshi_x1e4": -2.11,
+"folds": [
+5.1,
+-4.4,
+-2.8,
+-6.3
+]
+},
+{
+"kind": "gbm",
+"rounds": 50,
+"lr": 0.02,
+"leaves": 7,
+"mdl": 200,
+"ff": 0.3,
+"families": [
+"order_flow",
+"book",
+"kalshi_moves",
+"futures",
+"trend",
+"regime",
+"earlier_windows"
+],
+"brier": 0.1875424766761957,
+"acc": 0.7138678596008259,
+"diff_vs_kalshi_x1e4": -1.24,
+"folds": [
+4.1,
+-1.9,
+-2.4,
+-4.7
+]
+},
+{
+"kind": "gbm",
+"rounds": 150,
+"lr": 0.02,
+"leaves": 15,
+"mdl": 200,
+"ff": 0.3,
+"families": [
+"book",
+"kalshi_moves",
+"futures",
+"trend",
+"distance"
+],
+"brier": 0.1876271735739642,
+"acc": 0.7099965588437716,
+"diff_vs_kalshi_x1e4": -0.36,
+"folds": [
+6.4,
+3.3,
+-6.8,
+-4.3
+]
+},
+{
+"kind": "gbm",
+"rounds": 50,
+"lr": 0.04,
+"leaves": 3,
+"mdl": 100,
+"ff": 0.3,
+"families": [
+"kalshi_moves",
+"other_coins",
+"trend",
+"distance"
+],
+"brier": 0.18736653442354742,
+"acc": 0.7131796283551273,
+"diff_vs_kalshi_x1e4": -3.01,
+"folds": [
+-0.5,
+-4.1,
+-2.4,
+-5.0
+]
+},
+{
+"kind": "gbm",
+"rounds": 50,
+"lr": 0.01,
+"leaves": 15,
+"mdl": 100,
+"ff": 0.5,
+"families": [
+"order_flow",
+"book",
+"kalshi_moves",
+"futures",
+"trend",
+"regime",
+"distance"
+],
+"brier": 0.18752588511479817,
+"acc": 0.7141259463179629,
+"diff_vs_kalshi_x1e4": -1.4,
+"folds": [
+3.9,
+-1.4,
+-3.2,
+-4.9
+]
+},
+{
+"kind": "gbm",
+"rounds": 100,
+"lr": 0.02,
+"leaves": 3,
+"mdl": 400,
+"ff": 0.5,
+"families": [
+"order_flow",
+"other_coins",
+"futures",
+"regime",
+"distance"
+],
+"brier": 0.18780487885979327,
+"acc": 0.7130075705437027,
+"diff_vs_kalshi_x1e4": 1.4,
+"folds": [
+6.8,
+2.7,
+-1.2,
+-2.7
+]
+},
+{
+"kind": "gbm",
+"rounds": 400,
+"lr": 0.01,
+"leaves": 3,
+"mdl": 200,
+"ff": 0.3,
+"families": [
+"order_flow",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.1878696749733625,
+"acc": 0.7123193392980042,
+"diff_vs_kalshi_x1e4": 2.05,
+"folds": [
+10.8,
+3.9,
+-2.1,
+-4.4
+]
+},
+{
+"kind": "gbm",
+"rounds": 250,
+"lr": 0.02,
+"leaves": 3,
+"mdl": 400,
+"ff": 0.5,
+"families": [
+"kalshi_moves",
+"futures",
+"trend",
+"earlier_windows"
+],
+"brier": 0.1873821342808774,
+"acc": 0.7099105299380591,
+"diff_vs_kalshi_x1e4": -2.85,
+"folds": [
+3.3,
+-4.0,
+-5.3,
+-5.4
+]
+},
+{
+"kind": "gbm",
+"rounds": 250,
+"lr": 0.04,
+"leaves": 15,
+"mdl": 800,
+"ff": 0.5,
+"families": [
+"order_flow",
+"book",
+"kalshi_moves",
+"regime"
+],
+"brier": 0.18898347045826705,
+"acc": 0.7094803854094975,
+"diff_vs_kalshi_x1e4": 13.23,
+"folds": [
+14.6,
+20.3,
+11.1,
+7.0
+]
+},
+{
+"kind": "gbm",
+"rounds": 100,
+"lr": 0.02,
+"leaves": 3,
+"mdl": 100,
+"ff": 0.3,
+"families": [
+"book",
+"kalshi_moves",
+"other_coins",
+"futures",
+"trend",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18747688530370002,
+"acc": 0.7136958017894013,
+"diff_vs_kalshi_x1e4": -1.91,
+"folds": [
+3.6,
+-3.7,
+-3.6,
+-3.8
+]
+},
+{
+"kind": "gbm",
+"rounds": 250,
+"lr": 0.02,
+"leaves": 3,
+"mdl": 100,
+"ff": 0.8,
+"families": [
+"order_flow",
+"book",
+"other_coins",
+"earlier_windows",
+"distance"
+],
+"brier": 0.1880045752756772,
+"acc": 0.7144700619408121,
+"diff_vs_kalshi_x1e4": 3.38,
+"folds": [
+12.2,
+2.6,
+-2.1,
+0.7
+]
+},
+{
+"kind": "gbm",
+"rounds": 250,
+"lr": 0.04,
+"leaves": 5,
+"mdl": 800,
+"ff": 0.3,
+"families": [
+"kalshi_moves",
+"other_coins",
+"futures",
+"trend",
+"distance"
+],
+"brier": 0.18785678939129405,
+"acc": 0.7109428768066071,
+"diff_vs_kalshi_x1e4": 1.92,
+"folds": [
+7.8,
+3.9,
+-7.6,
+3.5
+]
+},
+{
+"kind": "gbm",
+"rounds": 50,
+"lr": 0.04,
+"leaves": 15,
+"mdl": 400,
+"ff": 0.8,
+"families": [
+"kalshi_moves",
+"other_coins",
+"regime"
+],
+"brier": 0.18761297700810803,
+"acc": 0.7140399174122505,
+"diff_vs_kalshi_x1e4": -0.55,
+"folds": [
+1.7,
+-3.0,
+3.5,
+-4.4
+]
+},
+{
+"kind": "gbm",
+"rounds": 250,
+"lr": 0.04,
+"leaves": 15,
+"mdl": 200,
+"ff": 0.3,
+"families": [
+"order_flow",
+"futures",
+"trend",
+"earlier_windows",
+"distance"
+],
+"brier": 0.19060586808119495,
+"acc": 0.7062973158981418,
+"diff_vs_kalshi_x1e4": 29.54,
+"folds": [
+39.6,
+47.4,
+6.3,
+24.8
+]
+},
+{
+"kind": "gbm",
+"rounds": 100,
+"lr": 0.02,
+"leaves": 7,
+"mdl": 200,
+"ff": 0.3,
+"families": [
+"order_flow",
+"kalshi_moves",
+"other_coins",
+"futures",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18773902229697692,
+"acc": 0.7124053682037165,
+"diff_vs_kalshi_x1e4": 0.72,
+"folds": [
+8.4,
+-0.3,
+-2.0,
+-3.1
+]
+},
+{
+"kind": "gbm",
+"rounds": 400,
+"lr": 0.01,
+"leaves": 7,
+"mdl": 100,
+"ff": 0.8,
+"families": [
+"order_flow",
+"book",
+"kalshi_moves",
+"other_coins",
+"trend",
+"regime",
+"earlier_windows"
+],
+"brier": 0.18780070708829621,
+"acc": 0.7109428768066071,
+"diff_vs_kalshi_x1e4": 1.36,
+"folds": [
+10.5,
+3.1,
+-6.3,
+-1.9
+]
+},
+{
+"kind": "gbm",
+"rounds": 50,
+"lr": 0.04,
+"leaves": 5,
+"mdl": 200,
+"ff": 0.8,
+"families": [
+"order_flow",
+"kalshi_moves",
+"other_coins",
+"regime",
+"earlier_windows"
+],
+"brier": 0.18765848924700307,
+"acc": 0.7131796283551273,
+"diff_vs_kalshi_x1e4": -0.09,
+"folds": [
+9.6,
+-2.6,
+-2.0,
+-5.4
+]
+},
+{
+"kind": "gbm",
+"rounds": 400,
+"lr": 0.01,
+"leaves": 5,
+"mdl": 200,
+"ff": 0.8,
+"families": [
+"order_flow",
+"trend",
+"regime",
+"earlier_windows"
+],
+"brier": 0.18787112451969537,
+"acc": 0.7105987611837578,
+"diff_vs_kalshi_x1e4": 2.11,
+"folds": [
+9.3,
+9.2,
+-6.8,
+-3.3
+]
+},
+{
+"kind": "gbm",
+"rounds": 150,
+"lr": 0.04,
+"leaves": 15,
+"mdl": 100,
+"ff": 0.8,
+"families": [
+"kalshi_moves",
+"other_coins"
+],
+"brier": 0.1893238372861108,
+"acc": 0.709050240880936,
+"diff_vs_kalshi_x1e4": 16.56,
+"folds": [
+32.2,
+13.5,
+10.0,
+10.5
+]
+},
+{
+"kind": "gbm",
+"rounds": 150,
+"lr": 0.01,
+"leaves": 5,
+"mdl": 800,
+"ff": 0.5,
+"families": [
+"order_flow",
+"kalshi_moves",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18766811353002358,
+"acc": 0.7132656572608397,
+"diff_vs_kalshi_x1e4": 0.03,
+"folds": [
+6.5,
+0.6,
+-1.5,
+-5.5
+]
+},
+{
+"kind": "gbm",
+"rounds": 150,
+"lr": 0.04,
+"leaves": 15,
+"mdl": 100,
+"ff": 0.3,
+"families": [
+"order_flow",
+"book",
+"other_coins",
+"regime",
+"earlier_windows"
+],
+"brier": 0.18919521621622348,
+"acc": 0.7088781830695113,
+"diff_vs_kalshi_x1e4": 15.3,
+"folds": [
+40.5,
+15.1,
+3.5,
+2.1
+]
+},
+{
+"kind": "gbm",
+"rounds": 400,
+"lr": 0.02,
+"leaves": 15,
+"mdl": 800,
+"ff": 0.8,
+"families": [
+"other_coins",
+"futures",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.1884248598524109,
+"acc": 0.708534067446662,
+"diff_vs_kalshi_x1e4": 7.58,
+"folds": [
+13.2,
+7.1,
+3.8,
+6.1
+]
+},
+{
+"kind": "gbm",
+"rounds": 50,
+"lr": 0.01,
+"leaves": 5,
+"mdl": 400,
+"ff": 0.3,
+"families": [
+"book",
+"other_coins",
+"futures",
+"trend",
+"regime",
+"earlier_windows"
+],
+"brier": 0.18761292906877952,
+"acc": 0.7154163799036476,
+"diff_vs_kalshi_x1e4": -0.54,
+"folds": [
+3.4,
+-0.8,
+-2.1,
+-2.7
+]
+},
+{
+"kind": "gbm",
+"rounds": 400,
+"lr": 0.01,
+"leaves": 3,
+"mdl": 100,
+"ff": 0.5,
+"families": [
+"other_coins",
+"futures",
+"trend",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18752058422557494,
+"acc": 0.7099105299380591,
+"diff_vs_kalshi_x1e4": -1.46,
+"folds": [
+3.5,
+-1.7,
+-6.0,
+-1.6
+]
+},
+{
+"kind": "gbm",
+"rounds": 400,
+"lr": 0.04,
+"leaves": 5,
+"mdl": 800,
+"ff": 0.8,
+"families": [
+"order_flow",
+"book",
+"other_coins",
+"futures",
+"trend",
+"regime",
+"distance"
+],
+"brier": 0.18944531129356615,
+"acc": 0.7089642119752236,
+"diff_vs_kalshi_x1e4": 17.89,
+"folds": [
+23.0,
+31.1,
+1.3,
+16.2
+]
+},
+{
+"kind": "gbm",
+"rounds": 250,
+"lr": 0.02,
+"leaves": 5,
+"mdl": 200,
+"ff": 0.5,
+"families": [
+"book",
+"kalshi_moves",
+"other_coins",
+"regime",
+"distance"
+],
+"brier": 0.18785969389547827,
+"acc": 0.7132656572608397,
+"diff_vs_kalshi_x1e4": 1.91,
+"folds": [
+7.6,
+-1.4,
+2.3,
+-0.9
+]
+},
+{
+"kind": "gbm",
+"rounds": 400,
+"lr": 0.04,
+"leaves": 15,
+"mdl": 800,
+"ff": 0.8,
+"families": [
+"order_flow",
+"book",
+"kalshi_moves",
+"other_coins",
+"futures",
+"trend"
+],
+"brier": 0.18929261409196224,
+"acc": 0.7079318651066758,
+"diff_vs_kalshi_x1e4": 16.28,
+"folds": [
+25.4,
+19.7,
+-1.6,
+21.6
+]
+},
+{
+"kind": "gbm",
+"rounds": 400,
+"lr": 0.01,
+"leaves": 15,
+"mdl": 800,
+"ff": 0.5,
+"families": [
+"other_coins",
+"futures",
+"regime",
+"distance"
+],
+"brier": 0.18798235123406298,
+"acc": 0.7109428768066071,
+"diff_vs_kalshi_x1e4": 3.17,
+"folds": [
+6.3,
+4.6,
+1.4,
+0.3
+]
+},
+{
+"kind": "gbm",
+"rounds": 50,
+"lr": 0.04,
+"leaves": 15,
+"mdl": 100,
+"ff": 0.5,
+"families": [
+"order_flow",
+"book",
+"other_coins",
+"trend"
+],
+"brier": 0.18795343796577388,
+"acc": 0.7102546455609084,
+"diff_vs_kalshi_x1e4": 2.92,
+"folds": [
+9.5,
+8.9,
+-10.2,
+3.6
+]
+},
+{
+"kind": "gbm",
+"rounds": 250,
+"lr": 0.04,
+"leaves": 15,
+"mdl": 100,
+"ff": 0.5,
+"families": [
+"order_flow",
+"other_coins",
+"trend",
+"regime",
+"distance"
+],
+"brier": 0.19045722693409237,
+"acc": 0.7045767377838954,
+"diff_vs_kalshi_x1e4": 28.01,
+"folds": [
+45.6,
+40.0,
+6.1,
+20.3
+]
+},
+{
+"kind": "gbm",
+"rounds": 400,
+"lr": 0.02,
+"leaves": 3,
+"mdl": 800,
+"ff": 0.5,
+"families": [
+"order_flow",
+"book",
+"other_coins",
+"trend",
+"regime",
+"earlier_windows"
+],
+"brier": 0.18806759366099307,
+"acc": 0.7109428768066071,
+"diff_vs_kalshi_x1e4": 4.06,
+"folds": [
+15.5,
+9.8,
+-9.4,
+0.3
+]
+},
+{
+"kind": "gbm",
+"rounds": 400,
+"lr": 0.04,
+"leaves": 15,
+"mdl": 400,
+"ff": 0.3,
+"families": [
+"book",
+"kalshi_moves",
+"other_coins",
+"futures",
+"trend",
+"earlier_windows",
+"distance"
+],
+"brier": 0.190012956986278,
+"acc": 0.7057811424638678,
+"diff_vs_kalshi_x1e4": 23.44,
+"folds": [
+32.8,
+20.8,
+16.8,
+23.3
+]
+},
+{
+"kind": "gbm",
+"rounds": 150,
+"lr": 0.01,
+"leaves": 7,
+"mdl": 800,
+"ff": 0.5,
+"families": [
+"book",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18770838728096034,
+"acc": 0.7142119752236752,
+"diff_vs_kalshi_x1e4": 0.41,
+"folds": [
+7.5,
+-0.8,
+-1.4,
+-3.5
+]
+},
+{
+"kind": "ridge",
+"C": 0.007353339494658751,
+"families": [
+"book",
+"kalshi_moves",
+"futures",
+"earlier_windows"
+],
+"brier": 0.188296069900528,
+"acc": 0.711200963523744,
+"diff_vs_kalshi_x1e4": 6.29,
+"folds": [
+20.0,
+2.5,
+11.0,
+-8.4
+]
+},
+{
+"kind": "ridge",
+"C": 0.0001372646796997844,
+"families": [
+"order_flow",
+"kalshi_moves",
+"other_coins",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.1954201196479985,
+"acc": 0.7116311080523056,
+"diff_vs_kalshi_x1e4": 77.88,
+"folds": [
+132.3,
+109.4,
+56.7,
+13.1
+]
+},
+{
+"kind": "ridge",
+"C": 0.0014810446120491416,
+"families": [
+"order_flow",
+"book",
+"other_coins",
+"futures",
+"trend",
+"regime"
+],
+"brier": 0.18877041090577526,
+"acc": 0.7084480385409497,
+"diff_vs_kalshi_x1e4": 11.22,
+"folds": [
+28.4,
+29.4,
+-0.1,
+-12.8
+]
+},
+{
+"kind": "ridge",
+"C": 0.0032251876106635683,
+"families": [
+"order_flow",
+"kalshi_moves",
+"futures",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.1878762202764652,
+"acc": 0.7130075705437027,
+"diff_vs_kalshi_x1e4": 2.15,
+"folds": [
+13.2,
+6.1,
+2.8,
+-13.4
+]
+},
+{
+"kind": "ridge",
+"C": 0.004797008531982486,
+"families": [
+"kalshi_moves",
+"futures",
+"trend",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18797907358470664,
+"acc": 0.7123193392980042,
+"diff_vs_kalshi_x1e4": 3.15,
+"folds": [
+14.8,
+3.5,
+4.8,
+-10.5
+]
+},
+{
+"kind": "ridge",
+"C": 0.06700621481274796,
+"families": [
+"book",
+"futures",
+"trend",
+"earlier_windows"
+],
+"brier": 0.18811403405999308,
+"acc": 0.7134377150722643,
+"diff_vs_kalshi_x1e4": 4.45,
+"folds": [
+20.4,
+0.3,
+-1.2,
+-1.7
+]
+},
+{
+"kind": "ridge",
+"C": 0.0032098891610098444,
+"families": [
+"book",
+"kalshi_moves",
+"other_coins",
+"trend",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18762237687612895,
+"acc": 0.7135237439779766,
+"diff_vs_kalshi_x1e4": -0.41,
+"folds": [
+9.6,
+1.5,
+0.5,
+-13.1
+]
+},
+{
+"kind": "ridge",
+"C": 0.0010598625156164447,
+"families": [
+"order_flow",
+"book",
+"futures",
+"trend",
+"regime",
+"distance"
+],
+"brier": 0.18812174370744833,
+"acc": 0.7107708189951824,
+"diff_vs_kalshi_x1e4": 4.69,
+"folds": [
+17.5,
+18.0,
+-0.3,
+-16.4
+]
+},
+{
+"kind": "ridge",
+"C": 0.4928749315453053,
+"families": [
+"futures",
+"trend",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18820624202965133,
+"acc": 0.7129215416379904,
+"diff_vs_kalshi_x1e4": 5.39,
+"folds": [
+25.0,
+3.1,
+-3.2,
+-3.3
+]
+},
+{
+"kind": "ridge",
+"C": 0.005825440625580948,
+"families": [
+"book",
+"kalshi_moves",
+"other_coins",
+"futures",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18806157071073995,
+"acc": 0.71068479008947,
+"diff_vs_kalshi_x1e4": 3.99,
+"folds": [
+16.7,
+5.4,
+7.4,
+-13.6
+]
+},
+{
+"kind": "ridge",
+"C": 0.007895726576631594,
+"families": [
+"order_flow",
+"book",
+"kalshi_moves",
+"other_coins",
+"trend",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18755633509960035,
+"acc": 0.7129215416379904,
+"diff_vs_kalshi_x1e4": -1.08,
+"folds": [
+6.4,
+1.4,
+-7.1,
+-5.0
+]
+},
+{
+"kind": "ridge",
+"C": 0.18508945233862642,
+"families": [
+"order_flow",
+"futures",
+"distance"
+],
+"brier": 0.1879404664266505,
+"acc": 0.7080178940123881,
+"diff_vs_kalshi_x1e4": 2.76,
+"folds": [
+19.2,
+3.9,
+-4.3,
+-7.8
+]
+},
+{
+"kind": "ridge",
+"C": 0.6507647816709187,
+"families": [
+"book",
+"kalshi_moves",
+"other_coins"
+],
+"brier": 0.1874884665112598,
+"acc": 0.7127494838265658,
+"diff_vs_kalshi_x1e4": -1.77,
+"folds": [
+2.8,
+-2.5,
+3.7,
+-11.0
+]
+},
+{
+"kind": "ridge",
+"C": 0.051715667433311886,
+"families": [
+"order_flow",
+"other_coins",
+"futures",
+"trend",
+"distance"
+],
+"brier": 0.18796996190453982,
+"acc": 0.7119752236751549,
+"diff_vs_kalshi_x1e4": 3.04,
+"folds": [
+18.4,
+3.1,
+-11.1,
+1.6
+]
+},
+{
+"kind": "ridge",
+"C": 0.25463867270530416,
+"families": [
+"book",
+"kalshi_moves",
+"other_coins",
+"futures",
+"trend",
+"regime",
+"distance"
+],
+"brier": 0.1883112217976552,
+"acc": 0.7105127322780455,
+"diff_vs_kalshi_x1e4": 6.44,
+"folds": [
+23.8,
+3.6,
+0.5,
+-2.2
+]
+},
+{
+"kind": "ridge",
+"C": 0.3929548489144947,
+"families": [
+"kalshi_moves",
+"other_coins",
+"trend",
+"regime"
+],
+"brier": 0.18762239193636096,
+"acc": 0.7122333103922918,
+"diff_vs_kalshi_x1e4": -0.43,
+"folds": [
+8.7,
+-0.6,
+0.3,
+-10.2
+]
+},
+{
+"kind": "ridge",
+"C": 0.0007073930739948415,
+"families": [
+"order_flow",
+"kalshi_moves",
+"futures",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18886631852414978,
+"acc": 0.7134377150722643,
+"diff_vs_kalshi_x1e4": 12.12,
+"folds": [
+29.3,
+23.7,
+8.4,
+-12.9
+]
+},
+{
+"kind": "ridge",
+"C": 0.015860401692455225,
+"families": [
+"book",
+"kalshi_moves",
+"trend",
+"earlier_windows"
+],
+"brier": 0.18758355959505463,
+"acc": 0.714986235375086,
+"diff_vs_kalshi_x1e4": -0.82,
+"folds": [
+6.5,
+-1.9,
+2.9,
+-10.7
+]
+},
+{
+"kind": "ridge",
+"C": 0.0014851133770838584,
+"families": [
+"other_coins",
+"regime",
+"earlier_windows"
+],
+"brier": 0.1895585737162311,
+"acc": 0.711200963523744,
+"diff_vs_kalshi_x1e4": 19.09,
+"folds": [
+40.6,
+34.6,
+13.1,
+-11.9
+]
+},
+{
+"kind": "ridge",
+"C": 0.07151573135477506,
+"families": [
+"order_flow",
+"kalshi_moves",
+"other_coins",
+"trend",
+"regime",
+"earlier_windows",
+"distance"
+],
+"brier": 0.18771716027563584,
+"acc": 0.7126634549208534,
+"diff_vs_kalshi_x1e4": 0.55,
+"folds": [
+9.1,
+4.6,
+-7.1,
+-4.4
+]
+}
+]
