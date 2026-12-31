@@ -64,3 +64,22 @@ Same rule as R1 to R7 for R8: error below blend-1 and below Kalshi's price with 
 R9: cents a contract of the kept buys against the skipped ones, whole 95% range above zero, on the May to August buys of strategy two (910 at 50 cents or less, and 2,214 at any price). One look each.
 **Expected:** R8 changes right calls by less than 0.2 in 100. Candle setups move the odds by 2 to 5 points on their own, but Kalshi's price already holds most of it. R9: no difference that can be shown.
 No setting is changed after seeing a result. If something passes, it goes into the forecast before that is fixed for the count; the used-up months are not touched.
+
+## R10, added Dec 31, 12:16 PM Central, before any of it was run
+The owner, 12:11 PM: "We should always be following the market. It's like the only reason we bet against it is to scalp it."
+Strategy two at 50 cents or less buys mostly the side the market does not favor. So its buys are split in two, and each half is judged on its own.
+
+**Forecast:** the file the bot loads (learned on Mar 18 to Aug 31 2026), not learned again. **Looks:** 10 minutes left, then 7. One buy a window. A side must be worth 2 cents more than ask plus fee.
+- **A, with the market:** the side Kalshi's price favors (middle of bid and ask above 50 cents), ask at most 80 cents. Held to the end.
+- **B, against the market:** the other side, ask at most 50 cents. Three ways out: B0 held to the end; B1 a scalp: at once an offer to sell 10 cents higher, and if nobody takes it, sold at the
+  buyer's price with 2 minutes left, whatever that is; B2 the same offer, but held to the end if nobody takes it. The offer counts as taken only when a later minute's best buyer was at least 1 cent above it. No fee on the offer, the usual fee on the late sale.
+
+**Judge:** Bitcoin windows closing Dec 10 2025 to Mar 18 2026 (about 8,600). The forecast never learned from them and this rule was never scored on them. They lie before the months it learned from, so this shows whether the lead holds elsewhere, not whether it holds next month.
+R5 used them to learn, but its scores were on May to August only. May to August is shown beside it, but the price limit was looked at there before (80 cents or less +3.4, 50 or less +1.3), so it decides nothing.
+- A at or below zero, or its range wholly below +1 cent: dropped. Whole range above zero: "held on windows it never saw", still paper only and still to be counted on new windows. Else: not shown.
+- B1 or B2 enters the rule only if its own range is above zero, or if it beats B0 with the whole range and is itself above zero. Else there are no bets against the market in the new version at all, because the owner wants them only as a scalp.
+- Shown beside it, not rules: paid one minute later, gap of at most 2 cents, months.
+
+**Expected:** A 0 to +3 cents. B0 -2 to +2. The scalps 1 to 2 cents worse than holding: about 4,000 kinds of early sale were tried before and none beat holding.
+A costs more than 50 cents by its nature. The bot's limit of 50 cents is the owner's rule and stays until they change it.
+The other half of the idea (waiting for a dip on the 1 and 3 minute charts, then buying the favorite) belongs to the owner's paper calls and is tested there, not here.
