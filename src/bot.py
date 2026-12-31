@@ -19,9 +19,10 @@ from src.data.binance_feed import BinanceFeed
 from src.data.binance_futures_feed import BinanceFuturesFeed
 from src.data.chainlink_feed import ChainlinkFeed
 from src.data.time_profile import TimeProfiler
+from src.data.coinbase_hour import last_hour
 from src.data.data_hub import DataHub
 from src.data.database import Database
-from src.data.kalshi_auth import KalshiAuth
+from src.data.kalshi_auth import KalshiAuth, NoKey
 from src.data.kalshi_client import KalshiRestClient
 from src.data.kalshi_ws import KalshiWebSocket
 from src.data.market_scanner import MarketScanner
@@ -93,7 +94,9 @@ class TradingBot:
         self._pending_settlements: dict[str, asyncio.Task] = {}
 
         # Data layer
-        self._auth = KalshiAuth(
+        if settings.kalshi.public_data_only and settings.mode == "live":
+            raise ValueError("Live mode needs a Kalshi key: turn kalshi.public_data_only off")
+        self._auth = NoKey() if settings.kalshi.public_data_only else KalshiAuth(
             settings.kalshi.api_key_id,
             settings.kalshi.private_key_path,
         )
@@ -486,6 +489,9 @@ class TradingBot:
                     self._time_profile_refresh_loop(), name="time_profile_refresh"
                 )
             )
+
+        if self._value_hold is not None:
+            tasks.append(asyncio.create_task(self._load_last_hour(), name="last_hour"))
 
         # Wait until shutdown signal
         await asyncio.gather(*tasks)
@@ -1216,6 +1222,17 @@ class TradingBot:
                         self._cycle_count, "trade",
                         f"RESTING: {final_count}x {signal_item.side.upper()} @ {signal_item.suggested_price_dollars}, edge={signal_item.net_edge:.4f}",
                     )
+
+    async def _load_last_hour(self) -> None:
+        """Strategy two's prices from before the start. Without them it waits an hour."""
+        symbol = self._settings.kalshi.assets[0].primary_symbol
+        try:
+            trades = await last_hour(symbol, self._value_hold.prices.KEEP + 60)
+        except Exception:
+            logger.warning("last_hour_failed", symbol=symbol, exc_info=True)
+            return
+        self._value_hold.prices.fill(trades)
+        logger.info("last_hour_loaded", symbol=symbol, trades=len(trades))
 
     async def _value_hold_signals(
         self, asset_symbol: str, snapshot: MarketSnapshot, combiner: SignalCombiner
@@ -2045,6 +2062,8 @@ class TradingBot:
         old_mode = self._settings.mode
         if self._value_hold is not None:
             return {"error": "Strategy two runs in paper mode only", "mode": old_mode}
+        if isinstance(self._auth, NoKey):
+            return {"error": "This bot runs without a Kalshi key: paper only", "mode": old_mode}
 
         # Load appropriate settings file
         config_path = LIVE_SETTINGS if target_mode == "live" else PAPER_SETTINGS

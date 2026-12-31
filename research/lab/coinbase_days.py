@@ -41,6 +41,16 @@ def when(x: dict) -> float:
     return datetime.fromisoformat(x["time"].replace("Z", "+00:00")).timestamp()
 
 
+def at(trade: int) -> tuple[int, float]:
+    return trade, when(get(1, trade + 1)[0])
+
+
+def newest() -> tuple[int, float]:
+    with urllib.request.urlopen(urllib.request.Request(URL.split("&after")[0] % 1, headers={"User-Agent": "candles"}), timeout=20) as r:
+        x = json.load(r)[0]
+    return x["trade_id"], when(x)
+
+
 def first_id(t: float, known: list) -> int:
     """The newest trade before t. Trade numbers rise one by one."""
     a = max((q for q in known if q[1] < t), key=lambda q: q[1])
@@ -48,7 +58,7 @@ def first_id(t: float, known: list) -> int:
     while b[0] - a[0] > 1:
         f = (t - a[1]) / max(b[1] - a[1], 1e-9)
         i = min(max(int(a[0] + f * (b[0] - a[0])), a[0] + 1), b[0] - 1) if b[0] - a[0] > 2000 else (a[0] + b[0]) // 2
-        q = (i, when(get(1, i + 1)[0]))
+        q = at(i)
         a, b = (q, b) if q[1] < t else (a, q)
     return a[0]
 

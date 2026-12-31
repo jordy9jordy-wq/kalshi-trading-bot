@@ -9,6 +9,13 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, padding, rsa
 
 
+class NoKey:
+    """Stands in for the key when only public market data is read: signs nothing."""
+
+    def get_headers(self, method: str, path: str) -> dict[str, str]:
+        return {}
+
+
 class KalshiAuth:
     """Generates RSA-PSS signatures for Kalshi API requests.
 

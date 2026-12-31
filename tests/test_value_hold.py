@@ -207,10 +207,19 @@ def test_settings_file():
         assert load_settings(other).strategy.profile == "classic"
 
 
+def test_prices_from_before_the_start_do_not_replace_live_ones():
+    p = v.SecondPrices()
+    tick = lambda s, price: PriceTick(  # noqa: E731
+        price=Decimal(price), volume=Decimal(1), timestamp=datetime.fromtimestamp(s, timezone.utc)
+    )
+    p.add(tick(OPEN + 5, "101"))
+    p.fill([tick(OPEN + 5.5, "99"), tick(OPEN + 4.9, "98"), tick(OPEN + 4.1, "97")])
+    assert list(p.closes(OPEN + 6, 2)) == [98, 101]  # the last trade of each second
+
+
 def _bot(tmp_path, monkeypatch, mode: str = "paper"):
     from src import bot as bot_module
 
-    monkeypatch.setattr(bot_module, "KalshiAuth", MagicMock())
     settings = load_settings(FILE)
     settings.mode = mode
     settings.database.path = str(tmp_path / "bot.db")
@@ -219,8 +228,23 @@ def _bot(tmp_path, monkeypatch, mode: str = "paper"):
 
 
 def test_live_mode_is_refused(tmp_path, monkeypatch):
-    with pytest.raises(ValueError, match="paper mode only"):
+    with pytest.raises(ValueError, match="needs a Kalshi key"):
         _bot(tmp_path, monkeypatch, "live")
+    monkeypatch.setattr("src.bot.KalshiAuth", MagicMock())
+    settings = load_settings(FILE)
+    settings.mode, settings.kalshi.public_data_only = "live", False
+    from src.bot import TradingBot
+
+    with pytest.raises(ValueError, match="paper mode only"):
+        TradingBot(settings)
+
+
+async def test_it_holds_no_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("KALSHI_API_KEY_ID", "someone's key")
+    b = _bot(tmp_path, monkeypatch)
+    assert b._auth.get_headers("POST", "/trade-api/v2/portfolio/orders") == {}
+    await b._kalshi_ws.connect()  # the socket needs a key, so it stays off
+    assert b._kalshi_ws._task is None
 
 
 async def test_no_switch_to_live(tmp_path, monkeypatch):

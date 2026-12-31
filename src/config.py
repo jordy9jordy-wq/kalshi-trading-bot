@@ -33,6 +33,9 @@ class KalshiConfig(SettingsModel):
     series_ticker: str = "KXBTC15M"
     rate_limit_ms: int = 100
     assets: list[AssetConfig] = []
+    # Read public market data without a key (paper only). The bot then holds no key at
+    # all, so it cannot place an order. Books come over REST: the socket needs a key.
+    public_data_only: bool = False
 
     @property
     def base_url(self) -> str:

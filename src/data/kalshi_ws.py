@@ -13,7 +13,7 @@ import websockets
 from websockets.exceptions import ConnectionClosed
 
 from src.config import KalshiConfig
-from src.data.kalshi_auth import KalshiAuth
+from src.data.kalshi_auth import KalshiAuth, NoKey
 
 logger = structlog.get_logger()
 
@@ -52,6 +52,9 @@ class KalshiWebSocket:
 
     async def connect(self) -> None:
         """Establish authenticated WebSocket connection and start message loop."""
+        if isinstance(self._auth, NoKey):
+            logger.info("kalshi_ws_off_without_key")
+            return
         self._running = True
         try:
             await self._connect_ws()

@@ -51,6 +51,11 @@ class SecondPrices:
             floor = max(self._last) - self.KEEP
             self._last = {s: p for s, p in self._last.items() if s >= floor}
 
+    def fill(self, newest_first: list[PriceTick]) -> None:
+        """Older trades, fetched at start. Seconds the live feed already has are kept."""
+        for tick in newest_first:
+            self._last.setdefault(int(tick.timestamp.timestamp()), float(tick.price))
+
     def closes(self, until: int, count: int) -> np.ndarray | None:
         """Prices of the ``count`` seconds before ``until``; a quiet second keeps the last price.
 

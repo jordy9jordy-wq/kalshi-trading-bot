@@ -99,14 +99,19 @@ def short(x: object) -> object:
     return {k: short(v) for k, v in x.items()} if isinstance(x, dict) else [short(v) for v in x] if isinstance(x, list) else float(f"{x:.8g}") if isinstance(x, float) else x
 
 
+def write(name: str, minutes: dict, learned_on: str = "windows closing Mar 18 to Aug 31 2026") -> None:
+    """The file the bot loads: what each part learned, 10 and 7 minutes left."""
+    M = {str(m): dict(windows=k["n_train"], parts=[{c: p[c] for c in ("cols", "mean", "scale", "coef", "intercept")} for p in k["parts"]]) for m, k in minutes.items()}
+    FORECAST.write_text(json.dumps(short(dict(name=name, learned_on=learned_on, rules="research/strategy_two.md", minutes_left=M)), indent=1) + "\n")
+
+
 def export() -> None:
-    """The version the bot loads: V1, learned on every window that closed up to Aug 31 2026."""
+    """V1, learned on every window that closed up to Aug 31 2026."""
     M = {}
     for m in LOOKS:
         d = data.load(m)
-        k = fit(d["X"], d["y"], d["names"], False)
-        M[str(m)] = dict(windows=k["n_train"], parts=[{c: p[c] for c in ("cols", "mean", "scale", "coef", "intercept")} for p in k["parts"]])
-    FORECAST.write_text(json.dumps(short(dict(name="live-1", learned_on="windows closing Mar 18 to Aug 31 2026", rules="research/strategy_two.md", minutes_left=M)), indent=1) + "\n")
+        M[m] = fit(d["X"], d["y"], d["names"], False)
+    write("live-1", M)
 
 
 if __name__ == "__main__":

@@ -95,8 +95,7 @@ def export() -> None:
     M = {}
     for m in live.LOOKS:
         d, k, C = load(m)
-        f = live.fit(C, d["y"][k], live.LIVE, False)
-        M[str(m)] = dict(windows=f["n_train"], parts=[{c: p[c] for c in ("cols", "mean", "scale", "coef", "intercept")} for p in f["parts"]])
+        M[m] = live.fit(C, d["y"][k], live.LIVE, False)
     live.write("live-1, taught on Coinbase", M)
 
 

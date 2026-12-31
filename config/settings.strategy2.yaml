@@ -5,11 +5,12 @@
 #   .venv/bin/kalshi-bot --dry-run -c config/settings.strategy2.yaml
 #
 # It keeps its own database, log and dashboard port, so it can run beside the old
-# strategy (config/settings.yaml). It refuses to start in live mode. It needs an hour
-# of prices before its first trade.
+# strategy (config/settings.yaml). It refuses to start in live mode. The hour of prices
+# it needs is fetched from Coinbase at the start.
 mode: paper
 
 kalshi:
+  public_data_only: true          # no key: it cannot place an order
   rate_limit_ms: 100
   assets:
     - series_ticker: "KXBTC15M"
