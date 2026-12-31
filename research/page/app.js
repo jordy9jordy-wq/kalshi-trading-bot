@@ -45,9 +45,9 @@ function strategy() {
     point('words', 'What it does', 'One buy, held to the end', 'Paper only, switched off.')) : three(...older);
   return [top3,
   w ? pic('With the market, or against it', 'Cents a contract after fees. The bar is the 95% range: when it crosses the line, it can be luck. The number of buys is in brackets.', draw(x => forest(x, { rows: M.marketRows(P.market), fmt: v => sg(v, 1, '\u00a2'), left: 'loses', right: 'makes money', col: innerWidth >= 700 ? 400 : 200, name: 'cents a contract with and against the market' }))) : pic('The same windows, updated and old', ...same),
-  w && row('The two halves of it', 'with the market carries it', () => M.market(P.market, P.checks)),
+  w && row('Every way we tried, and the prices really paid', 'only the favorite held up', () => M.market(P.market, P.checks)),
   w && row('Updated and old, on the same windows', `${c1(t.cents_per_trade)} against ${c1(o.cents_per_trade)}`, () => [three(...older), card('The same windows, at 50\u00a2 or less', ...same)]),
-  row('What it does, step by step', 'two looks, one buy, held', () => M.steps()),
+  row('What it does, step by step', 'two looks, one buy, held', () => M.steps(P.now)),
   row('Is it better than the old one?', b[1] > 0 ? 'yes, shown' : b[2] < 0 ? 'no, worse' : 'ahead, not shown', () => M.better(P)),
   row(`All ${N(r.trades)} buys, May to August`, `won ${pc(r.won)}, needed ${pc(r.needed)}`, () => M.allBuys(P)),
   row('What your 50\u00a2 limit does', top ? `at 80\u00a2 or less: ${c1(top.cents_per_trade)}, a lead` : '', () => M.caps(P)),

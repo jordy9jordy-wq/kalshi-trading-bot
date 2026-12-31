@@ -104,3 +104,31 @@ So the new version makes no bets against the market. May to August, where the pr
 - *On the price the bot sees:* fed with Coinbase instead of Binance on 28 days, 93 buys instead of 227 (+3.3, -5.6 to +10.9), only 69 of them the same. Too few to say more; it is why the forecast is being taught again on Coinbase.
 
 Honest size for new windows: +1 to +4 cents. **A lead to be counted, not proof.** The windows of Dec 10 to Mar 18 are used up for this rule now.
+
+## Results of R8 and R9 (Dec 31, 3:45 PM Central)
+**R8, as advice for the forecast: all three end.** Change against blend-1 on 11,624 windows, error in ten-thousandths, below zero is better.
+
+| Id | Error | Points |
+|---|---|---|
+| R8a, 23 votes of the lab's chart strategies | +0.07 (-0.94 to +1.11) | -0.09 |
+| R8b, votes of the 40 candle setups on four charts | +0.15 (-0.43 to +0.75) | -0.01 |
+| R8c, votes of the 16 books' setups | -0.07 (-1.10 to +0.95) | -0.09 |
+
+Two of the 187 book setups (Angell's two trends, lag-one correlation) looked at a candle after the decision second. The check caught them and they do not vote.
+
+**R9, as a filter for the buys.** Kept buys against skipped ones, cents a contract, 12 looks:
+- 910 buys at 50 cents or less: none of the six shows anything (-4.2 to +2.9, every range across zero).
+- 2,214 buys at any price: the chart strategies and the books show nothing. **The candle setups do:** skip a buy when they point the other way, +5.6 on 1,358 kept, +0.1 on 856 skipped, difference +5.5 (+1.9 to +9.3);
+  buy only when they agree, +4.6 (+1.4 to +7.8). This passes the line written above, just, after 12 looks.
+- Seen beside it, not a judge: on the 990 buys of Kalshi's favorite at 80 cents or less the same skip gives +7.9 on 748 kept and -0.5 on 242 skipped, +8.5 (+1.7 to +15.5).
+
+A warning: candles and Kalshi's favorite mostly point the same way, so part of the difference may be "with the market" once more. The second line of numbers says it is not all of it.
+
+## R9b, added Dec 31, 3:46 PM Central, before it was run
+The candle filter goes to the winter windows (Dec 10 to Mar 18), where neither it nor its votes were ever scored. **Rule:** of the 381 buys of R10's rule A, skip those where the sum of the candle votes (40 setups, 1, 3, 5 and 15 minute charts,
+the same sum as in R8b, 10 minutes before the close) points the other way. Nothing is tuned.
+- Kept against skipped, whole 95% range above zero: it goes into the rule.
+- Difference above zero, range across zero: not in the rule, counted silently beside it on new windows.
+- Difference at or below zero: dropped.
+
+**Expected:** +2 to +5 cents, range across zero, because only about 90 buys will be skipped. A range of about 10 cents to each side cannot show much.

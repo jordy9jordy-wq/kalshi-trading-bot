@@ -88,6 +88,17 @@ def test() -> None:
                 s = money.summary(money.trades(z[c], z["bid"], z["ask"], z["y"], margin=0.02, cap=cap), z["T"])
                 R[m][f"money {c}, {name}"] = {x: s.get(x) for x in ("trades", "won", "needed", "cents_per_trade", "cents_per_trade_range")}
                 print(m, c, name, s.get("trades"), round(s.get("cents_per_trade", 0), 2), np.round(s.get("cents_per_trade_range", [0, 0]), 2))
+    from .r10_market import buys, held, score  # the main rule since Dec 31, 3:30 PM: Kalshi's favorite at 80 cents or less, 10 then 7 minutes left
+
+    for c in ("V1", "binance"):
+
+        def seen(m: int, c: str = c) -> dict:
+            z = np.load(DATA / f"out/taught_walk_{m}.npz")
+            return {k: z[k] for k in ("tick", "T", "bid", "ask", "y")} | dict(p=z[c], close=z["T"] + 60 * m)
+
+        r = buys(seen, True, 0.80)
+        s = R[f"favorite {c}"] = score(held(r), r)
+        print(c, "favorite at 80 cents or less:", s["buys"], round(s["cents"], 2), np.round(s["range"], 2))
     (DATA / "out/taught_test.json").write_text(json.dumps(R, indent=1))
 
 
