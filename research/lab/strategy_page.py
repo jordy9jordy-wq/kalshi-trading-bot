@@ -63,7 +63,7 @@ def votes(tried: dict) -> dict | None:
     r9 = json.loads(f.read_text())
     keys = {"chart strategies": names["R8A"], "candle setups": names["R8B"], "book setups": names["R8C"]}
     rows = lambda b: [dict(name=next(t for k, t in keys.items() if n.startswith(k)), skip="skip" in n, kept=c["kept"]["cents"], kept_buys=c["kept"]["buys"], skipped=c["skipped"]["cents"], skipped_buys=c["skipped"]["buys"], more=c["difference"], range=c["range"]) for n, c in r9[b]["filters"].items() if "range" in c]  # noqa: E731
-    return dict(windows=tried["R8A"]["windows"], advice=[dict(name=t, error=tried[k]["error_e4"], range=tried[k]["error_range_95"], points=tried[k]["points"]) for k, t in names.items()], filter={b: rows(b) for b in r9})
+    return dict(windows=tried["R8A"]["windows"], advice=[dict(name=t, error=tried[k]["error_e4"], range=tried[k]["error_range_95"], points=tried[k]["points"]) for k, t in names.items()], filter={b: rows(b) for b in r9}, winter=json.loads((RESEARCH / "results_data/r9b_winter.json").read_text())["skip when against"])
 
 
 if __name__ == "__main__":

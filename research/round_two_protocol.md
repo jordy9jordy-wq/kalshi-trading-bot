@@ -84,7 +84,7 @@ R5 used them to learn, but its scores were on May to August only. May to August 
 A costs more than 50 cents by its nature. The bot's limit of 50 cents is the owner's rule and stays until they change it.
 The other half of the idea (waiting for a dip on the 1 and 3 minute charts, then buying the favorite) belongs to the owner's paper calls and is tested there, not here.
 
-## Result of R10 (Dec 31, 12:18 PM Central; checks finished 3:30 PM)
+## Result of R10 (Dec 31, 12:18 PM Central; checks finished 3:26 PM)
 | Buys on Dec 10 to Mar 18, never seen by the forecast or the rule | Buys | Won | Needed | Cents a contract | Verdict by the rule above |
 |---|---|---|---|---|---|
 | A, with the market, 80 cents or less, held | 381 | 73.2% | 69.2% | **+4.0 (+0.2 to +7.6)** | **held on windows it never saw** |
@@ -105,7 +105,7 @@ So the new version makes no bets against the market. May to August, where the pr
 
 Honest size for new windows: +1 to +4 cents. **A lead to be counted, not proof.** The windows of Dec 10 to Mar 18 are used up for this rule now.
 
-## Results of R8 and R9 (Dec 31, 3:45 PM Central)
+## Results of R8 and R9 (Dec 31, 3:43 PM Central)
 **R8, as advice for the forecast: all three end.** Change against blend-1 on 11,624 windows, error in ten-thousandths, below zero is better.
 
 | Id | Error | Points |
@@ -124,7 +124,7 @@ Two of the 187 book setups (Angell's two trends, lag-one correlation) looked at 
 
 A warning: candles and Kalshi's favorite mostly point the same way, so part of the difference may be "with the market" once more. The second line of numbers says it is not all of it.
 
-## R9b, added Dec 31, 3:46 PM Central, before it was run
+## R9b, added Dec 31, 3:43 PM Central, before it was run (commit 5ec47a6, 3:43:57)
 The candle filter goes to the winter windows (Dec 10 to Mar 18), where neither it nor its votes were ever scored. **Rule:** of the 381 buys of R10's rule A, skip those where the sum of the candle votes (40 setups, 1, 3, 5 and 15 minute charts,
 the same sum as in R8b, 10 minutes before the close) points the other way. Nothing is tuned.
 - Kept against skipped, whole 95% range above zero: it goes into the rule.
@@ -132,3 +132,6 @@ the same sum as in R8b, 10 minutes before the close) points the other way. Nothi
 - Difference at or below zero: dropped.
 
 **Expected:** +2 to +5 cents, range across zero, because only about 90 buys will be skipped. A range of about 10 cents to each side cannot show much.
+
+**Result of R9b (Dec 31, 3:44 PM Central): dropped.** 304 winter buys kept at +3.8, 77 skipped at +4.7: difference -0.8 cents (-13.8 to +11.8). Buying only when the candles agree: -0.7. So the line R9 passed was most likely luck of 12 looks.
+None of the old strategies goes into the updated one, neither as advice nor as a filter. That closes these exact versions, no others.

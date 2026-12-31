@@ -261,6 +261,25 @@ def market_rows() -> list[dict]:
     return out
 
 
+def filter_rows() -> list[dict]:
+    """R9 and R9b: the old strategies' votes as a filter for the buys."""
+    f, g = RESULTS / "r9_filter.json", RESULTS / "r9b_winter.json"
+    if not (f.exists() and g.exists()):
+        return []
+    R, w, out = json.loads(f.read_text()), json.loads(g.read_text()), []
+    say = lambda c: f"kept {c['kept']['buys']} at {c['kept']['cents']:+.1f}, skipped {c['skipped']['buys']} at {c['skipped']['cents']:+.1f}, difference {c['difference']:+.1f} [{c['range'][0]:+.1f}, {c['range'][1]:+.1f}] cents"  # noqa: E731
+    common = dict(handoff_id="round two", hypothesis="buys against the old strategies' votes do worse", source_refs="round_two_protocol.md", minutes_left="10, then 7", in_list=0)
+    for i, name in enumerate(("chart strategies", "candle setups", "book setups"), 1):
+        c = {b: {k: v for k, v in R[b]["filters"].items() if k.startswith(name)} for b in R if R[b]["judged"]}
+        won = any(v["range"][0] > 0 for b in c.values() for v in b.values())
+        out.append(dict(experiment_id=f"R9-{i}", what=f"Skip a buy of strategy two when the {name} point the other way, or buy only when they agree", trials=4, windows=11624, period="May to Aug 2026, each month by a model trained up to a day before it",
+                        result=". ".join(f"{b}, {k.split(', ')[1]}: {say(v)}" for b, x in c.items() for k, v in x.items()), verdict="Passed there, just, after 12 looks; sent to the winter windows (R9-4)" if won else "Not shown either way: it ends here", status="EXPLORATORY",
+                        command="python -m research.lab.r9_filter", artifact="results_data/r9_filter.json", **common))
+    out.append(dict(experiment_id="R9-4", what="The candle filter again, on the 381 winter buys of R10", trials=2, windows=w["all"]["windows"], period="Dec 10 2025 to Mar 18 2026, never used for this filter", result=f"{say(w['skip when against'])}. Only when they agree: {say(w['only when it agrees'])}",
+                    verdict="Dropped: the difference is gone" if w["skip when against"]["difference"] <= 0 else "Not shown", status="REJECTED", command="python -m research.lab.r9_filter winter", artifact="results_data/r9b_winter.json", **common))
+    return out
+
+
 def fidelity() -> str:
     f = RESULTS / "replay_fidelity.json"
     if not f.exists():
@@ -405,7 +424,7 @@ def main() -> None:
     for r in rows:
         r["result"] = words(r)
         r["verdict"], r["status"] = judge(r) if r["experiment_id"] != "E12" else ("Chosen and locked before the unseen windows", "EXPLORATORY")
-    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows() + market_rows()
+    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows() + market_rows() + filter_rows()
     late = after_opening()
     for r in rows:
         if r["experiment_id"] in late:

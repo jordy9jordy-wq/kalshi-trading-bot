@@ -1,6 +1,7 @@
 """Round two, R9: the old strategies' votes as a filter for strategy two (rules in research/round_two_protocol.md, "R8 and R9").
 
     python -m research.lab.r9_filter      # writes results_data/r9_filter.json
+    python -m research.lab.r9_filter winter   # R9b: the candle votes on the winter buys of R10, writes results_data/r9b_winter.json
 
 Three votes, one from each source: the sum of the lab's chart strategies, of the candle setups on four charts, of the books' setups.
 They are taken 10 minutes before the close. A buy made at the second look, with 7 minutes left, gets the same vote: it was known by then.
@@ -10,6 +11,7 @@ Two versions each: skip a buy when the vote points the other way, and buy only w
 from __future__ import annotations
 
 import json
+import sys
 
 import numpy as np
 
@@ -95,5 +97,28 @@ def main() -> None:
     (RESULTS / "r9_filter.json").write_text(json.dumps(out, indent=1) + "\n")
 
 
+def winter() -> None:
+    """R9b. The same votes at the same second, 10 minutes before the close, on the windows of Dec 10 2025 to Mar 18 2026."""
+    from . import r8_candles as c
+    from .r2_r4 import unix
+    from .r10_market import buys, early
+
+    r = buys(early, True, 0.80)
+    c.START = unix(2025, 12, 1)  # history from here on; the first window is of Dec 10
+    p, gap = c.prices()
+    d, V = c.saved()
+    assert (c.votes(p, d["T"].astype(int)) == V).all()  # an earlier start changes none of the votes used in R8 and R9
+    T = r["close"].astype(int) - 60 * PRIMARY
+    assert (T % 900 == 300).all() and T.min() - c.START > 86400
+    sums = c.sums(c.votes(p, T))[:, -1]
+    print("minutes missing", int(gap[: (T.max() - c.START) // 60].sum()))
+    lean = np.sign(sums) * r["side"]
+    out = dict(all=score(held(r), r), **{way: compare(r, keep, r["ok"]) for way, keep in zip(WAYS, (lean >= 0, lean > 0), strict=True)})
+    ok = r["ok"]
+    out["votes"] = {k: int((ok & q).sum()) for k, q in (("against", lean < 0), ("nothing", lean == 0), ("agree", lean > 0))}
+    print(json.dumps(out, indent=1))
+    (RESULTS / "r9b_winter.json").write_text(json.dumps(out, indent=1) + "\n")
+
+
 if __name__ == "__main__":
-    main()
+    winter() if sys.argv[1:] == ["winter"] else main()

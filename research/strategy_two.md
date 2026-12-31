@@ -83,7 +83,7 @@ These are the months on which the recipe and the rule were chosen, so this is no
 - The commands that stop the old bot would have stopped this one too. They now leave it alone.
 - Checked and right: in 345 replayed windows never two buys or two sides, highest price 49 cents, all settled, the old strategy unchanged, and no way for it to send a real order.
 
-## Added on Dec 31, 3:30 PM Central: follow the market
+## Added on Dec 31, 3:29 PM Central: follow the market
 The owner, 12:11 PM: "We should always be following the market. It's like the only reason we bet against it is to scalp it."
 Tested as R10 (`round_two_protocol.md`). Buying only Kalshi's favorite held up on last winter's windows, which the rule never saw; the scalps against it did not. So the rule becomes:
 

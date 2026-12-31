@@ -130,10 +130,11 @@ export function sources() {
 }
 
 // ---- The old strategies asked for advice (R8, R9)
-export const votesShort = V => V.advice.some(a => a.range[1] < 0) ? 'one of them helps' : 'none made it better';
+export const votesShort = V => V.advice.some(a => a.range[1] < 0) || V.winter.range[0] > 0 ? 'one of them helps' : 'none of them helped';
 export function votes(V) {
   const F = V.filter["Kalshi's favorite at 80 cents or less"].filter(r => r.skip);
   return [card('As advice for the forecast', 'Change in the forecast error when it may also listen to them. Right of the line is better. The bar is the 95% range.', draw(x => forest(x, { rows: V.advice.map(a => ({ name: a.name, value: -a.error, range: [-a.range[1], -a.range[0]], strong: false })), fmt: v => sg(v, 1), left: 'worse', right: 'better', col: innerWidth >= 700 ? 260 : 170, name: 'change of the forecast error, better to the right' }))),
     card('As a filter for the buys', "Buys of Kalshi's favorite, May to August, split by whether they pointed the other way.", words(['', 'Not against it', 'Against it', 'Difference'], F.map(r => [r.name, `${c1(r.kept)}, ${N(r.kept_buys)} buys`, `${c1(r.skipped)}, ${N(r.skipped_buys)} buys`, `${sg(r.more, 1)}\u00a2 (${rg(r.range)})`]))),
+    note(`The candle setups looked good here, so they went to the winter windows. There it was gone: ${c1(V.winter.kept.cents)} on ${N(V.winter.kept.buys)} buys kept, ${c1(V.winter.skipped.cents)} on ${N(V.winter.skipped.buys)} skipped. Not used.`),
     note(`${N(V.windows)} windows, each month forecast by a model that knew only earlier months. As trades of their own these strategies had lost; here they only had to advise.`)];
 }

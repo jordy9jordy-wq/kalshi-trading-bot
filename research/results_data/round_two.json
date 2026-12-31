@@ -1314,6 +1314,112 @@
   },
   "verdict": "ends"
  },
+ "R8A": {
+  "note": "Chart strategies of the lab, one vote each",
+  "inputs": [
+   "vote_liquidity_sweep",
+   "vote_fvg",
+   "vote_order_block",
+   "vote_bos",
+   "vote_choch",
+   "vote_volume",
+   "vote_vwap",
+   "vote_value_area",
+   "vote_momentum",
+   "vote_trend",
+   "vote_donchian",
+   "vote_zscore_mr",
+   "vote_atr_regime",
+   "vote_spike",
+   "vote_sweep_fvg",
+   "vote_structure_volume",
+   "vote_va_vwap",
+   "vote_momentum_trend",
+   "vote_breakout_retest",
+   "vote_siren_song",
+   "vote_church_bell",
+   "vote_trend_state",
+   "vote_follow_trend"
+  ],
+  "windows_scored": 11624,
+  "days": 123,
+  "right": {
+   "kalshi": 71.46421197522368,
+   "blend1": 71.39538885065382,
+   "blend1_plus": 71.30075705437027,
+   "price_fv": 71.37818306951135,
+   "price_fv_plus": 71.01686166551961
+  },
+  "full_against_blend1": {
+   "error_e4": 0.06936572052690983,
+   "points": -0.09463179628355127,
+   "error_range_95": [
+    -0.9359874299079404,
+    1.1058881880487703
+   ],
+   "error_range_99.3": [
+    -1.3154945157147488,
+    1.5182229390416149
+   ],
+   "points_range_95": [
+    -0.23968652465258716,
+    0.04329772819986451
+   ],
+   "other_side": 0.006624225739848589
+  },
+  "full_against_kalshi": {
+   "error_e4": -7.009841360061765,
+   "points": -0.16345492085340674,
+   "error_range_95": [
+    -11.771029460350311,
+    -2.208077693573355
+   ],
+   "error_range_99.3": [
+    -13.508671468773297,
+    -0.46429433356984073
+   ],
+   "points_range_95": [
+    -0.5577986694071331,
+    0.2409223885733953
+   ],
+   "other_side": 0.036218169304886444
+  },
+  "small_against_price_fv": {
+   "error_e4": 4.136880503898014,
+   "points": -0.36132140399174123,
+   "error_range_95": [
+    -0.6293056143440185,
+    9.099497134495344
+   ],
+   "error_range_99.3": [
+    -2.3948014228657866,
+    11.003049777950956
+   ],
+   "points_range_95": [
+    -0.6383767994448458,
+    -0.08604352513270667
+   ],
+   "other_side": 0.02632484514796972
+  },
+  "small_against_kalshi": {
+   "error_e4": 0.8680730102844193,
+   "points": -0.4473503097040606,
+   "error_range_95": [
+    -5.312237835453558,
+    7.192059556584348
+   ],
+   "error_range_99.3": [
+    -7.634147336757653,
+    9.622435762928676
+   ],
+   "points_range_95": [
+    -0.7904629075872968,
+    -0.1117388086753319
+   ],
+   "other_side": 0.036132140399174124
+  },
+  "verdict": "ends"
+ },
  "R8B": {
   "note": "40 candle setups on 1, 3, 5 and 15 minute charts, up votes minus down votes, the books' side",
   "inputs": [
@@ -1399,6 +1505,95 @@
     0.2664849988310451
    ],
    "other_side": 0.02873365450791466
+  },
+  "verdict": "ends"
+ },
+ "R8C": {
+  "note": "setups of 16 trading books, votes by family",
+  "inputs": [
+   "books_crabel",
+   "books_elder",
+   "books_nison_williams",
+   "books_others",
+   "books_notes",
+   "books_all"
+  ],
+  "windows_scored": 11624,
+  "days": 123,
+  "right": {
+   "kalshi": 71.46421197522368,
+   "blend1": 71.39538885065382,
+   "blend1_plus": 71.30935994494149,
+   "price_fv": 71.37818306951135,
+   "price_fv_plus": 71.5244322092223
+  },
+  "full_against_blend1": {
+   "error_e4": -0.07078974456443779,
+   "points": -0.08602890571231935,
+   "error_range_95": [
+    -1.103742467807108,
+    0.9519875157086406
+   ],
+   "error_range_99.3": [
+    -1.5134723793711362,
+    1.2839973608474442
+   ],
+   "points_range_95": [
+    -0.26630415175376543,
+    0.09504882053054522
+   ],
+   "other_side": 0.008430832759807294
+  },
+  "full_against_kalshi": {
+   "error_e4": -7.149996825153239,
+   "points": -0.1548520302821748,
+   "error_range_95": [
+    -11.941738669089483,
+    -2.238367055618458
+   ],
+   "error_range_99.3": [
+    -13.875908253509252,
+    -0.6074335164543364
+   ],
+   "points_range_95": [
+    -0.5255947421283709,
+    0.23231901720015244
+   ],
+   "other_side": 0.03716448726772195
+  },
+  "small_against_price_fv": {
+   "error_e4": 0.8325921937246843,
+   "points": 0.14624913971094286,
+   "error_range_95": [
+    -3.370064114806389,
+    4.980802435229319
+   ],
+   "error_range_99.3": [
+    -5.026625286265388,
+    6.485146804152866
+   ],
+   "points_range_95": [
+    -0.17244464016301156,
+    0.47943465501078564
+   ],
+   "other_side": 0.03656228492773572
+  },
+  "small_against_kalshi": {
+   "error_e4": -2.436215299888911,
+   "points": 0.060220233998623536,
+   "error_range_95": [
+    -8.391692316677803,
+    3.3349193019931698
+   ],
+   "error_range_99.3": [
+    -10.412284695567639,
+    5.763915809408762
+   ],
+   "points_range_95": [
+    -0.30904072921482606,
+    0.42782762000092334
+   ],
+   "other_side": 0.04172401927047488
   },
   "verdict": "ends"
  },

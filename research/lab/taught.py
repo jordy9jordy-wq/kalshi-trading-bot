@@ -88,7 +88,7 @@ def test() -> None:
                 s = money.summary(money.trades(z[c], z["bid"], z["ask"], z["y"], margin=0.02, cap=cap), z["T"])
                 R[m][f"money {c}, {name}"] = {x: s.get(x) for x in ("trades", "won", "needed", "cents_per_trade", "cents_per_trade_range")}
                 print(m, c, name, s.get("trades"), round(s.get("cents_per_trade", 0), 2), np.round(s.get("cents_per_trade_range", [0, 0]), 2))
-    from .r10_market import buys, held, score  # the main rule since Dec 31, 3:30 PM: Kalshi's favorite at 80 cents or less, 10 then 7 minutes left
+    from .r10_market import buys, held, score  # the main rule since Dec 31, 3:29 PM: Kalshi's favorite at 80 cents or less, 10 then 7 minutes left
 
     for c in ("V1", "binance"):
 
