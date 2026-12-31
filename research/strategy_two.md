@@ -70,10 +70,15 @@ These are the months on which the recipe and the rule were chosen, so this is no
 - **The old strategy** on the 1,479 windows where it could be replayed, 10 minutes left, its side at 40 to 50 cents when its own signals said something: 122 buys, -6.1 cents (-14.7 to +2.3). Strategy two there: 120 buys, +0.3 (-7.4 to +8.0).
   Better by 0.53 cents a window (-0.40 to +1.47), **not shown**. Never trading would be better by 0.51 (-0.18 to +1.24): nearly all of the gain is the old one's loss. Its smallest edge, quiet hours, path filter, other moments, stops and other bets are not in the replay; with its filters it buys less.
 
-## What three reviewers found (Dec 31, 12:45 PM Central), and what changed
+## What three reviewers found (Dec 31, noon Central), and what changed
 - The bot stopped for the day after about one lost buy (a $20 fall from the day's best). Off now; the $100 daily limit stays.
 - The old strategy had been charged with 106 buys it would not have made. Counted right now; the numbers above are the new ones.
 - Equal dollars and equal contracts were mixed. The plan did not say what happens when nothing is shown. Both are written down above.
 - Trades of the running second were left out, so a jump made the bot see an old price beside a new quote. They count now.
 - A slow computer clock, a missing last result, missing quotes after a pause and a hole in the prices before the open gave a wrong chance without a word. Now the clock is corrected by the exchange's own time, and in the other cases there is no forecast and the log says why.
 - Coinbase's swings look about 10% bigger than Binance's, which pulls the forecast towards the cheap side. That is why it is taught again on Coinbase.
+- When only part of the 40 contracts was on sale, the rest was never bought. It is bought now, as long as the rule still holds.
+- After a restart the bot forgot an open buy and could have bought the same window twice. Open buys are read back from the database at the start.
+- Its loss pause of ten minutes and the old strategy's switches on the dashboard also touched it. It has its own switch now and no pause; the $100 daily limit stays.
+- The commands that stop the old bot would have stopped this one too. They now leave it alone.
+- Checked and right: in 345 replayed windows never two buys or two sides, highest price 49 cents, all settled, the old strategy unchanged, and no way for it to send a real order.

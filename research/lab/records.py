@@ -186,7 +186,16 @@ ROUND_TWO = {  # idea -> (what, why it could help, versions a, b, c)
     "R4": ("A direction model trained on five years of Bitcoin minutes", "100 times more examples for a small effect"),
     "R5": ("More windows, and all moments of a window together", "the same inputs, learned from more cases"),
     "R7": ("Polymarket's price for the same 15 minutes", "two crowds may be right more often than one"),
+    "R8A": ("The lab's chart strategies, as advice", "a strategy that lost as a trade may still correct a chance"),
+    "R8B": ("The 40 candle setups, as advice", "a strategy that lost as a trade may still correct a chance"),
+    "R8C": ("The setups from the 16 books, as advice", "a strategy that lost as a trade may still correct a chance"),
 }
+
+R8 = {"R8A": "r8_lab test", "R8B": "r8_candles test", "R8C": "r8_books test"}
+
+
+def round_two_idea(k: str) -> tuple[str, str]:
+    return ROUND_TWO.get(k) or ROUND_TWO[k[:2]]
 
 
 def round_two_rows() -> list[dict]:
@@ -202,12 +211,12 @@ def round_two_rows() -> list[dict]:
         R = json.loads(kept.read_text())
     out = []
     for k, d in sorted(R.items()):
-        what, why = ROUND_TWO[k[:2]]
+        what, why = round_two_idea(k)
         b, w = d["full_against_blend1"], d["full_against_blend1"]["error_range_95"]
         good, bad = w[1] < 0, w[0] > 0
         out.append(dict(experiment_id=k, handoff_id="round two", what=f"{what}, version {k[2].lower()}: {d['note']}", hypothesis=why, inputs=", ".join(d["inputs"]) if isinstance(d.get("inputs"), list) else "", source_refs="round_two_protocol.md", trials=1, windows=d["windows_scored"],
                         baseline="blend-1", result=f"Error against blend-1 {b['error_e4']:+.2f} [{w[0]:+.2f}, {w[1]:+.2f}], right calls {b['points']:+.2f} points",
-                        verdict="A lead" if good else "Lost: worse with it" if bad else "Not shown either way: it ends here", status="EXPLORATORY" if not bad else "REJECTED", command=f"python -m research.lab.r2_{k[:2].lower()}", artifact="results_data/round_two.json"))
+                        verdict="A lead" if good else "Lost: worse with it" if bad else "Not shown either way: it ends here", status="EXPLORATORY" if not bad else "REJECTED", command=f"python -m research.lab.{R8.get(k) or 'r2_' + k[:2].lower()}", artifact="results_data/round_two.json"))
     return out
 
 

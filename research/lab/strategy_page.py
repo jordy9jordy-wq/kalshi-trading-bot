@@ -12,7 +12,7 @@ import numpy as np
 
 from . import count_two, live, money
 from .paths import RESEARCH
-from .records import ROUND_TWO
+from .records import round_two_idea
 
 KEEP = ("windows", "trades", "won", "needed", "paid", "cents_per_trade", "cents_per_trade_range", "cents_per_window", "total_dollars", "worst_fall_dollars")
 
@@ -41,7 +41,7 @@ def build() -> dict:
         L = list(csv.DictReader(count_two.ROWS.open())) if count_two.ROWS.exists() else []
         R["count"] = dict(since=json.loads(count_two.LOCK.read_text())["locked_at"], windows=len(L), buys={str(round(100 * c)): int(count_two.bets(L, c)["ok"].sum()) if L else 0 for c in (0.50, 0.80)}, first=count_two.FIRST_LOOK, judged=count_two.JUDGED)
     f = RESEARCH / "results_data/round_two.json"
-    R["round_two"] = {k: dict(what=ROUND_TWO[k[:2]][0], note=v["note"], windows=v["windows_scored"], **{c: v["full_against_blend1"][c] for c in ("error_e4", "error_range_95", "points", "points_range_95")}) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
+    R["round_two"] = {k: dict(what=round_two_idea(k)[0], note=v["note"], windows=v["windows_scored"], **{c: v["full_against_blend1"][c] for c in ("error_e4", "error_range_95", "points", "points_range_95")}) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
     R["built"] = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     return R
 

@@ -6,7 +6,8 @@
 Two things to know about that 5.2%. The old bot was **replayed**, because it only ran from Dec 17 2026. And it said exactly 50% in 11.5% of the windows, which counts as YES:
 give it Kalshi's side there and the gain is 1.2% (0.1 to 2.3).
 
-Start with `client_decision_packet.md` (what we found) and the Research page. Nothing here trades, and nothing in `src/` or `config/` was changed.
+Start with `client_decision_packet.md` (what we found) and the Research page. Nothing here trades.
+Round two (Dec 31) also put the findings into a second strategy for the bot: `strategy_two.md`. It is new code in `src/` with its own settings file, it is off, and it can only trade on paper. The old strategy is unchanged.
 
 | File | What it holds |
 |---|---|
