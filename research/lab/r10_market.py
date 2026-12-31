@@ -1,6 +1,6 @@
 """Round two, R10: strategy two split into buys with the market and against it (rules in research/round_two_protocol.md).
 
-    python -m research.lab.r10_market      # writes LAB_DATA/out/r2/R10.json and the buys to R10.npz
+    python -m research.lab.r10_market      # writes results_data/r10_market.json, and the buys to LAB_DATA/out/r2/R10.npz
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import sqlite3
 import numpy as np
 
 from . import live, models, money, stats
-from .paths import DATA
+from .paths import DATA, RESULTS
 
 EARLY = DATA / "r2/r5"  # quotes and inputs of Dec 10 2025 to Mar 18 2026, made by r2_r5
 FROM_HERE = 1773878400  # round one's first window; the early ones close before it
@@ -41,10 +41,10 @@ def later(mark: int) -> dict:
 
 def look(d: dict, with_market: bool, cap: float) -> dict:
     """Which windows are bought at this look, on which side, for how much."""
-    side = np.where((d["bid"] + d["ask"]) / 2 > 0.5, 1, -1) * (1 if with_market else -1)
-    pay = np.where(side == 1, d["ask"], 1 - d["bid"])
+    side = np.where(np.round(d["bid"] + d["ask"] - 1, 6) > 0, 1, -1) * (1 if with_market else -1)
+    pay = np.round(np.where(side == 1, d["ask"], 1 - d["bid"]), 4)
     chance = np.where(side == 1, d["p"], 1 - d["p"])
-    level = (d["bid"] + d["ask"]) / 2 == 0.5  # no favorite: no buy
+    level = np.round(d["bid"] + d["ask"] - 1, 6) == 0  # no favorite: no buy
     ok = ~level & (pay >= 0.01) & (pay <= cap) & (chance - pay - money.fee(pay) > MARGIN)
     return dict(ok=ok, side=side, pay=pay, win=np.where(side == 1, d["y"] == 1, d["y"] == 0), gap=d["ask"] - d["bid"])
 
@@ -153,7 +153,8 @@ def main() -> None:
         Z |= {f"{k}_{s}_{c}": v[c] for s, v in (("A", a), ("B", b)) for c in ("tick", "T", "close", "ok", "side", "pay", "win", "gap")}
         Z |= {f"{k}_A_net": n, f"{k}_B0": m, f"{k}_B1": b1, f"{k}_B2": b2}
     np.savez_compressed(DATA / "out/r2/R10.npz", **Z)
-    (DATA / "out/r2/R10.json").write_text(json.dumps(R, indent=1))
+    for f in (DATA / "out/r2/R10.json", RESULTS / "r10_market.json"):
+        f.write_text(json.dumps(R, indent=1) + "\n")
     print(json.dumps(R, indent=1))
 
 

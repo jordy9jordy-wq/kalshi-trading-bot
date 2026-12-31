@@ -83,3 +83,24 @@ R5 used them to learn, but its scores were on May to August only. May to August 
 **Expected:** A 0 to +3 cents. B0 -2 to +2. The scalps 1 to 2 cents worse than holding: about 4,000 kinds of early sale were tried before and none beat holding.
 A costs more than 50 cents by its nature. The bot's limit of 50 cents is the owner's rule and stays until they change it.
 The other half of the idea (waiting for a dip on the 1 and 3 minute charts, then buying the favorite) belongs to the owner's paper calls and is tested there, not here.
+
+## Result of R10 (Dec 31, 12:18 PM Central; checks finished 3:30 PM)
+| Buys on Dec 10 to Mar 18, never seen by the forecast or the rule | Buys | Won | Needed | Cents a contract | Verdict by the rule above |
+|---|---|---|---|---|---|
+| A, with the market, 80 cents or less, held | 381 | 73.2% | 69.2% | **+4.0 (+0.2 to +7.6)** | **held on windows it never saw** |
+| B0, against it, held | 130 | 43.1% | 36.0% | +7.1 (-0.2 to +14.9) | not shown |
+| B1, against it, scalp, out with 2 minutes left | 130 | | | -2.0 (-5.1 to +1.3) | not shown; May to August -4.9 (-6.0 to -3.9), lost |
+| B2, the same offer, else held | 130 | | | -2.2 | not shown |
+
+So the new version makes no bets against the market. May to August, where the price limit had been looked at: A +5.8 (+3.0 to +8.5) on 990, B0 +1.3 (-1.5 to +4.1) on 910.
+
+**A blind rebuild** from the description alone: 383 buys, +4.1; no look-ahead found; the forecast file gives the same chances as the bot's own code.
+**A second checker tried to break it:**
+- *Prices really paid* (Kalshi's public trades around all 381 buys): the first real buyer after 1, 2, 5, 15 and 30 seconds paid a price that leaves +3.9, +3.8, +3.4, +3.5 and +2.9. In 31 of 100 nobody bought at that price
+  or lower within ten seconds, and only in 32 of 100 did 40 contracts trade there. The winter market was thin. On 69 buys of May to August with trades on file 83 of 100 had room for 40.
+- *Is it just the favorite?* No. Every favorite at 80 cents or less, 10 minutes left, lost 2.4 cents a contract (6,125 windows). Against favorites at the same price and moment the buys are +6.9 better (+3.0 to +10.5).
+- *Other settings:* every margin from 0 to 5 cents and every limit from 65 cents up is above zero (0 cents: +2.7 on 1,347; 3 cents: +8.7 on 227). Up to 60 cents it is zero or below.
+- *What speaks against it:* paid a minute later +1.4 (-2.3 to +4.7). Without the 3 best days +2.4 (-1.5 to +5.9), without the 10 best -1.4. February -1.4. With days cut at midnight Central the range starts at -0.6. Allowing for three rules looked at, -0.6 to +8.6.
+- *On the price the bot sees:* fed with Coinbase instead of Binance on 28 days, 93 buys instead of 227 (+3.3, -5.6 to +10.9), only 69 of them the same. Too few to say more; it is why the forecast is being taught again on Coinbase.
+
+Honest size for new windows: +1 to +4 cents. **A lead to be counted, not proof.** The windows of Dec 10 to Mar 18 are used up for this rule now.

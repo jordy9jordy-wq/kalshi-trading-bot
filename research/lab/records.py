@@ -238,6 +238,29 @@ def strategy_rows() -> list[dict]:
     ]
 
 
+def market_rows() -> list[dict]:
+    """R10: strategy two's buys with the market and against it."""
+    f = RESULTS / "r10_market.json"
+    if not f.exists():
+        return []
+    R, out = json.loads(f.read_text()), []
+    for i, (k, what, why) in enumerate((
+        ("A with the market, held", "Follow the market: Kalshi's favorite at 80 cents or less when the forecast beats price plus fee by 2 cents, held", "the lead above 50 cents holds on windows it never saw"),
+        ("B0 against it, held", "The other half: the side the market does not favor, 50 cents or less, held", "cheap sides are worth more than they cost"),
+        ("B1 against it, scalp, out with 2 minutes left", "Against the market only as a scalp: offered 10 cents higher, out with 2 minutes left", "a quick turn pays"),
+        ("B2 against it, scalp or held", "Against the market as a scalp: offered 10 cents higher, else held", "a quick turn pays"),
+    ), 1):  # fmt: skip
+        new, old = (R[b][k] for b in ("Dec 10 to Mar 18", "May to August"))
+        say = lambda r: f"{r['cents']:+.1f} cents a contract [{r['range'][0]:+.1f}, {r['range'][1]:+.1f}] on {r['buys']} buys, won {r['won']:.1f}%, needed {r['needed']:.1f}%"  # noqa: E731
+        good, bad = new["range"][0] > 0, new["range"][1] < 0
+        more = new.get("more_than_held")
+        out.append(dict(experiment_id=f"R10-{i}", handoff_id="round two", what=what, hypothesis=why, source_refs="round_two_protocol.md", trials=1, windows=new["windows"], minutes_left="10, then 7", period="Dec 10 2025 to Mar 18 2026, never used for this rule",
+                        result=f"{say(new)}. May to August, where the rule was chosen: {say(old)}" + (f". Against holding the same buys {more[0]:+.1f} [{more[1]:+.1f}, {more[2]:+.1f}]" if more else ""),
+                        verdict="Held on windows it never saw. A lead: new windows decide" if good else "Lost" if bad else "Lost against holding" if more and more[2] < 0 else "Not shown either way", status="EXPLORATORY" if good or not more else "REJECTED",
+                        command="python -m research.lab.r10_market", artifact="results_data/r10_market.json", in_list=0))
+    return out
+
+
 def fidelity() -> str:
     f = RESULTS / "replay_fidelity.json"
     if not f.exists():
@@ -382,7 +405,7 @@ def main() -> None:
     for r in rows:
         r["result"] = words(r)
         r["verdict"], r["status"] = judge(r) if r["experiment_id"] != "E12" else ("Chosen and locked before the unseen windows", "EXPLORATORY")
-    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows()
+    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows() + market_rows()
     late = after_opening()
     for r in rows:
         if r["experiment_id"] in late:

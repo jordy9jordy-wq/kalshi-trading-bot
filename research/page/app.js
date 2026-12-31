@@ -2,7 +2,7 @@
 // Reads only the files made by research/lab/export.py and strategy_page.py. Nothing here trades, and what was not measured says so.
 import { compare, right, cases } from './calc.js';
 import { h, lines, forest, hide } from './charts.js';
-import { $, get, S, D, X, load, keep, F, fLong, dstr, tstr, key, pc, sg, N, c1, near, verdict, draw, flush, point, three, pic, note, row, forget, legend, pick, hasOld, added, dollars, NAME, KEY, PERIOD } from './core.js';
+import { $, get, S, D, X, load, keep, F, fLong, dstr, tstr, key, pc, sg, N, c1, near, verdict, draw, flush, point, three, pic, card, note, row, forget, rg, legend, pick, hasOld, added, dollars, NAME, KEY, PERIOD } from './core.js';
 import * as M from './more.js';
 const TABS = { result: 'Result', strategy: 'Strategy', windows: 'Windows', tried: 'Tried' };
 
@@ -34,18 +34,26 @@ function result() {
 function strategy() {
   const P = X.plan; if (!P) return [three(point('words', 'Updated strategy', 'Not measured yet', ''))];
   const r = P.rule, o = P.same.old, t = P.same.two, m = r.cents_per_trade_range, B = added([{ t: P.pair.t, net: P.pair.two }, { t: P.pair.t, net: P.pair.old }]), b = P.same.better, top = P.caps.find(k => k.cap === .8);
-  return [three(
-    point(m[1] < 0 ? 'dn' : '', 'On older windows', c1(r.cents_per_trade), verdict(m, 'a contract, fees paid. New windows decide.', 'a contract, fees paid. It lost.', 'a contract, fees paid. Not shown to make money.'), `${N(r.trades)} buys, May to August 2026\nwon ${pc(r.won)}, needed ${pc(r.needed)}\n95% range ${sg(m[0], 1)} to ${sg(m[1], 1)}\u00a2`),
+  const K = P.market?.['Dec 10 to Mar 18'], w = K?.['A with the market, held'], a = K?.['B1 against it, scalp, out with 2 minutes left'];
+  const older = [point(m[1] < 0 ? 'dn' : '', 'On older windows', c1(r.cents_per_trade), verdict(m, 'a contract, fees paid. New windows decide.', 'a contract, fees paid. It lost.', 'a contract, fees paid. Not shown to make money.'), `${N(r.trades)} buys, May to August 2026\nwon ${pc(r.won)}, needed ${pc(r.needed)}\n95% range ${sg(m[0], 1)} to ${sg(m[1], 1)}\u00a2`),
     point('', 'The old strategy', c1(o.cents_per_trade), `a contract, on ${N(o.trades)} buys.`, `95% range ${sg(o.cents_per_trade_range[0], 1)} to ${sg(o.cents_per_trade_range[1], 1)}\u00a2\nThe updated one on the same windows: ${c1(t.cents_per_trade)}`),
-    point('words', 'What it does', 'One buy, at 50\u00a2 or less', 'Held to the end. Paper only, switched off.')),
-  pic('The same windows, updated and old', `Dollars added up, one contract each time, ${N(o.windows)} windows from May to August. Worked out afterwards, not real money.`, legend(['new', 'Updated'], ['old', 'Old']), draw(x => lines(x, { xs: B.xs, series: [{ key: 'old', name: 'Old', y: B.ys[1] }, { key: 'new', name: 'Updated', y: B.ys[0] }], zero: true, height: x.clientWidth < 600 ? 240 : 320, right: 66, fmtX: v => dstr(v), fmtY: dollars, name: 'dollars added up, updated and old' }))),
+    point('words', 'What it does', 'One buy, at 50\u00a2 or less', 'Held to the end. Paper only, switched off.')];
+  const same = [`Dollars added up, one contract each time, ${N(o.windows)} windows from May to August. Worked out afterwards, not real money.`, legend(['new', 'Updated'], ['old', 'Old']), draw(x => lines(x, { xs: B.xs, series: [{ key: 'old', name: 'Old', y: B.ys[1] }, { key: 'new', name: 'Updated', y: B.ys[0] }], zero: true, height: x.clientWidth < 600 ? 240 : 320, right: 66, fmtX: v => dstr(v), fmtY: dollars, name: 'dollars added up, updated and old' }))];
+  const top3 = w ? three(
+    point(w.range[1] < 0 ? 'dn' : '', 'With the market', c1(w.cents), verdict(w.range, 'a contract on last winter. Not proof yet.', 'a contract. It loses.', 'a contract. That can be luck.'), `${N(w.buys)} buys of Kalshi's favorite, winter windows it had never seen\nwon ${pc(w.won / 100)}, needed ${pc(w.needed / 100)}\n95% range ${rg(w.range)}\u00a2`),
+    point('', 'Against it, as a scalp', c1(a.cents), 'a contract. Holding did better.', `${N(a.buys)} buys, the same windows\n95% range ${rg(a.range)}\u00a2`),
+    point('words', 'What it does', 'One buy, held to the end', 'Paper only, switched off.')) : three(...older);
+  return [top3,
+  w ? pic('With the market, or against it', 'Cents a contract after fees. The bar is the 95% range: when it crosses the line, it can be luck. The number of buys is in brackets.', draw(x => forest(x, { rows: M.marketRows(P.market), fmt: v => sg(v, 1, '\u00a2'), left: 'loses', right: 'makes money', col: innerWidth >= 700 ? 400 : 200, name: 'cents a contract with and against the market' }))) : pic('The same windows, updated and old', ...same),
+  w && row('The two halves of it', 'with the market carries it', () => M.market(P.market, P.checks)),
+  w && row('Updated and old, on the same windows', `${c1(t.cents_per_trade)} against ${c1(o.cents_per_trade)}`, () => [three(...older), card('The same windows, at 50\u00a2 or less', ...same)]),
   row('What it does, step by step', 'two looks, one buy, held', () => M.steps()),
   row('Is it better than the old one?', b[1] > 0 ? 'yes, shown' : b[2] < 0 ? 'no, worse' : 'ahead, not shown', () => M.better(P)),
   row(`All ${N(r.trades)} buys, May to August`, `won ${pc(r.won)}, needed ${pc(r.needed)}`, () => M.allBuys(P)),
   row('What your 50\u00a2 limit does', top ? `at 80\u00a2 or less: ${c1(top.cents_per_trade)}, a lead` : '', () => M.caps(P)),
   P.votes && row('The old strategies, as advice', M.votesShort(P.votes), () => M.votes(P.votes)),
   row('What changed from the old one', 'fewer bets, same size, no early sale', () => M.changed()),
-  row('The count that decides', P.count ? `${N(P.count.buys['50'])} of ${N(P.count.first)} buys` : 'not started', () => M.decides(P)),
+  row('The count that decides', P.count ? `${N(P.count.buys[0])} of ${N(P.count.first)} buys` : 'not started', () => M.decides(P)),
   row('The first, simpler rule', M.simpleShort(), () => M.simple())].filter(Boolean);
 }
 

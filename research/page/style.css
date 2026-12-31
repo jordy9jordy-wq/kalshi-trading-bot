@@ -3,7 +3,7 @@
 [hidden]{display:none!important}h2,p,dl,dd,ul,ol{margin:0}
 #tabs{display:flex;gap:2px}.stackv{display:grid;gap:var(--gap);min-width:0}.stackv>*{min-width:0}#view:focus{outline:none}.foot{padding:6px 8px 20px;font-size:14px}
 .pt .l b{font-weight:750}.pt .v.tight{letter-spacing:-.02em}
-svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--tx2);font:500 13px var(--f)}svg text.s{fill:var(--tx);font-weight:700}svg text.hd{fill:var(--tx);font-weight:700}
+svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--tx2);font:500 13px var(--f)}svg text.s{fill:var(--tx);font-weight:700}svg text.hd{fill:var(--tx);font-weight:700}svg .row text,svg text.hd{paint-order:stroke;stroke:var(--sf);stroke-width:4px;stroke-linejoin:round}
 .ax{stroke:var(--ln);stroke-width:1}.zero{stroke:var(--tx3);stroke-width:1}.ref{stroke:var(--tx2);stroke-width:1.5;stroke-dasharray:6 4}
 .l-new{stroke:var(--new)}.l-old{stroke:var(--old)}.l-ka{stroke:var(--ka)}.l-oth{stroke:var(--other)}[class^=l-]{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
 .d-new{fill:var(--new)}.d-old{fill:var(--old)}.d-ka{fill:var(--ka)}.d-oth{fill:var(--other)}.dot{stroke:var(--sf);stroke-width:2}.hit{fill:transparent}.row:hover .bg,.row:focus .bg{opacity:1}

@@ -82,3 +82,14 @@ These are the months on which the recipe and the rule were chosen, so this is no
 - Its loss pause of ten minutes and the old strategy's switches on the dashboard also touched it. It has its own switch now and no pause; the $100 daily limit stays.
 - The commands that stop the old bot would have stopped this one too. They now leave it alone.
 - Checked and right: in 345 replayed windows never two buys or two sides, highest price 49 cents, all settled, the old strategy unchanged, and no way for it to send a real order.
+
+## Added on Dec 31, 3:30 PM Central: follow the market
+The owner, 12:11 PM: "We should always be following the market. It's like the only reason we bet against it is to scalp it."
+Tested as R10 (`round_two_protocol.md`). Buying only Kalshi's favorite held up on last winter's windows, which the rule never saw; the scalps against it did not. So the rule becomes:
+
+- **Only the side Kalshi's price already favors** (`strategy.value_hold_favorite_only`), at the same two looks, with the same 2 cents of room, held to the end. No bets against the market.
+- **At most 80 cents.** A favorite costs more than 50, so this needs the owner's yes for paper. Until then the setting is off and the limit stays at 50. At 80 cents it buys 25 contracts, so a buy stays at $20 or less.
+- Expect 4 to 8 buys a day.
+
+**The count** (`python -m research.lab.count_two`) follows three rules on the same new windows: the favorite at 80 cents or less (the main one), any side at 50 cents or less, any side at 80 cents or less. What ends it stays as written above, for the main one:
+first look at 300 buys, judged at 1,000. The range is about 5 and 2.7 cents wide to each side then, so 1,000 buys can show an edge of about 3 to 4 cents, and only if it is really there.

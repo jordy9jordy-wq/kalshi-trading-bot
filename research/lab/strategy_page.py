@@ -39,11 +39,27 @@ def build() -> dict:
     R["count"] = None
     if count_two.LOCK.exists():
         L = list(csv.DictReader(count_two.ROWS.open())) if count_two.ROWS.exists() else []
-        R["count"] = dict(since=json.loads(count_two.LOCK.read_text())["locked_at"], windows=len(L), buys={str(round(100 * c)): int(count_two.bets(L, c)["ok"].sum()) if L else 0 for c in (0.50, 0.80)}, first=count_two.FIRST_LOOK, judged=count_two.JUDGED)
+        R["count"] = dict(since=json.loads(count_two.LOCK.read_text())["locked_at"], windows=len(L), buys=[int(count_two.bets(L, c, f)["ok"].sum()) if L else 0 for _, c, f in count_two.RULES], first=count_two.FIRST_LOOK, judged=count_two.JUDGED)
     f = RESEARCH / "results_data/round_two.json"
     R["round_two"] = {k: dict(what=round_two_idea(k)[0], note=v["note"], windows=v["windows_scored"], **{c: v["full_against_blend1"][c] for c in ("error_e4", "error_range_95", "points", "points_range_95")}) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
+    f = RESEARCH / "results_data/r10_market.json"
+    R["market"] = json.loads(f.read_text()) if f.exists() else None  # with the market or against it
+    f = RESEARCH / "results_data/r10_checks.json"
+    R["checks"] = json.loads(f.read_text()) if f.exists() else None  # what the checkers found about it
+    R["votes"] = votes(R["round_two"])
     R["built"] = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     return R
+
+
+def votes(tried: dict) -> dict | None:
+    """The old strategies as advice for the forecast (R8), and as a filter for the buys (R9)."""
+    f, names = RESEARCH / "results_data/r9_filter.json", {"R8A": "Your lab's chart strategies", "R8B": "Your 40 candle setups", "R8C": "The setups from your books"}
+    if not f.exists() or not all(k in tried for k in names):
+        return None
+    r9 = json.loads(f.read_text())
+    keys = {"chart strategies": names["R8A"], "candle setups": names["R8B"], "book setups": names["R8C"]}
+    rows = lambda b: [dict(name=next(t for k, t in keys.items() if n.startswith(k)), skip="skip" in n, kept=c["kept"]["cents"], kept_buys=c["kept"]["buys"], skipped=c["skipped"]["cents"], skipped_buys=c["skipped"]["buys"], more=c["difference"], range=c["range"]) for n, c in r9[b]["filters"].items() if "range" in c]  # noqa: E731
+    return dict(windows=tried["R8A"]["windows"], advice=[dict(name=t, error=tried[k]["error_e4"], range=tried[k]["error_range_95"], points=tried[k]["points"]) for k, t in names.items()], filter={b: rows(b) for b in r9})
 
 
 if __name__ == "__main__":
