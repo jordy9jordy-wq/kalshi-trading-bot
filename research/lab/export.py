@@ -22,6 +22,7 @@ from .saved import saved_forecasts
 
 S0 = 1773532800
 STEP = 20
+WEEK = 604_800  # details lie in files of seven days, named after their first day
 LOG_FROM, LOG_TO = 1797465600, 1798502400  # Dec 17 to 28 2026, the days the bot saved its own forecasts
 WORDS = {
     "k_spread": "Kalshi's spread", "k_hi": "Kalshi's high in the last minute", "k_lo": "Kalshi's low in the last minute",
@@ -181,7 +182,8 @@ def details(tick: str, x: np.ndarray, names: list[str], z: dict, i: int, ridge: 
     return R
 
 
-def days(name: str, out: Path) -> dict:
+def weeks(name: str, by: dict[str, dict]) -> dict:
+    """Adds every window's details to `by`, one entry per seven days. The week of the split holds windows of both periods."""
     kind = "walk" if name == "older" else "unseen"
     z = dict(np.load(DATA / f"out/{kind}_{PRIMARY}.npz"))
     d = data.load(PRIMARY, "older" if name == "older" else "unseen")
@@ -189,7 +191,7 @@ def days(name: str, out: Path) -> dict:
     old = np.load(DATA / "out/old10.npz")
     H, oi = old["hist"], {str(t): k for k, t in enumerate(old["tick"])}
     ridge = load_model(PRIMARY)["parts"][0]
-    M, K, by = market(), {}, {}
+    M, K = market(), {}
     with sqlite3.connect(DATA / "raw/k.db") as q:
         for i, t in enumerate(map(str, z["tick"])):
             j = oi.get(t)
@@ -198,11 +200,8 @@ def days(name: str, out: Path) -> dict:
             rows = {e: (b, a) for e, b, a in q.execute("select end_ts, bc, ac from k where ticker=?", (t,))}
             op = M[t][0]
             r["k"] = [None if e not in rows or None in rows[e] else round((rows[e][0] + rows[e][1]) / 2, 3) for e in range(op + 60, op + 901, 60)]
-            by.setdefault(dt.datetime.fromtimestamp(op, dt.UTC).strftime("%Y-%m-%d"), {})[t] = r
+            by.setdefault(dt.datetime.fromtimestamp(op // WEEK * WEEK, dt.UTC).strftime("%Y-%m-%d"), {})[t] = r
             K[t] = (r.get("why_old"), r["why_new"])
-    (out / "day").mkdir(parents=True, exist_ok=True)
-    for k, v in by.items():
-        (out / "day" / f"{k}.json").write_text(json.dumps(v, separators=(",", ":")))
     return K
 
 
@@ -226,16 +225,20 @@ def main(out: Path) -> None:
              ideas=read(DATA / "ideas.json"), money_older=read(DATA / "money_older.json"), fidelity=read(RESEARCH / "results_data/replay_fidelity.json"),
              labels=list(csv.DictReader((RESEARCH / "label_audit.csv").open()))[-1] if (RESEARCH / "label_audit.csv").exists() else None,
              shadow=read(RESEARCH / "results_data/shadow.json"), followup=read(RESEARCH / "results_data/followup.json"), lead=read(RESEARCH / "results_data/lead.json"), manifest=read(RESEARCH / "baseline_manifest.json"), sources=sources(), scopes=[])
+    by: dict[str, dict] = {}
     for n in ("unseen", "log", "older"):
         r = scope(n)
         if r is None:
             continue
         if n != "log":
-            w = days(n, out)
+            w = weeks(n, by)
             r["why"] = [list(w.get(t, (None, ""))) for t in r["ticks"]]
         (out / f"{n}.json").write_text(json.dumps(r, separators=(",", ":")))
         S["scopes"].append(n)
         print(n, len(r["open"]), "windows", flush=True)
+    (out / "week").mkdir(exist_ok=True)
+    for k, v in by.items():
+        (out / "week" / f"{k}.json").write_text(json.dumps(v, separators=(",", ":")))
     (out / "summary.json").write_text(json.dumps(S, separators=(",", ":"), default=lambda v: None if isinstance(v, float) and math.isnan(v) else v))
 
 
