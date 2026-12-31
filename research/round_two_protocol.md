@@ -65,7 +65,7 @@ R9: cents a contract of the kept buys against the skipped ones, whole 95% range 
 **Expected:** R8 changes right calls by less than 0.2 in 100. Candle setups move the odds by 2 to 5 points on their own, but Kalshi's price already holds most of it. R9: no difference that can be shown.
 No setting is changed after seeing a result. If something passes, it goes into the forecast before that is fixed for the count; the used-up months are not touched.
 
-## R10, added Dec 31, 12:16 PM Central, before any of it was run
+## R10, added Dec 31, 12:14 PM Central, before any of it was run (commit 9f16c90)
 The owner, 12:11 PM: "We should always be following the market. It's like the only reason we bet against it is to scalp it."
 Strategy two at 50 cents or less buys mostly the side the market does not favor. So its buys are split in two, and each half is judged on its own.
 
@@ -84,7 +84,7 @@ R5 used them to learn, but its scores were on May to August only. May to August 
 A costs more than 50 cents by its nature. The bot's limit of 50 cents is the owner's rule and stays until they change it.
 The other half of the idea (waiting for a dip on the 1 and 3 minute charts, then buying the favorite) belongs to the owner's paper calls and is tested there, not here.
 
-## Result of R10 (Dec 31, 12:18 PM Central; checks finished 3:26 PM)
+## Result of R10 (Dec 31, 12:15 PM Central; checks finished 3:26 PM)
 | Buys on Dec 10 to Mar 18, never seen by the forecast or the rule | Buys | Won | Needed | Cents a contract | Verdict by the rule above |
 |---|---|---|---|---|---|
 | A, with the market, 80 cents or less, held | 381 | 73.2% | 69.2% | **+4.0 (+0.2 to +7.6)** | **held on windows it never saw** |
