@@ -258,6 +258,14 @@ def market_rows() -> list[dict]:
                         result=f"{say(new)}. May to August, where the rule was chosen: {say(old)}" + (f". Against holding the same buys {more[0]:+.1f} [{more[1]:+.1f}, {more[2]:+.1f}]" if more else ""),
                         verdict="Held on windows it never saw. A lead: new windows decide" if good else "Lost" if bad else "Lost against holding" if more and more[2] < 0 else "Not shown either way", status="EXPLORATORY" if good or not more else "REJECTED",
                         command="python -m research.lab.r10_market", artifact="results_data/r10_market.json", in_list=0))
+    f = RESULTS / "r11_break_even.json"
+    if f.exists():
+        R = json.loads(f.read_text())
+        say = lambda r: f"{r['cents']:+.1f} cents a contract [{r['range'][0]:+.1f}, {r['range'][1]:+.1f}] on {r['buys']} buys"  # noqa: E731
+        new, old = (R[b]["only the extra buys, room 0 cents"] for b in ("May to August", "Dec 10 to Mar 18"))
+        out.append(dict(experiment_id="R11-1", handoff_id="round two", what="Pay right up to break-even: the extra buys between break-even and 2 cents below it, Kalshi's favorite at 80 cents or less, held", hypothesis="a price just under break-even still pays",
+                        source_refs="round_two_protocol.md", trials=1, windows=new["windows"], minutes_left="10, then 7", period="May to Aug 2026, each month by a model trained up to a day before it", result=f"{say(new)}. Not a judge, Dec 10 to Mar 18: {say(old)}",
+                        verdict="Lost: the 2 cents stay" if new["range"][1] < 0 else "Not shown either way: the 2 cents stay", status="REJECTED", command="python -m research.lab.r10_market even", artifact="results_data/r11_break_even.json", in_list=0))
     return out
 
 

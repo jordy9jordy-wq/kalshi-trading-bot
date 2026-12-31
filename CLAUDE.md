@@ -100,11 +100,11 @@ Per-asset overrides use dicts keyed by asset symbol (e.g., `asset_edge_multiplie
 
 ## Strategy two (paper only, off)
 
-`config/settings.strategy2.yaml` starts the bot with the profile `value_hold`: `src/strategy/value_hold.py` is then the only strategy. It looks once with 10 minutes left and once with 7, buys at most once a window when the forecast in `config/strategy_two_forecast.json` beats price plus fee by 2 cents, never above 50 cents, and holds to settlement. The rule, its results and what ends it are in `research/strategy_two.md`; it is not shown to make money. It refuses live mode, has its own database, log and dashboard port, and reads public data only (`public_data_only`). `python -m research.lab.count_two` scores it on new windows. Do not change the rule or the forecast while that count runs.
+`config/settings.strategy2.yaml` starts the bot with the profile `value_hold`: `src/strategy/value_hold.py` is then the only strategy. It looks once with 10 minutes left and once with 7, buys at most once a window, only the side Kalshi's price favors, when the forecast in `config/strategy_two_forecast.json` beats price plus fee by 2 cents, and holds to settlement. On paper it may pay up to 80 cents (the owner's yes of Dec 31 2026, for this file only). The rule, its results and what ends it are in `research/strategy_two.md`; it is not shown to make money. It refuses live mode, has its own database, log and dashboard port, and reads public data only (`public_data_only`). `python -m research.lab.count_two` scores it on new windows. Do not change the rule or the forecast while that count runs.
 
 ## Entry Price Rule
 
-The owner's rule: **never buy above 50 cents**, any strategy, either side. `risk.max_entry_price` (0.50 in both settings files) is checked by `RiskManager.entry_price_allowed`, which `bot.py` uses to drop signals before sizing and `RiskManager.check` uses again before every order. Do not raise or bypass it without being asked. `strategy.min_entry_price` (0.40) is a separate floor. Tests that need other prices set `max_entry_price=0` in their fixtures.
+The owner's rule: **never buy above 50 cents**, any strategy, either side. `risk.max_entry_price` (0.50 in `settings.yaml` and `settings.live.yaml`; 0.80 only in the paper-only `settings.strategy2.yaml`) is checked by `RiskManager.entry_price_allowed`, which `bot.py` uses to drop signals before sizing and `RiskManager.check` uses again before every order. Do not raise or bypass it without being asked. `strategy.min_entry_price` (0.40) is a separate floor. Tests that need other prices set `max_entry_price=0` in their fixtures.
 
 ## Common Patterns
 

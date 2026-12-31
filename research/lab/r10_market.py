@@ -1,12 +1,14 @@
 """Round two, R10: strategy two split into buys with the market and against it (rules in research/round_two_protocol.md).
 
     python -m research.lab.r10_market      # writes results_data/r10_market.json, and the buys to LAB_DATA/out/r2/R10.npz
+    python -m research.lab.r10_market even # R11: the same buys right up to break-even, writes results_data/r11_break_even.json
 """
 
 from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 
 import numpy as np
 
@@ -39,19 +41,19 @@ def later(mark: int) -> dict:
     return {k: z[k] for k in ("tick", "T", "close", "bid", "ask", "y")} | dict(p=z["V1"])
 
 
-def look(d: dict, with_market: bool, cap: float) -> dict:
+def look(d: dict, with_market: bool, cap: float, room: float = MARGIN) -> dict:
     """Which windows are bought at this look, on which side, for how much."""
     side = np.where(np.round(d["bid"] + d["ask"] - 1, 6) > 0, 1, -1) * (1 if with_market else -1)
     pay = np.round(np.where(side == 1, d["ask"], 1 - d["bid"]), 4)
     chance = np.where(side == 1, d["p"], 1 - d["p"])
     level = np.round(d["bid"] + d["ask"] - 1, 6) == 0  # no favorite: no buy
-    ok = ~level & (pay >= 0.01) & (pay <= cap) & (chance - pay - money.fee(pay) > MARGIN)
+    ok = ~level & (pay >= 0.01) & (pay <= cap) & (chance - pay - money.fee(pay) > room)
     return dict(ok=ok, side=side, pay=pay, win=np.where(side == 1, d["y"] == 1, d["y"] == 0), gap=d["ask"] - d["bid"])
 
 
-def buys(get, with_market: bool, cap: float) -> dict:  # noqa: ANN001
+def buys(get, with_market: bool, cap: float, room: float = MARGIN) -> dict:  # noqa: ANN001
     a, b = get(10), get(7)
-    x, w = look(a, with_market, cap), look(b, with_market, cap)
+    x, w = look(a, with_market, cap, room), look(b, with_market, cap, room)
     at = {t: i for i, t in enumerate(b["tick"])}
     j = np.array([at.get(t, -1) for t in a["tick"]])
     late = ~x["ok"] & (j >= 0) & w["ok"][j]
@@ -133,6 +135,22 @@ def months(net: np.ndarray, r: dict) -> dict:
     return {k: [int((r["ok"] & (m == k)).sum()), 100 * float(net[r["ok"] & (m == k)].mean())] for k in np.unique(m) if (r["ok"] & (m == k)).any()}
 
 
+def even() -> None:
+    """R11: how far below break-even must the price be? The favorite at 80 cents or less. Judged on May to August."""
+    R = {}
+    for block, get in (("May to August", later), ("Dec 10 to Mar 18", early)):
+        base = buys(get, True, 0.80)
+        R[block] = {"room 2 cents": score(held(base), base)}
+        for room, name in ((0.0, "room 0 cents"), (0.01, "room 1 cent"), (0.03, "room 3 cents")):
+            b = buys(get, True, 0.80, room)
+            R[block][name] = score(held(b), b)
+            if room < MARGIN:
+                more = b | dict(ok=b["ok"] & ~base["ok"])
+                R[block][f"only the extra buys, {name}"] = score(held(more), more)
+    (RESULTS / "r11_break_even.json").write_text(json.dumps(R, indent=1) + "\n")
+    print(json.dumps(R, indent=1))
+
+
 def main() -> None:
     R, Z = {}, {}
     for block, get, db in (("Dec 10 to Mar 18", early, EARLY / "raw/k.db"), ("May to August", later, DATA / "raw/k.db")):
@@ -159,4 +177,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    even() if sys.argv[1:] == ["even"] else main()

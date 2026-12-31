@@ -6,11 +6,11 @@ Paper only. The old strategy stays as it is until the owner says otherwise.
 ## The rule
 1. **Bitcoin only, one look with 10 minutes left and, if nothing was bought, one more with 7 minutes left.**
 2. **Buy only when the forecast says a side is worth at least 2 cents more than it costs, fee included.** No opinion, no trade.
-3. **Never above 50 cents** (the owner's rule for the bot).
+3. **Only the side Kalshi's price favors, at 80 cents or less, on paper only.** The first version said never above 50 cents; the owner's yes for paper came on Dec 31, 3:47 PM Central. Real money keeps 50 cents.
 4. **Offer the buyer's price for 5 seconds, then pay the seller's price** if the rule still holds at that price.
 5. **One buy a window.** No adding after a fall, no turning round.
 6. **Hold to the end.** No take-profit, no stop, no sale with 90 seconds left.
-7. **The same number of contracts every time** (40 on paper, at most $20). No bigger bet because the bot feels sure. This said "the same dollars" until a reviewer
+7. **The same number of contracts every time** (25 on paper, 40 in the first version, at most $20 and the fee). No bigger bet because the bot feels sure. This said "the same dollars" until a reviewer
    showed on Dec 31 that the tests count contracts: with equal dollars the very cheap buys weigh far more, and the older result shrinks from +4 to +1.1 cents for each dollar bet (-9.7 to +12.3).
 8. No trade on prices older than 20 seconds. The daily loss limit and the pause after a losing streak stay.
 
@@ -88,8 +88,10 @@ The owner, 12:11 PM: "We should always be following the market. It's like the on
 Tested as R10 (`round_two_protocol.md`). Buying only Kalshi's favorite held up on last winter's windows, which the rule never saw; the scalps against it did not. So the rule becomes:
 
 - **Only the side Kalshi's price already favors** (`strategy.value_hold_favorite_only`), at the same two looks, with the same 2 cents of room, held to the end. No bets against the market.
-- **At most 80 cents.** A favorite costs more than 50, so this needs the owner's yes for paper. Until then the setting is off and the limit stays at 50. At 80 cents it buys 25 contracts, so a buy stays at $20 or less.
+- **At most 80 cents, on paper only.** A favorite costs more than 50, so this needed the owner's yes, which came at 3:47 PM Central. It buys 25 contracts, so a buy stays at $20 or less. Every other settings file keeps 50 cents, and this strategy refuses live mode.
+- **2 cents below break-even.** The owner: "As much as you can until you break even." Break-even is what the forecast says a side is worth, less the fee, so the bot already has such a limit in every window. The buys between break-even and 2 cents below it
+  lost 2.4 cents a contract on May to August (R11) and made 2.1 last winter, not shown. So the 2 cents stay, and buying right up to break-even is counted beside it.
 - Expect 4 to 8 buys a day.
 
-**The count** (`python -m research.lab.count_two`) follows three rules on the same new windows: the favorite at 80 cents or less (the main one), any side at 50 cents or less, any side at 80 cents or less. What ends it stays as written above, for the main one:
+**The count** (`python -m research.lab.count_two`) follows four rules on the same new windows: the favorite at 80 cents or less (the main one), the same right up to break-even, any side at 50 cents or less, any side at 80 cents or less. What ends it stays as written above, for the main one:
 first look at 300 buys, judged at 1,000. The range is about 5 and 2.7 cents wide to each side then, so 1,000 buys can show an edge of about 3 to 4 cents, and only if it is really there.

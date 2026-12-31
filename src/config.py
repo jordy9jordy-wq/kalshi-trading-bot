@@ -78,7 +78,7 @@ class StrategyConfig(SettingsModel):
     # risk.max_entry_price at 0.50 this buys next to nothing
     value_hold_favorite_only: bool = False
     value_hold_wait_seconds: float = 5.0  # Offer the buyer's price this long, then pay the ask
-    value_hold_contracts: int = 40  # The same for every buy, at most $20 under the 50 cent cap
+    value_hold_contracts: int = 40  # The same for every buy: $20 at most under a 50 cent cap
     poll_interval_seconds: float = 4.0
     min_edge_threshold: float = 0.03
     max_edge_threshold: float = 0.25

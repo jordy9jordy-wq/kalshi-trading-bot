@@ -99,19 +99,21 @@ def shadow_index(f: object, start: int) -> None:
     f.write_text(json.dumps(P))
 
 
-# What is counted: name, highest price, only the side Kalshi's price favors. Added Dec 31 2026 (R10 in round_two_protocol.md), before the lock
+# What is counted: name, highest price, only the side Kalshi's price favors, room below break-even. The first is the main one, the others run beside
+# it and decide nothing. Added Dec 31 2026 (R10 and R11 in round_two_protocol.md), before the lock
 RULES = (
-    ("With the market: Kalshi's favorite at 80 cents or less", 0.80, True),
-    ("Either side at 50 cents or less, the first version", 0.50, False),
-    ("Either side at 80 cents or less", 0.80, False),
+    ("With the market: Kalshi's favorite at 80 cents or less", 0.80, True, 0.02),
+    ("The same, right up to break-even", 0.80, True, 0.0),
+    ("Either side at 50 cents or less, the first version", 0.50, False, 0.02),
+    ("Either side at 80 cents or less", 0.80, False, 0.02),
 )
 
 
-def bets(L: list[dict], cap: float | None, favorite_only: bool = False) -> dict:
+def bets(L: list[dict], cap: float | None, favorite_only: bool = False, room: float = 0.02) -> dict:
     """The rule: 10 minutes left, then 7 if nothing was bought."""
     f = lambda k: np.array([float(r[k]) if r.get(k) not in (None, "") else np.nan for r in L])  # noqa: E731
     y = f("settled_yes")
-    a, b = (money.trades(f(f"chance_{m}"), f(f"yes_bid_{m}"), f(f"yes_ask_{m}"), y, margin=0.02, cap=cap and cap + 1e-9) for m in (10, 7))
+    a, b = (money.trades(f(f"chance_{m}"), f(f"yes_bid_{m}"), f(f"yes_ask_{m}"), y, margin=room, cap=cap and cap + 1e-9) for m in (10, 7))
     if favorite_only:
         for r, m in ((a, 10), (b, 7)):
             r["ok"] = r["ok"] & (r["side"] == np.sign(np.round(f(f"yes_bid_{m}") + f(f"yes_ask_{m}") - 1, 6)))
@@ -136,8 +138,8 @@ def report(L: list[dict], since: int) -> str:
     t = np.array([int(r["open_ts"]) for r in L])
     day = dt.datetime.fromtimestamp(since, dt.UTC) - dt.timedelta(hours=6)
     out = ["# Strategy two, the count on new windows", "", f"Locked {day:%b %-d %Y, %-I:%M %p} Central. {len(L):,} windows opened since then. Paper only.", ""]
-    for name, cap, favorite in RULES:
-        b = bets(L, cap, favorite)
+    for name, cap, favorite, room in RULES:
+        b = bets(L, cap, favorite, room)
         n = int(b["ok"].sum())
         line = f"- {name}: {n:,} buys"
         for k, what in ((FIRST_LOOK, "first look"), (JUDGED, "the verdict")):

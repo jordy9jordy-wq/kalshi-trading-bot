@@ -121,6 +121,7 @@ def test_worth_buying(chance, bid, ask, expected):
         (0.40, 0.55, 0.57, None),
         (0.60, 0.49, 0.51, None),  # no favorite
         (0.95, 0.80, 0.82, None),  # above the price limit
+        (0.99, 0.78, 0.80, "yes"),  # at the limit
     ],
 )
 def test_with_the_market_only(chance, bid, ask, expected):
@@ -316,8 +317,8 @@ def test_a_few_lost_buys_do_not_end_the_day():
     risk = RiskManager(load_settings(FILE).risk)
     signal = _at(_strategy(), 598).signals[0]
     for _ in range(4):
-        assert risk.check(signal, 40, Decimal(1000), [], 598).approved
-        risk.record_trade(Decimal("-13"))
+        assert risk.check(signal, 25, Decimal(1000), [], 598).approved
+        risk.record_trade(Decimal("-17"))
 
 
 def test_its_buys_are_held():
@@ -326,11 +327,14 @@ def test_its_buys_are_held():
 
 def test_settings_file():
     s = load_settings(FILE)
-    assert (s.mode, s.strategy.profile, s.risk.max_entry_price) == ("paper", "value_hold", 0.50)
+    assert (s.mode, s.strategy.profile, s.risk.max_entry_price) == ("paper", "value_hold", 0.80)
+    assert s.strategy.value_hold_favorite_only  # 80 cents only with the market, only on paper
+    assert 0.80 * s.strategy.value_hold_contracts <= 20
     assert [a.symbol for a in s.kalshi.assets] == ["BTC"]
     assert s.database.path != load_settings("config/settings.yaml").database.path
     for other in ("config/settings.yaml", "config/settings.live.yaml"):
         assert load_settings(other).strategy.profile == "classic"
+        assert load_settings(other).risk.max_entry_price == 0.50  # the owner's rule
 
 
 def test_prices_from_before_the_start_do_not_replace_live_ones():
@@ -376,13 +380,14 @@ async def test_no_switch_to_live(tmp_path, monkeypatch):
     assert b._settings.mode == "paper"
 
 
-@pytest.mark.parametrize("seller_comes, paid", [(True, "0.40"), (False, "0.42")])
+@pytest.mark.parametrize("seller_comes, paid", [(True, "0.50"), (False, "0.52")])
 async def test_one_window_through_the_bot(tmp_path, monkeypatch, seller_comes, paid):
     """Offer, fill or pay up, no second buy, no sale before the end."""
     b = _bot(tmp_path, monkeypatch)
     await b._db.connect()
     clock = SimpleNamespace(left=598.0)
-    book = {"now": _book()}
+    dear = lambda: _book("0.50", "0.48")  # noqa: E731  YES is the favorite, the forecast says 60
+    book = {"now": dear()}
     b._value_hold._forecast = _strategy(hours=False)._forecast
     b._value_hold.tape = TAPE
     b._dashboard_state.settlement_history["BTC"] = LAST
@@ -404,15 +409,15 @@ async def test_one_window_through_the_bot(tmp_path, monkeypatch, seller_comes, p
         assert b._position_tracker.get_position(TICKER) is None
         assert b._order_manager.has_resting_entry(TICKER, "yes", v.TAG)
         if seller_comes:
-            book["now"] = _book("0.39", "0.60")
+            book["now"] = _book("0.49", "0.50")
         for left in (594, 590, 586, 582, 420, 416, 412, 300, 120):
             clock.left = left
             await b._process_market(market)
             if left == 582:
-                book["now"] = _book()
+                book["now"] = dear()
         pos = b._position_tracker.get_position(TICKER)
         assert (pos.side, pos.avg_entry_price, pos.strategy_tag) == ("yes", Decimal(paid), v.TAG)
-        assert pos.count == 40
+        assert pos.count == 25
         assert not b._order_manager.get_active_orders()
 
         config = b._settings.strategy

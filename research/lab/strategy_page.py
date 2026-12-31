@@ -40,13 +40,15 @@ def build() -> dict:
     R["count"] = None
     if count_two.LOCK.exists():
         L = list(csv.DictReader(count_two.ROWS.open())) if count_two.ROWS.exists() else []
-        R["count"] = dict(since=json.loads(count_two.LOCK.read_text())["locked_at"], windows=len(L), buys=[int(count_two.bets(L, c, f)["ok"].sum()) if L else 0 for _, c, f in count_two.RULES], first=count_two.FIRST_LOOK, judged=count_two.JUDGED)
+        R["count"] = dict(since=json.loads(count_two.LOCK.read_text())["locked_at"], windows=len(L), buys=[int(count_two.bets(L, *how)["ok"].sum()) if L else 0 for _, *how in count_two.RULES], first=count_two.FIRST_LOOK, judged=count_two.JUDGED)
     f = RESEARCH / "results_data/round_two.json"
     R["round_two"] = {k: dict(what=round_two_idea(k)[0], note=v["note"], windows=v["windows_scored"], **{c: v["full_against_blend1"][c] for c in ("error_e4", "error_range_95", "points", "points_range_95")}) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
     f = RESEARCH / "results_data/r10_market.json"
     R["market"] = json.loads(f.read_text()) if f.exists() else None  # with the market or against it
     f = RESEARCH / "results_data/r10_checks.json"
     R["checks"] = json.loads(f.read_text()) if f.exists() else None  # what the checkers found about it
+    f = RESEARCH / "results_data/r11_break_even.json"
+    R["even"] = json.loads(f.read_text()) if f.exists() else None  # right up to break-even
     R["votes"] = votes(R["round_two"])
     y = (RESEARCH.parent / "config/settings.strategy2.yaml").read_text()
     said = lambda k: re.search(rf"^\s*{k}:\s*(\S+)", y, re.M)  # noqa: E731

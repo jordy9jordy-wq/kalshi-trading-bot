@@ -135,3 +135,21 @@ the same sum as in R8b, 10 minutes before the close) points the other way. Nothi
 
 **Result of R9b (Dec 31, 3:44 PM Central): dropped.** 304 winter buys kept at +3.8, 77 skipped at +4.7: difference -0.8 cents (-13.8 to +11.8). Buying only when the candles agree: -0.7. So the line R9 passed was most likely luck of 12 looks.
 None of the old strategies goes into the updated one, neither as advice nor as a filter. That closes these exact versions, no others.
+
+## R11: right up to break-even (rule written Dec 31, 3:49 PM Central, before the run)
+The owner, asked for the highest price: "As much as you can until you break even." On the card they chose 80 cents, paper only.
+The bot already stops at a price per window: what the forecast says the side is worth, less the fee, less 2 cents. Break-even is the same without the 2 cents.
+- **Question:** what do the extra buys bring that lie between break-even and 2 cents below it? Kalshi's favorite at 80 cents or less, 10 then 7 minutes left, held.
+- **Data:** May to August 2026 only, the months where the rule was chosen. The winter windows are used up. So this can only choose, never prove.
+- **Expected:** the extra buys bring about nothing, between -1 and +2 cents, because the forecast is only a little better than the price.
+- **What ends it:** if the extra buys make less than +1 cent, or their 95% range includes zero, the 2 cents stay, and "up to break-even" only runs along in the count as a side line.
+
+**Result of R11 (Dec 31, 3:50 PM Central): the 2 cents stay.** Numbers in `results_data/r11_break_even.json`, cents a contract after fees.
+
+| How far below break-even | May to August | Dec 10 to Mar 18 (used up, not a judge) |
+|---|---|---|
+| 2 cents, the rule | +5.8 (+3.0 to +8.5) on 990 | +4.0 (+0.2 to +7.6) on 381 |
+| right up to break-even | +0.4 (-1.5 to +2.2) on 2,763 | +2.7 (+0.5 to +4.9) on 1,347 |
+| only the extra buys | **-2.4 (-4.3 to -0.4) on 1,773** | +2.1 (-0.4 to +4.8) on 966 |
+
+The two blocks disagree about the extra buys, so buying right up to break-even is counted beside the main rule on new windows and decides nothing there. One cent of room was above zero in both blocks (+3.6 and +4.7), seen after looking: not used.
