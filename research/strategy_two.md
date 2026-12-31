@@ -46,3 +46,10 @@ V1 is taken, because it is a short list of numbers anyone can read, unless V2's 
 ## What ends it
 Counted on new windows only, on paper, beside the old strategy on the same windows. First look at 300 buys: whole range below zero ends it. Judged at 1,000 buys.
 Better than the old strategy means: money per window higher, whole 95% range of the difference above zero. "It makes money" may only be said when its own range is above zero.
+
+## Added on Dec 31, 11:40 AM Central, before looking
+**V1 was taken** (V2's error was not lower with the whole range).
+
+The forecast was taught on Binance's prices, and the bot sees Coinbase's. On the first four days of Coinbase prices, fed through the bot's own code, the two gave nearly the same chance (usually 0.9 points apart),
+but the bot would have bought about half as often again (116 buys against 78). So the same forecast is now taught on Coinbase's own seconds, all of March 18 to August 31, and compared on May to August.
+The Coinbase-taught one goes into the bot when its error on Coinbase's prices is the lower one, both looks together. Money is shown afterwards and decides nothing. The rule stays as it is.
