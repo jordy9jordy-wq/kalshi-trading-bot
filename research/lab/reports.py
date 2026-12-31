@@ -177,7 +177,7 @@ def cases(n: int = 5) -> tuple[list[dict], list[dict]]:
 
 
 def case_table(C: list[dict]) -> str:
-    return "| Opened (Central) | Settled | Old bot | New | Kalshi |\n|---|---|---|---|---|\n" + "\n".join(f"| {c['when']} | {c['was']} | {pct(c['old'], 0)} | {pct(c['new'], 0)} | {pct(c['kalshi'], 0)} |" for c in C)
+    return "| Opened (Central) | Settled | Old bot | New | Kalshi |\n|---|---|---|---|---|\n" + "\n".join(f"| {c['when']} | {c['was']} | " + " | ".join(f"{int(100 * c[k] + 0.5 + 1e-9)}%" for k in ("old", "new", "kalshi")) + " |" for c in C)
 
 
 def holdout_report(R: dict) -> str:

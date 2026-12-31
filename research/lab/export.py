@@ -77,8 +77,18 @@ def ints(a: np.ndarray, k: int = 10_000) -> list:
     return [None if not np.isfinite(v) else k // 2 - 1 if v < 0.5 and round(v * k) >= k // 2 else int(round(v * k)) for v in np.asarray(a, float)]
 
 
+def whole(v: float) -> str:
+    """Whole percent the way the page rounds: 4.5 becomes 5, not 4."""
+    return f"{math.floor(round(100 * v, 6) + 0.5)}%"
+
+
+def fine(a: np.ndarray) -> list:
+    """The same with two decimals. The money rule buys on a hair: four decimals changed 3 of 216 buys."""
+    return [None if not np.isfinite(v) else min(round(v * 10_000, 2), 4999.99) if v < 0.5 else round(v * 10_000, 2) for v in np.asarray(a, float)]
+
+
 def scope(name: str) -> dict | None:
-    """One period as columns. o = old bot, op = its own signals said something, n = new forecast, k = Kalshi's mid, b and a = best YES bid and ask, all in ten-thousandths."""
+    """One period as columns. o = old bot, op = its own signals said something, n = new forecast, k = Kalshi's mid, b and a = best YES bid and ask, all in ten-thousandths, o and n with two more decimals."""
     kind = "walk" if name == "older" else "unseen"
     if not (DATA / f"out/{kind}_{PRIMARY}.npz").exists():
         return None
@@ -99,11 +109,11 @@ def scope(name: str) -> dict | None:
         o = ([saved[m][t][0] if t in saved[m] else np.nan for t in ticks] if saved else
              [po.get(t, np.nan) for t in ticks] if m == PRIMARY else None)
         op = ([int(saved[m][t][0] != 0.5) if t in saved[m] else None for t in ticks] if saved else [own.get(t) for t in ticks] if m == PRIMARY else None)
-        R["marks"][m] = dict(op=op, n=ints(g("p")), k=ints(g("mid")), b=ints(g("bid")), a=ints(g("ask")), o=ints(np.array(o)) if o is not None else None)
+        R["marks"][m] = dict(op=op, n=fine(g("p")), k=ints(g("mid")), b=ints(g("bid")), a=ints(g("ask")), o=fine(np.array(o)) if o is not None else None)
     d = data.load(PRIMARY, "older" if name == "older" else "unseen")
     at = {str(t): k for k, t in enumerate(d["tick"])}
     G = holdout.groups(d, holdout.cuts(data.load(PRIMARY)))
-    j = np.array([at[t] for t in ticks])
+    j = np.array([at[t] for t in ticks], int)
     R["groups"] = {k: dict(names=list(v), of=[int(x) for x in np.select([m[j] for m in v.values()], range(len(v)), -1)]) for k, v in G.items() if k != "Month"}
     R["ticks"] = ticks
     return R
@@ -132,7 +142,7 @@ def details(tick: str, x: np.ndarray, names: list[str], z: dict, i: int, ridge: 
              fv=round(fv, 3), parts=[round(float(q), 3) for q in z["parts"][:, i]] if "parts" in z else None, push=[[n, round(s, 3)] for n, s in top])
     end = "YES" if y else "NO"
     on = "above" if now >= 0 else "below"
-    say = [f"With 10 minutes left Bitcoin was {money(now)} {on} the line and Kalshi put YES at {100 * mid:.0f}%."]
+    say = [f"With 10 minutes left Bitcoin was {money(now)} {on} the line and Kalshi put YES at {whole(mid)}."]
     crossed = (now >= 0) != (y == 1)
     if old:
         s = sorted(zip(inc.SIG, old["s"] * inc.W, strict=True), key=lambda t: -abs(t[1]))[:4]
@@ -140,10 +150,10 @@ def details(tick: str, x: np.ndarray, names: list[str], z: dict, i: int, ridge: 
         lean = OLD[s[0][0]]
         if abs(old["own"] - 0.5) < 0.03:
             say.append("The old bot had no opinion of its own. " + ("It said exactly 50%, which counts as YES." if round(old["p"], 3) == 0.5 else
-                       f"It ended at {100 * old['p']:.0f}%, pulled there by Kalshi's price."))
+                       f"It ended at {whole(old['p'])}, pulled there by Kalshi's price."))
         else:
-            say.append(f"The old bot leaned {'YES' if old['own'] > 0.5 else 'NO'}, mostly on {lean}, and ended at {100 * old['p']:.0f}%.")
-    say.append(f"The new forecast said {100 * p:.0f}%." + (f" It moved off Kalshi's price mostly because of {top[0][0]}." if abs(p - mid) >= 0.01 and top else ""))
+            say.append(f"The old bot leaned {'YES' if old['own'] > 0.5 else 'NO'}, mostly on {lean}, and ended at {whole(old['p'])}.")
+    say.append(f"The new forecast said {whole(p)}." + (f" It moved off Kalshi's price mostly because of {top[0][0]}." if abs(p - mid) >= 0.01 and top else ""))
     m = "" if not (final and strike) else f" by {money(final - strike)}"
     say.append(f"It settled {end}{m}." + (" The price crossed the line after the forecast." if crossed else ""))
     R["say"] = say
