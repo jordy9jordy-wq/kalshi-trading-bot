@@ -24,6 +24,6 @@ Start with `client_decision_packet.md` (what we found) and the Research page. No
 
 Look at the page: `python -m research.lab export research/page/data && python -m http.server -d research/page 8765`, then open http://127.0.0.1:8765.
 That command needs the downloaded market data, which is too big for this repository: set `LAB_DATA` to its folder (default `/home/user/lab`). `data_quality_report.md` says how to
-load it again. Paths that start with `out/` in the lists are inside that folder. The tests run without it.
+load it again. Python 3.13 with numpy 2.5.5, lightgbm 4.7.0, scikit-learn 1.10.0, scipy 1.18.1 and pandas 3.1.2. Paths that start with `out/` in the lists are inside that folder. The tests run without it.
 
 What was **not** done: the old bot's trading strategies (directional, market making) were not taken apart one by one, because nobody saved the order book of every moment. Only its forecast and its 18 signals were.
