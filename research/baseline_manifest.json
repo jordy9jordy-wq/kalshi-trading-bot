@@ -1,6 +1,6 @@
 {
  "frozen_at": "2026-12-31T06:50:38+00:00",
- "protocol_sha256": "5448234bf60ff4c839a03786b6d6f38c2512139a6781990cde4d256dc530f13e",
+ "protocol_sha256": "d97300107b3fa0731b2de820970b0078fd0210252ec764ca3e4ba5b14f1798c6",
  "split": {
   "older_until_close": 1788220800,
   "primary_mark_minutes_left": 10
@@ -28,14 +28,17 @@
   }
  },
  "code": {
+  "research/lab/paths.py": "c4b33cf3377238a2612e072ba597cf7b8c854a6cf3506123a45ff8e2db5b1336",
   "research/lab/models.py": "effd0c14a2ada2a36f84afb67c776c7f52a20a437d9435323fd310ddf7d11fdb",
   "research/lab/data.py": "9b7e8cd5f149bfbd1f8023f382887e3c82f8f64b8aea0f497d02284ebdfe9d8a",
   "research/lab/stats.py": "fbc207905e8ae798a8ae7d6887c6332ad86ae8d0e078d3029aed2bfdae4a1385",
   "research/lab/money.py": "9ec9faaa64495fc4c7446dc2faa29e80c19df1f455636d5ee0798136e1da656d",
   "research/lab/features.py": "6fbdf80db93a1eb1edb3ff48bb933eb145aa5ae48f51658c48e4d4ebcccc366b",
-  "research/lab/incumbent.py": "c54bf93c9c8f346bb299ee9f9d6dc21506b62a515c45159e4c486942ecec7c4a",
-  "research/lab/replay.py": "dbddc66b618f44afb91aa9fd3eadd99ffaf469914bb09643be549fd3bea9d19a",
-  "research/lab/holdout.py": "b5e9c24a457291ed32f51dafc8d68d1f3e11d82fc540e91059672fb17dc52dee"
+  "research/lab/incumbent.py": "d2ac7bedc2a19d308f2167c00c08368d55dfd8de1aaffe6a2c78541447a422c3",
+  "research/lab/replay.py": "aa559e0b50cdb95071492acb55d7d2c7bf48a3b1294421f6daeee2d1483322ce",
+  "research/lab/saved.py": "22a33a9c5f1ae4868b848e3bdc0df73ae5946d0045e8cd23b6d53a3bde40f964",
+  "research/lab/holdout.py": "b235a4bba9bb1d9a4b463609bdf7eb52d145cfaf15590e05515700bdc31ed3df",
+  "research/lab/reports.py": "3051a6e8f9412fc7999da2819867436c454210d1ae0b9a5980d9b5b04c79fb35"
  },
  "data": {
   "ho10.json": "8adcb14cda8b40e676b297a31d21aa7fb1e0ce45d00468827d2e38b2110b888e",
@@ -44,7 +47,15 @@
   "out/feat_7.npz": "0c20636a8f00b4c8a8430018a0dd0694bb3ce2f766118cd48617ddd1df7b9dbc",
   "out/feat_5.npz": "f0fa266bc597252e130869728fd9a25bcc63a053e786dcdbb18d5779901e7f2d",
   "out/feat_3.npz": "48bec904416e89f176cf92d5c7ce861574c64a3ad88bedb49d4977d1d58ae790",
-  "out/feat_1.npz": "f798549f35e0a26cde9f15b21738f07c5a396075680ab6a8365cbeda0c0e13b8"
+  "out/feat_1.npz": "f798549f35e0a26cde9f15b21738f07c5a396075680ab6a8365cbeda0c0e13b8",
+  "out/old10.npz": "c589d31ab3d6c9a4e00936232cde9dd10afa6698272d041efc4f4f52a9da6af1",
+  "raw/k.db": "3670076f098a834941c8106f78305eb095f0577849331e072a4ac19b1f878612"
  },
- "paired_draw": "first 4,000 entries of ho10.json (shuffled with seed 20261231 before any result was read)"
+ "paired_draw": "first 4,000 entries of ho10.json (shuffled with seed 20261231 before any result was read)",
+ "sealed_at": "2026-12-31T08:03:31+00:00",
+ "sealed_note": "Model files and inputs are the ones locked at frozen_at. Test code, old-bot replay, answers and dated notes were locked at sealed_at, before the unseen windows were opened.",
+ "replayed_windows": {
+  "drawn_inside_the_data": 3963,
+  "replayed": 3963
+ }
 }
