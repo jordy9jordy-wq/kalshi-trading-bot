@@ -41,7 +41,7 @@ from src.dashboard.server import DashboardServer, DashboardState
 from src.strategy.averager import Averager
 from src.strategy.edge_detector import EdgeDetector
 from src.strategy.signal_combiner import SignalCombiner
-from src.strategy.value_hold import ValueHold
+from src.strategy.value_hold import TAG, ValueHold
 from src.strategy.wiki_blocklist import WikiBlocklist, load_wiki_blocklist
 
 logger = structlog.get_logger()
@@ -250,6 +250,7 @@ class TradingBot:
                 settled=lambda: self._dashboard_state.settlement_history.get("BTC", []),
             )
             self._feeds["BTC"].on_price(self._value_hold.prices.add)
+            self._dashboard_state.strategy_toggles = {TAG: True}  # none of the others runs
             # Without a key the books come over REST: never reuse one from the cycle before
             self._data_hub.REST_BOOK_TTL_SECONDS = 1.0
 
@@ -427,6 +428,11 @@ class TradingBot:
             await self._dashboard_server.start()
 
         await self._restore_risk_state(self._risk_manager, self._settings.mode)
+        if self._value_hold is not None:
+            # It holds every buy to the end, so a restart often falls inside one
+            for buy in await self._db.get_open_buys(self._settings.mode, TAG):
+                self._position_tracker.restore({**buy, "strategy_tag": TAG})
+                logger.info("open_buy_restored", ticker=buy["ticker"], count=buy["count"])
 
         # Connect data sources
         await self._data_hub.start()
@@ -644,6 +650,8 @@ class TradingBot:
             asset_symbol == "ETH" and ds.eth_disabled
         ):
             return f"{asset_symbol} switched off from dashboard"
+        if self._value_hold is not None and not ds.strategy_toggles.get(TAG, True):
+            return "Strategy two switched off from dashboard"
         return None
 
     async def _process_market(self, market) -> None:
@@ -2084,6 +2092,8 @@ class TradingBot:
                 "mode_switch_config_load_error", target_mode=target_mode,
             )
             return {"error": "Failed to load config", "mode": old_mode}
+        if new_settings.strategy.profile != "classic":
+            return {"error": f"{config_path} is set to strategy two: restart", "mode": old_mode}
 
         # Build new components before mutating state (fail-safe: if creation
         # throws, the bot stays in the old mode with no partial mutation).

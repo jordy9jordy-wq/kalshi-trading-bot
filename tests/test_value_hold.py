@@ -176,6 +176,26 @@ def test_offer_first_then_the_sellers_price():
     assert not _at(s, 588).signals  # one try a look
 
 
+def test_the_rest_is_bought_when_too_few_were_on_sale():
+    s = _strategy()
+    _at(s, 598)
+    assert not _at(s, 596, held=1).signals  # one was sold to us: the offer still has time
+    for held in (1, 30):
+        assert [x.side for x in _at(s, 592 if held == 1 else 589, held=held).signals] == ["yes"]
+    assert not _at(s, 586, held=40).signals
+    t = _strategy()
+    _at(t, 598)
+    assert not _at(t, 592, held=1, book=_book("0.57", "0.41")).signals  # not at any price
+    assert not _at(t, 418, held=1).signals  # and never in the second look
+
+
+def test_a_crossed_book_is_no_quote():
+    s = _strategy()
+    _at(s, 598)
+    step = _at(s, 592, book=_book("0.40", "0.90"))
+    assert step.cancel and not step.signals
+
+
 def test_no_chase_when_the_price_ran_away():
     s = _strategy()
     assert _at(s, 598).signals
@@ -382,3 +402,38 @@ async def test_one_window_through_the_bot(tmp_path, monkeypatch, seller_comes, p
             assert not b._position_tracker.check_pre_expiry_exits(shots)
     finally:
         await b._db.close()
+
+
+async def test_a_buy_is_still_there_after_a_restart(tmp_path, monkeypatch):
+    from src.data.models import CompletedTrade
+
+    b = _bot(tmp_path, monkeypatch)
+    await b._db.connect()
+    row = dict(
+        order_id="1", market_ticker=TICKER, side="yes", action="buy", count=10,
+        price_dollars=Decimal("0.40"), fees_dollars=Decimal("0.05"), pnl_dollars=None,
+        model_probability=0.5, implied_probability=0.4, entry_time=datetime.now(timezone.utc),
+        strategy_tag=v.TAG, mode="paper",
+    )  # fmt: skip
+    try:
+        await b._db.insert_trade(CompletedTrade(**row))
+        await b._db.insert_trade(CompletedTrade(**row | {"count": 30, "price_dollars": Decimal("0.44")}))
+        (buy,) = await b._db.get_open_buys("paper", v.TAG)
+        b._position_tracker.restore({**buy, "strategy_tag": v.TAG})
+        pos = b._position_tracker.get_position(TICKER)
+        assert (pos.side, pos.count, pos.avg_entry_price) == ("yes", 40, Decimal("0.4300"))
+        assert (pos.fees_paid, pos.strategy_tag) == (Decimal("0.1"), v.TAG)
+        assert await b._db.get_open_buys("paper", "directional") == []
+        done = row | {"action": "settle", "pnl_dollars": Decimal("9"), "exit_time": datetime.now(timezone.utc)}
+        await b._db.insert_trade(CompletedTrade(**done))
+        assert await b._db.get_open_buys("paper", v.TAG) == []
+    finally:
+        await b._db.close()
+
+
+def test_its_own_switch_on_the_dashboard(tmp_path, monkeypatch):
+    b = _bot(tmp_path, monkeypatch)
+    assert b._dashboard_state.strategy_toggles == {v.TAG: True}
+    assert b._entries_off("BTC") is None
+    b._dashboard_state.strategy_toggles[v.TAG] = False
+    assert b._entries_off("BTC")

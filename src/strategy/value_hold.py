@@ -230,7 +230,8 @@ class ValueHold:
         self.prices = SecondPrices()
         self._quotes: dict[str, deque[tuple[float, float, float]]] = {}
         self._looked: dict[str, set[int]] = {}
-        self._waiting: dict[str, tuple[str, float, int]] = {}  # side, since, minutes-left model
+        # side, since, minutes-left model, paid up already
+        self._waiting: dict[str, tuple[str, float, int, bool]] = {}
         self._warned = 0.0
         self.last_analysis: dict = {}
 
@@ -292,19 +293,23 @@ class ValueHold:
         self.see(snapshot, now)
         now, left = self._exchange_time(now, snapshot.time_to_expiry_seconds)
         ticker, book = snapshot.market_ticker, snapshot.orderbook
-        if book.best_yes_bid is None or book.best_yes_ask is None:
+        whole = held >= self._config.value_hold_contracts
+        if held and (whole or ticker not in self._waiting):
+            self._waiting.pop(ticker, None)
+            return Step(note="bought: held to the end")
+        # The live book can change while a cycle waits for the database: look again
+        if book.best_yes_bid is None or book.best_yes_ask is None or book.is_crossed:
             return self._stop(ticker, "no quotes on both sides")
         bid, ask = float(book.best_yes_bid), float(book.best_yes_ask)
 
-        if held:
-            self._waiting.pop(ticker, None)
-            return Step(note="bought: held to the end")
         if snapshot.spot_source != "primary":
             return self._stop(ticker, "main price feed is down")
 
         waiting = self._waiting.get(ticker)
         if waiting:
-            side, since, mark = waiting
+            side, since, mark, paid = waiting
+            if paid and not held:
+                return self._stop(ticker, "the seller was gone")
             if now - since < self._config.value_hold_wait_seconds:
                 return Step(note=f"offer waiting on {side.upper()}")
             if now - since > LOOK_SECONDS:  # paused or held up meanwhile: too late to pay up
@@ -313,9 +318,11 @@ class ValueHold:
             wanted = chance is not None and worth_buying(
                 chance, bid, ask, self._config.value_hold_margin, self._max_price
             )
-            self._waiting.pop(ticker)
             if not wanted or wanted[0] != side:
+                self._waiting.pop(ticker)
                 return Step(cancel=True, note="offer not taken and no longer worth it")
+            # When too few were on sale, the next cycles buy the rest
+            self._waiting[ticker] = (side, since, mark, True)
             return Step(
                 [self._signal(snapshot, side, wanted[1], chance, maker=False)],
                 cancel=True,
@@ -354,7 +361,7 @@ class ValueHold:
         if not wanted:
             return Step(note=f"{mark} minutes left: not worth the price")
         side, room = wanted
-        self._waiting[ticker] = (side, now, mark)
+        self._waiting[ticker] = (side, now, mark, False)
         return Step(
             [self._signal(snapshot, side, room, chance, maker=True)],
             note=f"offering the buyer's price for {side.upper()}",

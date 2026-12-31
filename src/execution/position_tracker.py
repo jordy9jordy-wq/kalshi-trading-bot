@@ -156,6 +156,19 @@ class PositionTracker:
         )
         return count
 
+    def restore(self, buy: dict) -> None:
+        """Take back a buy from before a restart (a row of ``Database.get_open_buys``)."""
+        count = int(buy["count"])
+        price = (Decimal(str(buy["cost"])) / count).quantize(Decimal("0.0001"))
+        entered = datetime.fromisoformat(buy["entry_time"])
+        pos = PositionState(buy["ticker"], buy["side"], count, price, entered)
+        pos.fees_paid = Decimal(str(round(buy["fees"], 4)))
+        pos.strategy_tag = buy["strategy_tag"]
+        pos.model_probability = buy["model_probability"]
+        pos.implied_probability = buy["implied_probability"]
+        pos.order_ids.append(buy["order_id"])
+        self._positions[pos.market_ticker] = pos
+
     def _close_position(
         self, position: PositionState, exit_price: Decimal, exit_count: int
     ) -> None:

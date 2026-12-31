@@ -38,6 +38,7 @@ risk:
   max_daily_loss_dollars: 100.0       # about eight lost buys
   drawdown_limit_enabled: false       # its $20 would stop the day after two lost buys
   min_balance_dollars: 50.0           # paper money: the worst fall on older windows was $470
+  entry_cooldown_seconds: 0           # so the rest can be bought when too few were on sale
   max_consecutive_losses: 5
   cooldown_after_streak_minutes: 30
 
