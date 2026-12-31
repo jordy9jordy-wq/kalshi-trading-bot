@@ -27,7 +27,7 @@ import numpy as np
 
 from . import models, money, stats
 from .freeze import ROOT, load_model, sha
-from .paths import MARKS, PRIMARY, RESEARCH, RESULTS
+from .paths import MARKS, PRIMARY, RESEARCH, RESULTS, SPLIT
 
 S3 = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision/data/"
 KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
@@ -222,7 +222,7 @@ def count(w: Path, first: dt.date, last: dt.date, after: float, old: bool) -> li
         o = z["close"] - 900
         k = (o >= max(a, after)) & (o < b)
         p = models.predict(load_model(m), z["X"][k].astype(float), [str(n) for n in z["names"]])
-        R += [dict(ticker=str(t), open_ts=int(c) - 900, decision_ts=int(T), minutes_left=m, p_yes_new=round(float(v), 4), p_yes_old_bot="", kalshi_mid=round(float(i), 4), yes_bid=round(float(x), 2), yes_ask=round(float(y), 2),
+        R += [dict(ticker=str(t), open_ts=int(c) - 900, decision_ts=int(T), minutes_left=m, p_yes_new=round(float(v), 4), p_yes_old_bot="", kalshi_mid=round(float(i), 4), yes_bid=round(float(x), 4), yes_ask=round(float(y), 4),
                    settled_yes=int(res[str(t)] == "yes")) for t, c, T, v, i, x, y in zip(z["tick"][k], z["close"][k], z["T"][k], p, z["mid"][k], z["bid"][k], z["ask"][k], strict=True)]
     if old:
         P = old_bot(w, [[r["ticker"], r["decision_ts"]] for r in R if r["minutes_left"] == PRIMARY])
@@ -254,6 +254,11 @@ def report(L: list[dict], man: dict) -> dict:
             S["against_kalshi"] = stats.compare(k, n, y, t)
             if q.any():
                 S["against_old"] = stats.compare(o[q], n[q], y[q], t[q])
+                u = S["against_old"]
+                lines += [f"Against the old bot: {u['uplift']:+.1f}% right calls, likely range {u['uplift_range'][0]:+.1f} to {u['uplift_range'][1]:+.1f}.", ""]
+                if q.sum() >= S["needed"]:
+                    S["status"] = "SHADOW CONFIRMED" if u["uplift_range"][0] > 0 else "NOT CONFIRMED"
+                    lines += [f"**{S['status']}.**", ""]
             S["money"] = money.summary(money.trades(n, b, a, y), t)
             c = S["against_kalshi"]
             lines += [f"Error against Kalshi {1e4 * c['brier_diff']:+.1f} ten-thousandths ({1e4 * c['brier_range'][0]:+.1f} to {1e4 * c['brier_range'][1]:+.1f}). Paper money {S['money'].get('cents_per_trade', 0):+.2f} cents a trade.", ""]
@@ -261,12 +266,16 @@ def report(L: list[dict], man: dict) -> dict:
             lines += ["Too few days for a likely range. Say nothing from this yet.", ""]
     else:
         lines += ["Nothing counted yet. The exchange files of a day appear about ten hours after it ends.", ""]
-    lines += [f"Judged at {S['needed']:,} windows (about 25 days) against the old bot. Before that it is a count, not a result. The bar: more right calls than the old bot, whole likely range above zero.", "",
+    lines += [f"Judged once {S['needed']:,} windows have a forecast of both (about 25 days). Before that it is a count, not a result. The bar: more right calls than the old bot, whole likely range above zero.", "",
               "Run it again: `python -m research.lab.shadow WORKDIR`. It adds the days that are new. It uses public data only and can not place an order."]
     RESULTS.mkdir(exist_ok=True)
     (RESULTS / "shadow.json").write_text(json.dumps(S, indent=1) + "\n")
     (RESEARCH / "shadow_report.md").write_text("\n".join(lines) + "\n")
     return S
+
+
+def holdout_done() -> bool:
+    return (RESULTS / "holdout.json").exists()
 
 
 def main(argv: list[str]) -> None:
@@ -278,6 +287,8 @@ def main(argv: list[str]) -> None:
     if len(pos) == 3:  # a rehearsal on named days, written elsewhere
         if "--out" not in argv:
             raise SystemExit("named days are for rehearsals: add --out FILE.csv")
+        if not holdout_done() and dt.date.fromisoformat(pos[2]) >= dt.datetime.fromtimestamp(SPLIT, dt.UTC).date():
+            raise SystemExit("those days hold unseen windows, which are not open yet")
         R = count(Path(pos[0]), dt.date.fromisoformat(pos[1]), dt.date.fromisoformat(pos[2]), 0, "--no-old-bot" not in argv)
     else:
         done = max((int(r["open_ts"]) for r in L), default=0)

@@ -21,7 +21,7 @@ OLD_BOT = [
     "src/features/indicators.py",
     "config/settings.yaml",
 ]
-CODE = ["models.py", "data.py", "stats.py", "money.py", "features.py", "incumbent.py", "replay.py", "holdout.py"]
+CODE = ["paths.py", "models.py", "data.py", "stats.py", "money.py", "features.py", "incumbent.py", "replay.py", "saved.py", "holdout.py", "reports.py"]
 
 
 def sha(path: Path) -> str:

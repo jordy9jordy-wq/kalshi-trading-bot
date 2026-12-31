@@ -70,6 +70,17 @@ def test_replayed_old_bot_equals_the_bots_own_code() -> None:
     assert opinions > 20  # the cases do reach the parts of the code that have an opinion
 
 
+def test_a_flat_price_gives_the_same_band_position_as_the_bot() -> None:
+    """20 trades at one price: rounding alone decides whether the band has a width, so the sums must run in the bot's order."""
+    from src.features.indicators import bollinger_band_position
+
+    g = np.random.default_rng(8)
+    for _ in range(300):
+        p = np.round(g.uniform(60_000, 120_000) + g.choice([0, 0, 0.01, 5]) * g.integers(0, 3, 40), 2)
+        t = incumbent.tick_features(p, np.ones(40), 0, 0, 30, 40)
+        assert t[7] == pytest.approx(bollinger_band_position(p, 20), abs=1e-9)
+
+
 def test_a_tie_counts_as_yes_like_kalshis_rule() -> None:
     assert stats.side(np.array([0.5, 0.4999, 0.5001])).tolist() == [True, False, True]
     assert stats.correct(np.array([0.5, 0.5]), np.array([1, 0])).tolist() == [1, 0]
@@ -160,6 +171,36 @@ def test_the_unseen_windows_open_only_once(tmp_path: Path, monkeypatch: pytest.M
         holdout.guard()
 
 
+def test_the_windows_do_not_open_on_half_a_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "out").mkdir()
+    ticks = [f"W{i}" for i in range(100)]
+    (tmp_path / "ho10.json").write_text(json.dumps([[t, 0] for t in ticks]))
+    np.savez(tmp_path / "out/feat_10.npz", tick=np.array(ticks[:98]))
+    np.savez(tmp_path / "out/old10.npz", tick=np.array(ticks[:60]))
+    monkeypatch.setattr(holdout, "DATA", tmp_path)
+    monkeypatch.setattr(holdout, "MARK", tmp_path / "opened.txt")
+    monkeypatch.setattr(holdout, "guard", dict)
+    assert holdout.replayed_share() == (60, 98)
+    with pytest.raises(SystemExit, match="only 60 of 98"):
+        holdout.main()
+    assert not (tmp_path / "opened.txt").exists()
+
+
+@pytest.mark.parametrize(("main", "kind", "says"), [
+    ((9.5, 4, 15), (8.2, -0.3, 17), "missed in the kindest reading"),
+    ((9.5, 4, 15), (8.4, 2, 15), "TARGET MET ON HOLDOUT. +9.5%"),
+    ((7.0, 2.5, 11.9), (2.2, -1.4, 5.9), "not shown to be a gain"),
+    ((1.0, -2, 4), (0.5, -3, 4), "Not shown to be better"),
+    ((-5.0, -8, -2), (-6, -9, -3), "Fewer right calls"),
+])
+def test_the_headline_never_hides_how_fifty_percent_is_counted(main: tuple, kind: tuple, says: str) -> None:
+    from research.lab import reports
+
+    c = lambda v: dict(uplift=v[0], uplift_range=[v[1], v[2]])  # noqa: E731
+    text = reports.headline(dict(primary=dict(result=c(main), tie_readings={reports.KIND: c(kind)})))
+    assert says in text and "given Kalshi's side" in text or "kindest reading" in text and says in text
+
+
 def test_frozen_files_are_the_ones_in_the_manifest() -> None:
     from research.lab.freeze import ROOT, sha
 
@@ -198,5 +239,15 @@ def test_the_page_counts_like_the_python_code(tmp_path: Path) -> None:
         assert c[k] == pytest.approx(a[v], abs=1e-9), k
     assert c["upRange"] == pytest.approx(a["uplift_range"], abs=3)  # drawn at random on both sides
     assert m["trades"] == b["trades"]
+    own = g.random(n) < 0.6
+    scope["marks"]["10"]["op"] = own.astype(int).tolist()
+    (tmp_path / "s.json").write_text(json.dumps(scope))
+    (tmp_path / "run.mjs").write_text(
+        "import {readFileSync} from 'fs'; import {cases, money} from './calc.mjs';"
+        "const r = cases(JSON.parse(readFileSync(new URL('./s.json', import.meta.url))), 10);"
+        "console.log(JSON.stringify([money(r, 'o').net, money(r, 'o', true).net]));")
+    js2 = json.loads(subprocess.run(["node", str(tmp_path / "run.mjs")], capture_output=True, text=True, check=True).stdout)
+    for v, p in zip(js2, (np.where(own, old, np.nan), old), strict=True):
+        assert v == pytest.approx(money.trades(p, bid, ask, y)["net"].sum(), abs=1e-9)
     for k, v in (("won", "won"), ("paid", "paid"), ("needed", "needed"), ("cents", "cents_per_trade"), ("net", "total_dollars"), ("fall", "worst_fall_dollars")):
         assert m[k] == pytest.approx(b[v], abs=1e-9), k

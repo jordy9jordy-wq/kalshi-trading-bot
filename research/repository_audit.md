@@ -36,7 +36,7 @@ So two of the strategies that are on do any trading.
 
 | Finding | How sure |
 |---|---|
-| The "30 minute" look-back is the last 3,600 trades. On a normal day that is about 5 minutes (middle value 5.4) | measured, 541 windows |
+| The "30 minute" look-back is the last 3,600 trades. In late December that was about 5 minutes (middle value 5.4, 541 windows), from March to August about 11 | measured |
 | With 10 minutes left the bot's own signals say nothing in more than half of all windows. What is left is Kalshi's price or a plain 50% | measured, 628 windows |
 | A plain 50% is counted as YES by the rule. That is a fixed habit, not a forecast | seen |
 | Momentum is right about 74% of the time when it speaks. That is mostly the distance the price already moved, which Kalshi's price also holds | measured |
@@ -51,8 +51,12 @@ quarter Kelly, daily loss, losses in a row, exposure, one waiting entry per side
 
 ## Was the comparison fair to it?
 - The bot saved its forecasts only from Dec 17 to 28 2026. For the earlier months it was **replayed** on every Coinbase trade it would have received.
-- The replay equals the bot's own code: `tests/test_research_lab.py`, 40 random cases of three steps each, difference below 0.0001.
-- On 541 windows with a saved forecast the replay picks the same side 87.1% of the time and is as accurate (68.8% against 69.1%).
+- The replay equals the bot's own code on made-up prices (`tests/test_research_lab.py`, below 0.0001). On 1,348 older windows with real trades it differs by more
+  than that in 1.7% and names another side in 2 windows: the bot keeps old indicator values when the last price and the number of prices did not change.
+- On 541 windows with a saved forecast, the replay from public data picks the same side 84.8% of the time and is right equally often (69.1% both). With 82 windows
+  called differently, it could still be about 3 points better or worse than the real bot. No sign of that was found.
+- The running bot cut the Chainlink weight in wild hours and could use weights by time of day (they never loaded). Neither is in the replay. Both make it slightly worse on older
+  windows, so leaving them out is kind to it.
 - Not in the replay, because no history exists: Kalshi's order book sizes, Kraken, Chainlink, liquidations. Together they carry 0.145 of the weight.
 - Its weights were set by hand by earlier authors. Which months they looked at is **missing**. No fitted part was trained on the unseen windows.
 

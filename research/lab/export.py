@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
-import gzip
 import json
 import math
 import sqlite3
@@ -19,6 +18,7 @@ from . import data, holdout, models
 from . import incumbent as inc
 from .freeze import load_model
 from .paths import DATA, MARKS, PRIMARY, RESEARCH, SPLIT
+from .saved import saved_forecasts
 
 S0 = 1773532800
 STEP = 20
@@ -77,19 +77,8 @@ def ints(a: np.ndarray, k: int = 10_000) -> list:
     return [None if not np.isfinite(v) else k // 2 - 1 if v < 0.5 and round(v * k) >= k // 2 else int(round(v * k)) for v in np.asarray(a, float)]
 
 
-def saved_forecasts() -> dict[int, dict[str, tuple[float, float]]]:
-    out: dict[int, dict] = {m: {} for m in MARKS}
-    f = DATA / "ex/bot_checkpoints.jsonl.gz"
-    if f.exists():
-        for line in gzip.open(f, "rt"):
-            r = json.loads(line)
-            if r["cp"] in out and 0 <= r["left"] - 60 * r["cp"] <= 20 and r.get("p") is not None:
-                out[r["cp"]][r["ticker"]] = (float(r["p"]), float(r["implied"]))
-    return out
-
-
 def scope(name: str) -> dict | None:
-    """One period as columns. o = old bot, n = new forecast, k = Kalshi's mid, b and a = best YES bid and ask, all in ten-thousandths."""
+    """One period as columns. o = old bot, op = its own signals said something, n = new forecast, k = Kalshi's mid, b and a = best YES bid and ask, all in ten-thousandths."""
     kind = "walk" if name == "older" else "unseen"
     if not (DATA / f"out/{kind}_{PRIMARY}.npz").exists():
         return None
@@ -103,12 +92,14 @@ def scope(name: str) -> dict | None:
     R = dict(open=[M[t][0] for t in ticks], y=[y[t] for t in ticks], marks={})
     old = np.load(DATA / "out/old10.npz")
     po = {str(t): float(v) for t, v in zip(old["tick"], old["p"], strict=True)}
+    own = {str(t): int(v != 0.5) for t, v in zip(old["tick"], old["raw"], strict=True)}
     for m in MARKS:
         i = {str(t): k for k, t in enumerate(Z[m]["tick"])}
         g = lambda c: np.array([Z[m][c][i[t]] if t in i else np.nan for t in ticks])  # noqa: B023, E731
         o = ([saved[m][t][0] if t in saved[m] else np.nan for t in ticks] if saved else
              [po.get(t, np.nan) for t in ticks] if m == PRIMARY else None)
-        R["marks"][m] = dict(n=ints(g("p")), k=ints(g("mid")), b=ints(g("bid")), a=ints(g("ask")), o=ints(np.array(o)) if o is not None else None)
+        op = ([int(saved[m][t][0] != 0.5) if t in saved[m] else None for t in ticks] if saved else [own.get(t) for t in ticks] if m == PRIMARY else None)
+        R["marks"][m] = dict(op=op, n=ints(g("p")), k=ints(g("mid")), b=ints(g("bid")), a=ints(g("ask")), o=ints(np.array(o)) if o is not None else None)
     d = data.load(PRIMARY, "older" if name == "older" else "unseen")
     at = {str(t): k for k, t in enumerate(d["tick"])}
     G = holdout.groups(d, holdout.cuts(data.load(PRIMARY)))

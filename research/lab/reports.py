@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 
 from . import data, holdout, stats
-from .paths import DATA, MARKS, PRIMARY, RESEARCH
+from .paths import DATA, MARKS, PRIMARY, RESEARCH, RESULTS
 
 CT = ZoneInfo("America/Chicago")
 PERIOD = {"older": "building period, May to Aug 2026", "unseen": "unseen windows, Sep to Dec 2026"}
@@ -41,9 +41,11 @@ def paired(part: str, kind: str) -> dict:
     d = data.load(PRIMARY, part)
     at, old = {str(t): i for i, t in enumerate(d["tick"])}, np.load(DATA / "out/old10.npz")
     po, own = ({str(t): float(v) for t, v in zip(old["tick"], old[k], strict=True)} for k in ("p", "own"))
+    raw = {str(t): float(v) for t, v in zip(old["tick"], old["raw"], strict=True)}
     q = np.array([i for i, t in enumerate(z["tick"]) if str(t) in po], int)
     r = {k: z[k][q] for k in ("tick", "T", "close", "bid", "ask", "mid", "y")} | dict(new=z["p"][q])
     r["old"], r["own"] = (np.array([m[str(t)] for t in r["tick"]]) for m in (po, own))
+    r["old_op"] = np.array([np.nan if raw[str(t)] == 0.5 else po[str(t)] for t in r["tick"]])
     return r | dict(X=d["X"][[at[str(t)] for t in r["tick"]]], names=d["names"])
 
 
@@ -64,12 +66,12 @@ def tables() -> None:
     for part, kind in periods():
         P = paired(part, kind)
         n = PERIOD[part]
-        base += [f"{part},{t},{int(T)},{PRIMARY},{a:.4f},{o:.4f},{k:.3f}" for t, T, a, o, k in zip(P["tick"], P["T"], P["old"], P["own"], P["mid"], strict=True)]
-        pairs += [f"{part},{t},{int(T)},{PRIMARY},{a:.4f},{b:.4f},{k:.3f},{u:.2f},{v:.2f},{int(y)},{int((a >= .5) == (y == 1))},{int((b >= .5) == (y == 1))}"
+        base += [f"{part},{t},{int(T)},{PRIMARY},{a:.4f},{o:.4f},{k:.4f}" for t, T, a, o, k in zip(P["tick"], P["T"], P["old"], P["own"], P["mid"], strict=True)]
+        pairs += [f"{part},{t},{int(T)},{PRIMARY},{a:.4f},{b:.4f},{k:.4f},{u:.4f},{v:.4f},{int(y)},{int((a >= .5) == (y == 1))},{int((b >= .5) == (y == 1))}"
                   for t, T, a, b, k, u, v, y in zip(P["tick"], P["T"], P["old"], P["new"], P["mid"], P["bid"], P["ask"], P["y"], strict=True)]
         for m in MARKS:
             z = np.load(DATA / f"out/{kind}_{m}.npz")
-            cand += [f"{part},{t},{int(T)},{m},{p:.4f},{k:.3f},{int(y)}" for t, T, p, k, y in zip(z["tick"], z["T"], z["p"], z["mid"], z["y"], strict=True)]
+            cand += [f"{part},{t},{int(T)},{m},{p:.4f},{k:.4f},{int(y)}" for t, T, p, k, y in zip(z["tick"], z["T"], z["p"], z["mid"], z["y"], strict=True)]
             c = flat(stats.compare(z["mid"], z["p"], z["y"], z["T"]))
             model.append(dict(period=n, experiment="E12", model="THE NEW FORECAST (blend-1)", compared_with="Kalshi's price", minutes_left=m, windows=c["n"], accuracy=c["acc_new"], points=c["points"], points_low=c["points_low"],
                               points_high=c["points_high"], brier=c["brier_new"], brier_diff_e4=1e4 * c["brier_diff"], brier_low_e4=1e4 * c["brier_low"], brier_high_e4=1e4 * c["brier_high"], accuracy_of_other=c["acc_old"], brier_of_other=c["brier_old"]))
@@ -84,10 +86,10 @@ def tables() -> None:
                     for r in stats.reliability(p, P["y"], P["T"])]
         for g, S in ({"All": {"all": np.ones(len(P["y"]), bool)}} | holdout.groups(P, cut)).items():
             for name, q in S.items():
-                reg.append(dict(period=n, minutes_left=PRIMARY, group=g, part=name) | (flat(stats.compare(P["old"][q], P["new"][q], P["y"][q], P["T"][q], draws=4000)) if q.sum() >= 30 else dict(n=int(q.sum()))))
+                reg.append(dict(period=n, minutes_left=PRIMARY, group=g, part=name) | (flat(stats.compare(P["old"][q], P["new"][q], P["y"][q], P["T"][q])) if q.sum() >= 30 else dict(n=int(q.sum()))))
         later = data.quotes_later(P)
-        for who in ("old", "new"):
-            money += [dict(period=n, minutes_left=PRIMARY, forecast=who, windows_used="replayed windows", case=k) | spread(v) for k, v in holdout.money_table(P[who], P, later, 10_000).items()]
+        for who, name in (("old", "old"), ("old_op", "old, buys only when it has an opinion"), ("new", "new")):
+            money += [dict(period=n, minutes_left=PRIMARY, forecast=name, windows_used="replayed windows", case=k) | spread(v) for k, v in holdout.money_table(P[who], P, later, 10_000).items()]
         for m in MARKS[:-1]:
             z = dict(np.load(DATA / f"out/{kind}_{m}.npz"))
             money += [dict(period=n, minutes_left=m, forecast="new", windows_used="all windows", case=k) | spread(v) for k, v in holdout.money_table(z["p"], z, data.quotes_later(z), 10_000).items()]
@@ -128,27 +130,39 @@ usd = lambda v: ("-" if v < 0 else "+") + f"${abs(v):.2f}"  # noqa: E731
 day = lambda t: dt.datetime.fromtimestamp(t, CT).strftime("%b %-d %Y")  # noqa: E731
 
 
+KIND = "ties take Kalshi's side"
+
+
 def gates(R: dict) -> list[tuple[str, str, bool]]:
-    m, k = R["primary"]["result"], R["marks"][str(PRIMARY)]["against_kalshi"]
-    a, b = R["money_paired"]["old"]["main"], R["money_paired"]["new"]["main"]
+    m, k, M = R["primary"]["result"], R["marks"][str(PRIMARY)]["against_kalshi"], R["money_paired"]
+    t = R["primary"]["tie_readings"][KIND]
+    a, o, b = (M[n]["main"].get("cents_per_window", 0.0) for n in ("old", "old_only_with_opinion", "new"))
+    r = M["new"]["main"].get("cents_per_window_range", [0, 0])
     return [
         ("At least 8% more right calls than the old bot, whole range above zero", f"{sig(m['uplift'])}% ({span(m['uplift_range'])})", m["uplift"] >= 8 and m["uplift_range"][0] > 0),
-        ("Covers at least 95% of the windows", pct(R["primary"]["coverage"]), R["primary"]["coverage"] >= .95),
-        ("Its chances are not worse (Brier and log loss)", f"Brier {sig(1e4 * m['brier_diff'])} (ten-thousandths), log loss {sig(1e4 * m['logloss_diff'])}", m["brier_range"][1] < .001 and m["logloss_range"][1] < .001),
+        ("The same, with the old bot's exact 50% calls given Kalshi's side (kindest reading)", f"{sig(t['uplift'])}% ({span(t['uplift_range'])})", t["uplift"] >= 8 and t["uplift_range"][0] > 0),
+        ("Covers at least 95% of the windows the old bot covers", pct(R["primary"]["coverage"]), R["primary"]["coverage"] >= .95),
+        ("Its chances are not worse (Brier and log loss)", f"Brier {sig(1e4 * m['brier_diff'])}, log loss {sig(1e4 * m['logloss_diff'])} (ten-thousandths, below zero is better)", m["brier_range"][1] < .001 and m["logloss_range"][1] < .001),
         ("Better chances than Kalshi's price", f"{sig(1e4 * k['brier_diff'])} ({span(k['brier_range'], k=1e4)}) ten-thousandths", k["brier_range"][1] < 0),
-        ("Money per window not worse than the old bot", f"{sig(b['cents_per_window'], 2)} against {sig(a['cents_per_window'], 2)} cents", b["cents_per_window"] >= a["cents_per_window"]),
-        ("A profit after fees, whole range above zero", f"{sig(b['cents_per_window'], 2)} cents a window ({span(b['cents_per_window_range'], 2)})", b["cents_per_window_range"][0] > 0),
+        ("Money per window not worse than the old bot, also when the old bot buys only with an opinion", f"{sig(b, 2)} against {sig(a, 2)} and {sig(o, 2)} cents", b >= max(a, o)),
+        ("A profit after fees, whole range above zero", f"{sig(b, 2)} cents a window ({span(r, 2)})", r[0] > 0),
     ]
 
 
 def headline(R: dict) -> str:
-    m = R["primary"]["result"]
-    kind = R["primary"]["tie_readings"]["ties take Kalshi's side"]
+    """The verdict, always with the reading that is kindest to the old bot in the same sentence."""
+    m, t = R["primary"]["result"], R["primary"]["tie_readings"][KIND]
+    kind = f"{sig(t['uplift'])}% ({span(t['uplift_range'])}) when its exact 50% calls are given Kalshi's side"
+    if m["uplift_range"][1] < 0:
+        return f"TARGET NOT MET. Fewer right calls than the old bot; {kind}"
     if m["uplift_range"][0] <= 0:
-        return "TARGET NOT MET. Not shown to be better than the old bot"
+        return f"TARGET NOT MET. Not shown to be better than the old bot; {kind}"
+    shown = "" if t["uplift_range"][0] > 0 else ", and that is not shown to be a gain"
     if m["uplift"] < 8:
-        return "PARTIAL IMPROVEMENT. More right calls than the old bot, short of the 8% goal"
-    return "TARGET MET ON HOLDOUT under the main rule" + ("" if kind["uplift"] >= 8 else f", but only {kind['uplift']:.1f}% when the old bot's 50% calls are given Kalshi's side")
+        return f"PARTIAL IMPROVEMENT. {sig(m['uplift'])}% more right calls than the old bot, short of the 8% goal; {kind}{shown}"
+    if t["uplift"] >= 8 and t["uplift_range"][0] > 0:
+        return f"TARGET MET ON HOLDOUT. {sig(m['uplift'])}% more right calls than the old bot; {kind}"
+    return f"TARGET MET ON HOLDOUT under the main rule ({sig(m['uplift'])}%), but missed in the kindest reading: {kind}{shown}"
 
 
 def cases(n: int = 5) -> tuple[list[dict], list[dict]]:
@@ -169,19 +183,22 @@ def case_table(C: list[dict]) -> str:
 def holdout_report(R: dict) -> str:
     P, m = R["primary"], R["primary"]["result"]
     T = P["tie_readings"]
-    a, b, F = R["money_paired"]["old"], R["money_paired"]["new"], R["refit_monthly"]
+    a, o, b, F = R["money_paired"]["old"], R["money_paired"]["old_only_with_opinion"], R["money_paired"]["new"], R["refit_monthly"]
+    V, W = json.loads((RESULTS / "replay_fidelity.json").read_text()), R["saved_log"]
+    differ = round(V["windows"] * (1 - V["same_side_public_inputs"]))
+    room = 100 * 1.96 * differ ** .5 / V["windows"]
     row = lambda n, c: f"| {n} | {c['n']:,} | {pct(c['acc_old'])} | {pct(c['acc_new'])} | {sig(c['points'])} ({span(c['points_range'])}) | {sig(c['uplift'])}% ({span(c['uplift_range'])}) |"  # noqa: E731
     G = "\n".join(f"| {g}: {n} | {c['n']:,} | " + (f"{pct(c['acc_old'])} | {pct(c['acc_new'])} | {sig(c['points'])} ({span(c['points_range'])}) |" if "points" in c else "too few | | |") for g, S in R["groups"].items() for n, c in S.items())
     M = "\n".join(f"| {k} | {R['marks'][str(k)]['against_kalshi']['n']:,} | {pct(R['marks'][str(k)]['against_kalshi']['acc_old'], 2)} | {pct(R['marks'][str(k)]['against_kalshi']['acc_new'], 2)} | "
                   f"{sig(1e4 * R['marks'][str(k)]['against_kalshi']['brier_diff'])} ({span(R['marks'][str(k)]['against_kalshi']['brier_range'], k=1e4)}) |" for k in MARKS)
-    E = "\n".join(f"| {k} | {x['trades']:,} | {sig(x.get('cents_per_trade', 0), 2)} | {y['trades']:,} | {sig(y.get('cents_per_trade', 0), 2)} ({span(y.get('cents_per_trade_range', [0, 0]), 2)}) | {z['trades']:,} | {sig(z.get('cents_per_trade', 0), 2)} ({span(z.get('cents_per_trade_range', [0, 0]), 2)}) |"
-                  for k in holdout.STRESS for x, y, z in [(a[k], b[k], R["money_all"][str(PRIMARY)][k])])
+    E = "\n".join(f"| {k} | {x['trades']:,} | {sig(x.get('cents_per_trade', 0), 2)} | {w['trades']:,} | {sig(w.get('cents_per_trade', 0), 2)} | {y['trades']:,} | {sig(y.get('cents_per_trade', 0), 2)} ({span(y.get('cents_per_trade_range', [0, 0]), 2)}) | {z['trades']:,} | {sig(z.get('cents_per_trade', 0), 2)} ({span(z.get('cents_per_trade_range', [0, 0]), 2)}) |"
+                  for k in holdout.STRESS for x, w, y, z in [(a[k], o[k], b[k], R["money_all"][str(PRIMARY)][k])])
     return f"""# The one look at the unseen windows
 
 **{headline(R)}.**
 
 Opened once, {R['opened_at'][:16].replace('T', ' ')} UTC, with the files locked in commit `{R['freeze_commit'][:7]}`. Old bot: {R['baseline']}. New forecast: {R['challenger']}.
-{P['used']:,} of {P['drawn']:,} drawn windows, {day(R['marks'][str(PRIMARY)]['first'])} to {day(R['marks'][str(PRIMARY)]['last'])}, {PRIMARY} minutes left. This is a replay, no order was placed.
+{P['used']:,} windows: {P['drawn']:,} were drawn, {P['in_unseen']:,} of them lie inside the data, the old bot could be replayed on {P['old_bot_has']:,}. From {day(R['marks'][str(PRIMARY)]['first'])} to {day(R['marks'][str(PRIMARY)]['last'])}, {PRIMARY} minutes left. This is a replay, no order was placed.
 
 | Gate, fixed before opening | Measured | Passed |
 |---|---|---|
@@ -197,9 +214,19 @@ Opened once, {R['opened_at'][:16].replace('T', ' ')} UTC, with the files locked 
 {row('New forecast learned again every month (second reading)', F['against_old'])}
 
 Both right {m['both_right']:,}, only the new one {m['only_new']:,}, only the old bot {m['only_old']:,}, both wrong {m['both_wrong']:,}. Exact test on the windows they judged differently: p = {P['sign_test_p']:.2g}.
-The old bot said exactly 50% in {pct(P['tie_share'])} of the windows. Wrong calls were cut by {m['error_cut']:.1f}%.
+The old bot said exactly 50% in {pct(P['tie_share'])} of the windows. Wrong calls: {-m['error_cut']:+.1f}%.
 Brier {m['brier_old']:.4f} to {m['brier_new']:.4f}, log loss {m['logloss_old']:.4f} to {m['logloss_new']:.4f}, YES and NO weighed the same {pct(m['balanced_old'])} to {pct(m['balanced_new'])}.
 With the days drawn again 10,000 times, the gain was 8% or more in {pct(m['chance_uplift_8'], 0)} of the draws and 10% or more in {pct(m['chance_uplift_10'], 0)}.
+
+## Against the forecasts the running bot saved itself
+Dec 17 to 28 2026, {W['n']:,} windows. This is the bot as it ran, not the replay.
+
+| Reading | Windows | Old bot, saved | New | Points (95% range) | More right calls |
+|---|---|---|---|---|---|
+{row('Main rule', W['result'])}
+{row("Exactly 50% takes Kalshi's side", W['ties_take_kalshi'])}
+
+Kalshi's price was right {pct(W['new_against_kalshi']['acc_old'])} there. The old bot and Kalshi had been scored on these windows before the opening, the new forecast had not.
 
 ## Against Kalshi's own price
 This is the one that can pay.
@@ -214,12 +241,13 @@ Learned again every month: {sig(1e4 * F['against_kalshi']['brier_diff'])} ({span
 ## Money, on paper
 One contract, bought at the price a seller asked, fee paid, held to the end. Cents per trade. We can not see how many contracts were on offer, so real fills could be fewer.
 
-| Case | Old bot trades | cents | New trades | cents (95% range) | New, all windows: trades | cents (95% range) |
-|---|---|---|---|---|---|---|
+| Case | Old bot trades | cents | Old bot, only with an opinion: trades | cents | New trades | cents (95% range) | New, all windows: trades | cents (95% range) |
+|---|---|---|---|---|---|---|---|---|
 {E}
 
 Main case, replayed windows: old bot {usd(a['main']['total_dollars'])} (worst fall ${a['main']['worst_fall_dollars']:.2f}), new {usd(b['main']['total_dollars'])} (worst fall ${b['main']['worst_fall_dollars']:.2f}), fees ${b['main']['fee_dollars']:.2f}.
-Difference per window: {sig(R['money_paired']['difference_cents_per_window'], 2)} cents ({span(R['money_paired']['difference_range'], 2)}).
+The running bot buys nothing when its own signals say nothing. "Only with an opinion" counts it that way and is the fairer one.
+Difference per window: {sig(R['money_paired']['difference_cents_per_window'], 2)} cents ({span(R['money_paired']['difference_range'], 2)}); against the old bot only with an opinion {sig(R['money_paired']['difference_with_opinion_cents_per_window'], 2)} ({span(R['money_paired']['difference_with_opinion_range'], 2)}).
 
 ## Where it is better and where not
 Groups were fixed before opening. With this many rows, one or two can look good or bad by luck.
@@ -230,15 +258,15 @@ Groups were fixed before opening. With this many rows, one or two can look good 
 
 ## What to keep in mind
 - Other research in this project had opened these months before, for other rules. This model had not been scored on them.
-- The luck check used 153 shifts and not the 199 the rules asked for, because the data holds only 153 whole-day shifts.
-- The old bot was replayed without Kalshi's book sizes, Kraken, Chainlink and liquidations (0.145 of its weight). On 541 saved forecasts the replay was as accurate as the real one.
+- The luck check used 153 shifts and not the 199 the rules asked for, because the data holds only 153 whole-day shifts. Each shift repeated the 17 models of the ladder, not the 60 random settings, which had found nothing better.
+- The old bot was replayed without Kalshi's book sizes, Kraken, Chainlink and liquidations (0.145 of its weight). On {V['windows']} saved forecasts the replay from public data named the same side in {pct(V['same_side_public_inputs'])} and was right {pct(V['accuracy_public_inputs'])} against {pct(V['accuracy_saved'])}. With {differ} windows called differently, it could be up to {room:.0f} points better or worse than the real one.
 - A number on past windows is not a promise. The count on new windows is in `shadow_report.md`.
 """
 
 
 def packet(R: dict) -> str:
     m, b, a = R["primary"]["result"], R["money_paired"]["new"]["main"], R["money_paired"]["old"]["main"]
-    k = R["marks"][str(PRIMARY)]["against_kalshi"]
+    k, kind, op = R["marks"][str(PRIMARY)]["against_kalshi"], R["primary"]["tie_readings"][KIND], R["money_paired"]["old_only_with_opinion"]["main"]
     fixed, broken = cases()
     note = RESEARCH / "decision_note.md"
     return f"""# What we found, and what you can decide
@@ -246,14 +274,16 @@ def packet(R: dict) -> str:
 ```
 RESULT: {headline(R)}
 Old bot: {R['baseline']} (commit 338b66b)   New forecast: {R['challenger']} (locked in {R['freeze_commit'][:7]})
-Windows: {day(R['marks'][str(PRIMARY)]['first'])} to {day(R['marks'][str(PRIMARY)]['last'])}, {m['n']:,} matched windows, {PRIMARY} minutes left, {pct(R['primary']['coverage'])} covered
+Windows: {day(R['marks'][str(PRIMARY)]['first'])} to {day(R['marks'][str(PRIMARY)]['last'])}, {m['n']:,} matched windows, {PRIMARY} minutes left, {pct(R['primary']['share_of_draw'])} of the draw
 Old bot right: {pct(m['acc_old'])}   New right: {pct(m['acc_new'])}   (Kalshi's price on the same windows: {pct(R['primary']['new_against_kalshi']['acc_old'])})
 More right calls: {sig(m['uplift'])}%   Change: {sig(m['points'])} points   95% range: {span(m['points_range'])} points
+With its exact 50% calls given Kalshi's side: {sig(kind['uplift'])}% ({span(kind['uplift_range'])})
 Goal: +8%, stretch +10%   Gap to the goal: {sig(m['uplift'] - 8)} points of relative gain
 Both right {m['both_right']:,}, only new {m['only_new']:,}, only old {m['only_old']:,}, both wrong {m['both_wrong']:,}
 Chances: Brier {m['brier_old']:.4f} -> {m['brier_new']:.4f} ({100 * (m['brier_new'] / m['brier_old'] - 1):+.1f}%), log loss {m['logloss_old']:.4f} -> {m['logloss_new']:.4f}
 Against Kalshi's price: {sig(k['points'], 2)} points of right calls ({span(k['points_range'], 2)}), error {sig(1e4 * k['brier_diff'])} ten-thousandths ({span(k['brier_range'], k=1e4)})
 Paper money (replay, not live): {usd(a['total_dollars'])} -> {usd(b['total_dollars'])}; per window {sig(a['cents_per_window'], 2)} -> {sig(b['cents_per_window'], 2)} cents;
+old bot when it buys only with an opinion, as it really does: {usd(op['total_dollars'])}, {sig(op['cents_per_window'], 2)} cents a window;
 fees ${b['fee_dollars']:.2f} on {b['trades']:,} trades; worst fall ${b['worst_fall_dollars']:.2f}
 ```
 

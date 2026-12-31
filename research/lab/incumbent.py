@@ -1,7 +1,8 @@
 """Replay of the current bot's forecast (HeuristicModel "heuristic_v2" fed by FeatureEngine).
 
 Same arithmetic as src/features/indicators.py, src/features/feature_engine.py and src/model/predict.py,
-written for speed. tests/test_research_incumbent.py proves it equals the bot's own code to 1e-9.
+written for speed. tests/test_research_lab.py compares it with the bot's own code (made-up prices) to 0.0001. On real trades it can
+differ in a few windows of a thousand: the bot keeps old indicator values when the last price and the number of prices did not change.
 Inputs the public record does not hold (Kalshi depth, Kraken, Chainlink, liquidations) are passed as zeros
 unless the caller has them.
 """
@@ -75,6 +76,18 @@ def _macd(p, n0, n):
 
 
 @njit(cache=True)
+def _sum20(x):
+    """Adds 20 numbers in the order numpy does. On 20 equal prices the rounding decides whether the band is zero wide, so the order counts."""
+    r = np.empty(8)
+    for i in range(8):
+        r[i] = x[i] + x[i + 8]
+    t = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]))
+    for i in range(16, 20):
+        t += x[i]
+    return t
+
+
+@njit(cache=True)
 def tick_features(p, v, i30, i15, i1, n):
     """p, v: tick prices and sizes; ticks [i30,n) are the last 30 min, [i15,n) the last 15, [i1,n) the last minute.
     -> 15s,60s,180s,600s,1800s momentum, vol, rsi, bollinger, macd hist, roc accel, vol-weighted momentum, path 60/180/300"""
@@ -107,9 +120,10 @@ def tick_features(p, v, i30, i15, i1, n):
         o[6] = (100.0 if g > 0 else 50.0) if l == 0 else 100.0 - 100.0 / (1.0 + g / l)
     if m >= 20:
         y = p[n - 20 : n]
-        s = y.std()
+        c = _sum20(y) / 20
+        s = math.sqrt(_sum20((y - c) * (y - c)) / 20)
         if s > 0:
-            o[7] = max(-1.0, min(1.0, (p[n - 1] - y.mean()) / (2 * s)))
+            o[7] = max(-1.0, min(1.0, (p[n - 1] - c) / (2 * s)))
     o[8] = _macd(p, n0, n)
     if m >= 61:
         c, mi, pr = p[n - 1], p[n - 31], p[n - 61]

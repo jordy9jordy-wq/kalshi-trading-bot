@@ -124,12 +124,17 @@ def other_rows(z: dict, D: stats.Days) -> list[dict]:
     return R
 
 
+def monthly() -> str:
+    r = json.loads((RESULTS / "monthly.json").read_text())
+    return f"Learning again every month changed the error by {1e4 * r['brier_diff']:+.1f} [{1e4 * r['brier_range'][0]:+.1f}, {1e4 * r['brier_range'][1]:+.1f}] against learning once"
+
+
 def fidelity() -> str:
     f = RESULTS / "replay_fidelity.json"
     if not f.exists():
         return "NOT MEASURED"
     r = json.loads(f.read_text())
-    return f"Same side in {100 * r['same_side']:.1f}% of {r['windows']} windows, half of them within {100 * r['median_gap']:.1f} points of the saved number"
+    return f"Same side in {100 * r['same_side_public_inputs']:.1f}% of {r['windows']} windows from public data ({100 * r['same_side']:.1f}% with the inputs the bot had saved); right {100 * r['accuracy_public_inputs']:.1f}% against {100 * r['accuracy_saved']:.1f}%"
 
 
 def plain_rows() -> list[dict]:
@@ -149,7 +154,7 @@ def plain_rows() -> list[dict]:
              result=fidelity(), verdict="Good enough to compare with", status="CHECK PASSED", period="Dec 17 to 28 2026", command="python -m research.lab.fidelity", artifact="results_data/replay_fidelity.json", trials=1),
         dict(experiment_id="E14", handoff_id="8.2", what=f"{n} random settings of trees and straight models", hypothesis="a better setting exists", source_refs="P09 V01-24 V08", trials=n,
              result=f"Best error {best:+.1f}, accuracy {100 * min(r['acc'] for r in S):.1f} to {100 * max(r['acc'] for r in S):.1f}%", verdict="None beat the average of three", status="REJECTED", command="python -m research.lab.search"),
-        dict(experiment_id="E15", handoff_id="8.3", what="Could luck do this? The whole search on inputs moved to the wrong day", hypothesis="our score is not a product of trying many things", source_refs="V08 P12", trials=P["repeats"],
+        dict(experiment_id="E15", handoff_id="8.3", what="Could luck do this? The 17 models of the ladder on inputs moved to the wrong day", hypothesis="our score is not a product of trying many things", source_refs="V08 P12", trials=P["repeats"],
              result=f"{P['as_good']} of {P['repeats']} repeats were as good, chance {100 * P['p']:.1f}%", verdict="Not luck on the building period", status="EXPLORATORY", command="python -m research.lab.permute"),
         dict(experiment_id="E16", handoff_id="8.1", what="The old bot's 18 signals, one by one", hypothesis="some of its signals hurt it", source_refs="repo V01-31", trials=18, windows=A["n"],
              result=f"Chart indicators right {100 * t['right_when_active']:.0f}% of the time; without them the bot gets {t['without_points']:+.1f} points [{t['without_points_range'][0]:+.1f}, {t['without_points_range'][1]:+.1f}]",
@@ -158,8 +163,8 @@ def plain_rows() -> list[dict]:
              result=f"{min(c):+.2f} to {max(c):+.2f} cents a window over {len(c)} starts; the fixed rule made {g['fixed_rule_cents_per_window']:+.2f}", verdict="Lost against the fixed rule", status="REJECTED", command="python -m research.lab.extra"),
         dict(experiment_id="E18", handoff_id="12", what="Money after fees, with worse prices, later prices and a 50 cent cap", hypothesis="the better chances pay for the fee", source_refs="P18 P19 P20 V01", result="See execution_stress.csv",
              verdict="Decided on the unseen windows", status="EXPLORATORY", command="python -m research.lab.reports"),
-        dict(experiment_id="E19", handoff_id="C06", what="Learn again every month, or once and never again", hypothesis="an old model goes stale", source_refs="V02 V09-14 P04", result="Monthly was 2.5 better in error [-6.4, +1.1]",
-             verdict="Not shown either way", status="EXPLORATORY", command="python -m research.lab.holdout"),
+        dict(experiment_id="E19", handoff_id="C06", what="Learn again every month, or once and never again", hypothesis="an old model goes stale", source_refs="V02 V09-14 P04", result=monthly(), windows=11624, period="May to Aug 2026",
+             verdict="Not shown either way", status="EXPLORATORY", command="python -m research.lab.monthly", artifact="results_data/monthly.json"),
         dict(experiment_id="E05b", handoff_id="A02", what="Walls in the order book that stay or refill", hypothesis="a wall that stays says more than a big one", source_refs="P01 P05", result="No saved second by second order book for these months",
              verdict="Not tested", status="BLOCKED: DATA"),
         dict(experiment_id="E06b", handoff_id="A06", what="Depth of Kalshi's own order book", hypothesis="size on Kalshi says where the price goes", source_refs="P02 P18", result="Kalshi gives price history without sizes",
@@ -181,10 +186,10 @@ def luck() -> dict:
     k = int((b <= real[1]).sum())
     c, e = np.histogram(b, bins=np.arange(np.floor(b.min() * 4) / 4, np.ceil(b.max() * 4) / 4 + .26, .25))
     A = np.array([r[3] for r in null])
-    return dict(statistic="lowest error (Brier, in ten-thousandths, against Kalshi's price) among all 18 models of the ladder", repeats=len(null), possible=len(null), observed=real[1], best_model=real[2], as_good=k,
+    return dict(statistic="lowest error (Brier, in ten-thousandths, against Kalshi's price) among the 17 models of the ladder", repeats=len(null), possible=len(null), observed=real[1], best_model=real[2], as_good=k,
                 p=(1 + k) / (len(null) + 1), accuracy_points_observed=real[3], accuracy_p=float((1 + (A >= real[3]).sum()) / (len(A) + 1)), histogram=dict(counts=c.tolist(), edges=[round(float(v), 2) for v in e]),
                 null_quantiles={str(q): float(np.percentile(b, q)) for q in (0, 2.5, 25, 50, 75, 97.5, 100)},
-                note="Inputs other than Kalshi's were moved by whole days, at least 7, against prices and results. 153 such shifts exist, so all of them were used; the protocol asked for 199, which the data can not give.")
+                note="Inputs other than Kalshi's were moved by whole days, at least 7, against prices and results. 153 such shifts exist, so all of them were used; the protocol asked for 199, which the data can not give. The 60 random settings were not repeated on every shift; on the two shifts where they were, their best was -0.5 and -0.1.")
 
 
 def fmt(v: object) -> object:

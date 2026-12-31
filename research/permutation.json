@@ -1,5 +1,5 @@
 {
- "statistic": "lowest error (Brier, in ten-thousandths, against Kalshi's price) among all 18 models of the ladder",
+ "statistic": "lowest error (Brier, in ten-thousandths, against Kalshi's price) among the 17 models of the ladder",
  "repeats": 153,
  "possible": 153,
  "observed": -7.07920708058892,
@@ -50,5 +50,5 @@
   "97.5": 0.504822447263978,
   "100": 0.504822447263978
  },
- "note": "Inputs other than Kalshi's were moved by whole days, at least 7, against prices and results. 153 such shifts exist, so all of them were used; the protocol asked for 199, which the data can not give."
+ "note": "Inputs other than Kalshi's were moved by whole days, at least 7, against prices and results. 153 such shifts exist, so all of them were used; the protocol asked for 199, which the data can not give. The 60 random settings were not repeated on every shift; on the two shifts where they were, their best was -0.5 and -0.1."
 }

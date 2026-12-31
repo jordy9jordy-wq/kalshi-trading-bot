@@ -18,6 +18,8 @@ COMMANDS = {
     "permutation": ("permute", "the luck check"),
     "ablation": ("ablation", "the old bot's signals one by one: older | unseen"),
     "freeze": ("freeze", "fit once and lock the files. Do this before holdout_once"),
+    "monthly": ("monthly", "learn again every month or once: May to August"),
+    "seal": ("seal", "lock the finished replay, the answers and the rules. Do this and commit before holdout_once"),
     "holdout_once": ("holdout", "open the unseen windows, one time: --open"),
     "sources": ("sources", "source_registry.csv"),
     "records": ("records", "experiment_registry.csv, permutation.json"),

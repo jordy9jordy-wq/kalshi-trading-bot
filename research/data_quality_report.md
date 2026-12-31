@@ -25,10 +25,17 @@ Times are UTC in the files and US Central on the page. Full numbers: `results_da
 - No second is missing in the per-second file. Seconds without a trade keep the last price.
 - Spread is one cent in 91% of the older windows and 99.9% of the later ones.
 - Kalshi's quote is the last one of its minute, so the bot's saved Kalshi price and ours differ a little.
+- Binance had not yet published December's funding file when this was built. In December windows the funding input is therefore the last value of November. It is one of 77 inputs of the new forecast and one of the old bot's 18 signals. It was known at the time, only old.
+- The futures book is missing from Oct 7 2026, 02:49 UTC for about 49 hours. In 189 later windows the two book inputs therefore say "balanced". On older windows, wiping both
+  inputs everywhere changed 22 of 11,624 sides.
+- The futures premium is missing for the whole of Jun 29 2026.
 
 ## Can an input see the future?
 Checked by breaking the data on purpose: everything after a chosen second was replaced by nonsense and the inputs were built again.
 Result: see `results_data/timing_check.json`. Windows that decide at or before that second must not change at all; later ones must.
+60 random seconds, 536 windows: none changed. A reviewer then aimed the test at Jun 29 2026 and found one leak: the futures premium has no data that day,
+and the gap was filled with the middle value of the whole file. 95 older windows, the forecast moves by at most 0.0003, no side changes, no unseen window.
+The time stamps of every raw file were checked apart, against each other: the second bars, the minute bars, Kalshi's quotes, open positions and the futures book.
 Open positions are used only 5 minutes after their time stamp.
 
 ## Not to be had

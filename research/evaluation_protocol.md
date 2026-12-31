@@ -80,3 +80,27 @@ Forward count on windows opening after the freeze, with the frozen files. No ord
   windows gave the old bot 64.0% and the new forecast 69.0% (uplift +7.8%, range +2.8 to +13.0).
 - Known before opening: on 541 saved forecasts of Dec 17 to 28 the old bot was right 69.1% and Kalshi's price 71.5% at 10 minutes left.
   Those windows lie inside the unseen period. The candidate itself had not been scored on them.
+
+### Dec 31 2026, 1:40 AM Central: after three separate reviews, still before the unseen windows were opened
+Three fresh reviewers tried to break the test. The question, the draw, the model files, the inputs and the limits of the gates did not change.
+What changed or has to be known:
+- **Opening.** The script now refuses to run when the old bot was replayed on fewer than 95% of the drawn windows, and marks the opening before the
+  first result is read. The replay, the answers and the code that writes the verdict are hashed too (`sealed_at` in the manifest).
+- **Coverage** is counted as the table above says it: of the windows the old bot covers. The code had divided by the whole draw.
+- **Second comparison** (the bot's own saved forecasts) was missing from the script. It is in it now.
+- **Verdict.** The sentence always names the reading that is kindest to the old bot, with its range.
+- **Money.** The running bot buys nothing when its own signals say nothing. The rule above also buys on its plain 50%, which makes the old bot look
+  worse. Both ways are shown, and the money gate has to hold against both.
+- **Old bot, closer to the real one.** Quiet windows with fewer than 700 trades were dropped by mistake and are kept now. Sums over 20 equal prices are
+  added in the order the bot adds them. On 1,348 older windows with real trades the replay and the bot's own code then differ by more than 0.0001 in
+  1.7% of them and name another side in 2.
+- **Old bot, not copied.** The running bot cut the Chainlink weight in wild hours, and its settings allow weights by time of day that never loaded on
+  the owner's computer. On older windows both make it slightly worse, so leaving them out is kind to it. Outside inputs are held still for the 26 cycles
+  before the decision.
+- **One leak, too small to matter.** The futures premium is missing for Jun 29 2026 and was filled with the middle value of the whole file. That is
+  95 older windows; the forecast moves by at most 0.0003 and no side changes. No unseen window is touched. It stays, because the model is locked.
+- **A hole in the unseen months.** The futures book is missing from Oct 7 to Oct 9 2026. In 189 windows those two inputs say "balanced".
+- **Luck check.** Each shift repeated the 17 models of the ladder, not the 60 random settings.
+- **Fee.** Without rounding up to a hundredth of a cent, as in the formula above. That is at most 0.01 cent a contract too kind.
+- **A file with unseen results exists.** The counter for new windows was tried on Dec 28 and 29. It wrote forecasts and results of those windows to a scratch
+  file. Only the inputs and forecasts were compared. No score was computed or read. The counter now refuses days that are not open yet.

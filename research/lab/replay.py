@@ -59,8 +59,10 @@ def one(a):
     m = (q[0] + q[1]) / 2
     z = np.load(f)
     t, p, v = z["t"], z["p"], z["q"].astype(float)
-    if len(t) < 700 or not (t < T).all():
-        return (tk, T, "few trades")
+    if not (t < T).all():
+        return (tk, T, "trades after T")
+    if np.searchsorted(t, T - STEP * (CYC - 1), "right") < 2:
+        return (tk, T, "no trades")
     ex = np.zeros(12)
     ex[3] = bias(o)
     j = np.searchsorted(FR[:, 0], T, "right") - 1
@@ -112,7 +114,7 @@ if __name__ == "__main__":
         "usable",
         len(ok),
         "dropped",
-        {k: sum(r[2] == k for r in O) for k in ("no price", "few trades")},
+        {k: sum(r[2] == k for r in O) for k in ("no price", "no trades", "trades after T")},
     )
     np.savez_compressed(
         out,
