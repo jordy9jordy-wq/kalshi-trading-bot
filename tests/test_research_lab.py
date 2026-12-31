@@ -310,3 +310,37 @@ def test_the_fifty_cent_rule_leaves_out_dearer_buys() -> None:
     p, bid, ask, y = np.array([0.9, 0.7, 0.2]), np.array([0.58, 0.48, 0.55]), np.array([0.60, 0.50, 0.57]), np.array([1, 0, 0])
     r = money.trades(p, bid, ask, y, cap=0.50)
     assert r["ok"].tolist() == [False, True, True] and r["side"].tolist() == [0, 1, -1]
+
+
+def test_new_windows_get_one_verdict(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The verdict comes from the first 2,400 windows. What comes later can not turn a no into a yes."""
+    from research.lab import shadow
+
+    monkeypatch.setattr(shadow, "RESULTS", tmp_path)
+    monkeypatch.setattr(shadow, "RESEARCH", tmp_path)
+    g = np.random.default_rng(3)
+    y = g.integers(0, 2, 6000)
+    right_old = g.random(6000) < 0.67
+    right_new = np.where(np.arange(6000) < 2400, right_old, True)  # equal at first, perfect afterwards
+    p = lambda ok: np.where(ok == (y == 1), 0.8, 0.2)  # noqa: E731
+    rows = [dict(minutes_left="10", decision_ts=str(1_800_000_300 + 900 * i), settled_yes=str(y[i]), p_yes_new=str(n), p_yes_old_bot=str(o), kalshi_mid="0.5", yes_bid="0.49", yes_ask="0.51")
+            for i, (n, o) in enumerate(zip(p(right_new), p(right_old), strict=True))]
+    r = shadow.report(rows, dict(frozen_at="2026-12-31T06:50:38+00:00"))
+    assert r["against_old"]["uplift"] > 10
+    assert r["verdict"]["uplift"] == 0 and r["status"] == "NOT CONFIRMED"
+    assert shadow.report(rows[::-1], dict(frozen_at="2026-12-31T06:50:38+00:00"))["verdict"]["uplift"] == 0
+
+
+def test_a_lead_is_judged_on_its_first_buys() -> None:
+    from research.lab import money, shadow
+
+    n = 3000
+    tr = money.trades(np.full(n, 0.9), np.full(n, 0.49), np.full(n, 0.51), np.r_[np.zeros(1000), np.ones(2000)])
+    first = money.summary(shadow.first_trades(tr, np.arange(n) * 900.0), np.arange(n) * 900.0)
+    assert first["trades"] == 1000 and first["cents_per_trade"] < -50
+
+
+def test_round_two_uses_older_windows_only() -> None:
+    """Round two may not reach the results of the used-up months."""
+    code = (RESEARCH / "lab/round2.py").read_text()
+    assert "data.load(PRIMARY)" in code and "holdout.py" not in code and '"unseen"' not in code

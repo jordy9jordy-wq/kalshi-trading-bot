@@ -236,6 +236,14 @@ def read(f: Path) -> list[dict]:
     return list(csv.DictReader(f.open())) if f.exists() else []
 
 
+def first_trades(tr: dict, t: np.ndarray, k: int = 1000) -> dict:
+    """Only the first `k` buys count for the verdict, whatever comes later."""
+    ok = np.zeros(len(t), bool)
+    i = np.flatnonzero(tr["ok"])
+    ok[i[np.argsort(t[i], kind="stable")][:k]] = True
+    return tr | dict(ok=ok) | {c: np.where(ok, tr[c], 0.0) for c in ("net", "gross", "fee")}
+
+
 def report(L: list[dict], man: dict) -> dict:
     """shadow.json for the page and shadow_report.md for people."""
     f = lambda r, k: float(r[k]) if r[k] not in ("", None) else np.nan  # noqa: E731
@@ -256,10 +264,11 @@ def report(L: list[dict], man: dict) -> dict:
         lines += [f"The lead (test E21, buy only when the forecast beats price plus fee by 2 cents): {S['lead']['trades']:,} paper buys so far, {S['lead']['at_50_cents_or_less']:,} of them at 50 cents or less, "
                   "the most the owner's rule allows. Each count is judged at 1,000. Until then only the number of buys is shown.", ""]
         if S["lead"]["at_50_cents_or_less"] >= 1000:
-            c50 = S["lead"]["capped"] = money.summary(capped, t)
+            c50 = S["lead"]["capped"] = money.summary(first_trades(capped, t), t)
             lines += [f"At 50 cents or less it made {c50['cents_per_trade']:+.2f} cents a trade ({c50['cents_per_trade_range'][0]:+.2f} to {c50['cents_per_trade_range'][1]:+.2f}).", ""]
         if S["lead"]["trades"] >= 1000:
-            S["lead"] |= money.summary(lead, t)
+            S["lead"] |= dict(first_1000=money.summary(first_trades(lead, t), t))
+            S["lead"] |= S["lead"]["first_1000"]
             lines += [f"It made {S['lead']['cents_per_trade']:+.2f} cents a trade ({S['lead']['cents_per_trade_range'][0]:+.2f} to {S['lead']['cents_per_trade_range'][1]:+.2f}).", ""]
         if len(np.unique(t // 86400)) >= 10:
             S["against_kalshi"] = stats.compare(k, n, y, t)
@@ -268,8 +277,11 @@ def report(L: list[dict], man: dict) -> dict:
                 u = S["against_old"]
                 lines += [f"Against the old bot: {u['uplift']:+.1f}% right calls, likely range {u['uplift_range'][0]:+.1f} to {u['uplift_range'][1]:+.1f}.", ""]
                 if q.sum() >= S["needed"]:
-                    S["status"] = "SHADOW CONFIRMED" if u["uplift_range"][0] > 0 else "NOT CONFIRMED"
-                    lines += [f"**{S['status']}.**", ""]
+                    j = np.flatnonzero(q)[np.argsort(t[q], kind="stable")][: S["needed"]]  # one verdict, on the first 2,400: later windows can not change it
+                    v = S["verdict"] = stats.compare(o[j], n[j], y[j], t[j])
+                    S["status"] = "SHADOW CONFIRMED" if v["uplift_range"][0] > 0 else "NOT CONFIRMED"
+                    lines += [f"**{S['status']}** on the first {S['needed']:,} windows: {v['uplift']:+.1f}% right calls ({v['uplift_range'][0]:+.1f} to {v['uplift_range'][1]:+.1f}). "
+                              + ("The goal of 8% is met there too." if v["uplift"] >= 8 and v["uplift_range"][0] > 0 else "The goal of 8% is not met there."), ""]
             S["money"] = money.summary(money.trades(n, b, a, y), t)
             c = S["against_kalshi"]
             lines += [f"Error against Kalshi {1e4 * c['brier_diff']:+.1f} ten-thousandths ({1e4 * c['brier_range'][0]:+.1f} to {1e4 * c['brier_range'][1]:+.1f}). Paper money {S['money'].get('cents_per_trade', 0):+.2f} cents a trade.", ""]
@@ -277,7 +289,7 @@ def report(L: list[dict], man: dict) -> dict:
             lines += ["Too few days for a likely range. Say nothing from this yet.", ""]
     else:
         lines += ["Nothing counted yet. The exchange files of a day appear about ten hours after it ends.", ""]
-    lines += [f"Judged once {S['needed']:,} windows have a forecast of both (about 25 days). Before that it is a count, not a result. The bar: more right calls than the old bot, whole likely range above zero.", "",
+    lines += [f"Judged once, on the first {S['needed']:,} windows with a forecast of both (about 25 days). Before that it is a count, not a result. The bar: more right calls than the old bot, whole likely range above zero.", "",
               "Run it again: `python -m research.lab.shadow WORKDIR`. It adds the days that are new. It uses public data only and can not place an order."]
     RESULTS.mkdir(exist_ok=True)
     (RESULTS / "shadow.json").write_text(json.dumps(S, indent=1) + "\n")

@@ -5,9 +5,9 @@
 |---|---|---|
 | Three fresh Claude reviewers, each with its own part. They got the code, not our conclusions, and were asked to prove it wrong | Dec 31 2026, 1:20 to 1:32 AM Central, **before** the unseen windows were opened | done, 26 findings |
 | Three more fresh Claude reviewers, who had not seen the first round. They worked the result out again from the raw files with their own code, and read every document and every part of the page | Dec 31 2026, 2:10 to 2:25 AM Central, **after** the opening | done, about 30 findings |
-| Codex on the owner's Windows desktop | asked Dec 31 2026, 1:17 AM Central | not started by the time of the opening: the computer was asleep. The job waits there |
+| Codex, a model of another maker, on the owner's Windows desktop. It got the sealed code and not the result | asked Dec 31 2026, 1:17 AM Central. The computer was asleep, so it ran from 10:31 to 10:39 AM, **after** the opening | done, 10 ranked findings |
 
-None of the reviewers could open the unseen windows. Three reviewers of one family of models can share a blind spot; that is why Codex was asked as well.
+None of the reviewers could open the unseen windows. Reviewers of one family of models can share a blind spot; that is why Codex was asked as well. Its answer is at the end of this page.
 
 ## What they found, and what was done
 "Would change the conclusion" means it could have, if nobody had seen it before the opening.
@@ -92,4 +92,23 @@ None of these changes the main result. The first four changed what we say about 
 | 23 | Page: on a phone the names lay over the chart and a tab was out of sight | **Fixed** |
 | 24 | Smaller wording: time zones, 3 to 5 thousandths of a second, an eighth of Kelly, momentum 74.8% and 72.5% | **Corrected** |
 
-The Codex review will be added here when the desktop is awake.
+# Codex
+
+**Its verdict: it would not take the result as proof that the new forecast beats the real running bot by 8%. It would take it as a rough comparison with a copy of the old bot.** We agree. That is also what the result says: +5.2% against the copy, about 0% to 10% against the real bot, goal missed.
+
+It read commit 48ed254, the sealed code, and had no raw data. Its advice was "do not open the holdout yet". That came eight hours too late, because the computer was asleep. So every finding below was held against the opened result.
+
+| # | Finding | What we checked | State |
+|---|---|---|---|
+| 1 | The copy of the old bot lacks nine live signals, takes funding from Binance and not from Bybit, and guesses the length of a cycle. The check of the copy kept two signals the real bot had saved. So the copy can be weaker than the real bot | **Right, and it can not be repaired from public data.** The best answer is the real bot's own saved forecasts, 541 windows: new against real +3.2% (-0.7 to +7.7) with 10 minutes left | Said in the note. This is why the honest range against the real bot is about 0% to 10% |
+| 2 | Earlier results are used without proof that they were known at that time | **No fault.** Kalshi's line of the next window is the final number of the one before, so the result can be read from two lines at the open. In 11,853 of 11,853 cases that gives Kalshi's own result | Closed |
+| 3 | **The count on new windows could replay the old bot on old Coinbase trades** and so make it look worse | **Right.** The list of known trades ended on Dec 30. Four windows of that evening had already been loaded badly; none of them was ever scored. In the 3,963 scored windows, 5 of Dec 19 have old trades because Coinbase itself had stopped for an hour. Without them: +5.2% (+3.6 to +6.8), the same | **Fixed** before the count started, and tested. A window whose last trade may be old is now refused |
+| 4 | Nothing stops a window from counting twice, a wrong time or an empty forecast | None of the three happened in the 3,963 | Closed for this result. The sealed code stays as it was |
+| 5 | The guard that allows one opening works in one folder only | Right. It stops a mistake, not a cheat. The order of the commits is the real record | Said |
+| 6 | The headline could say "target met" with failed gates | It said "goal missed" | Closed for this result |
+| 7 | The luck check leaves out the 60 random settings, misses one of 154 shifts, and repeats rows where a time is missing | **Right.** So its 0.6% is not a chance for the whole search | The words "not luck" are taken out. The check on unseen windows never needed it |
+| 8 | One gap was filled with a median over all months; the book lookup can point to the wrong end | The first was known and changes a chance by 0.0003 at most. The second can not happen: the book starts a day before the first window | Closed |
+| 9 | The copy does not round to four digits as the bot does. Taking Kalshi's side at 50% need not be kinder | Rounding changes no window. On the 3,963, counting 50% as YES gets 224 of 455 right, Kalshi's side 329. So here it is the kinder one | Closed |
+| 10 | Some files were not sealed or were old at that commit | The old file had been replaced before the opening | Closed |
+
+Codex also found two weak spots in the verdict of the count on new windows, both **fixed before it started**: it would have been judged again and again as windows came in, and it said "confirmed" for any gain above zero. Now the first 2,400 windows decide, once, and the 8% goal is named beside it. It also reminds us that the exact test treats windows of one day as separate. The ranges by whole days are the ones to go by.

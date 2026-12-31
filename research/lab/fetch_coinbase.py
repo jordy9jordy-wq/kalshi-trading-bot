@@ -66,6 +66,20 @@ def note(q):
         bisect.insort(PT, q)
 
 
+def newest():
+    """The index was made once. Moments after its end need the market's newest trade as the far end of the search."""
+    if L and max(T for _, T in L) > PT[-1][1]:
+        x = latest()
+        note((x["trade_id"], P(x["time"])))
+
+
+def latest():
+    with urllib.request.urlopen(
+        urllib.request.Request(U.split("&after")[0] % 1, headers={"User-Agent": "candles"}), timeout=20
+    ) as r:
+        return json.load(r)[0]
+
+
 def find(T):
     with lk:
         j = bisect.bisect_left(PT, T, key=lambda q: q[1])
@@ -111,6 +125,9 @@ def one(j):
             if R and (sum(1 for r in R if r[1] <= T - 100) >= 3605 or T - R[-1][1] >= 1905):
                 break
         R = R[::-1]
+        i = bisect.bisect_left(PT, T, key=lambda q: q[1])
+        if i == len(PT):
+            raise RuntimeError("no trade after this moment is known, so the last one may be old")
         np.savez_compressed(
             f,
             id=np.array([r[0] for r in R]),
@@ -123,6 +140,7 @@ def one(j):
         print("ERR", tk, e, flush=True)
 
 
+newest()
 t0 = time.time()
 with ThreadPoolExecutor(TH) as X:
     for k, _ in enumerate(X.map(one, L)):
