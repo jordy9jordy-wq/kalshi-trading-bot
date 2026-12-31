@@ -182,11 +182,20 @@ def chance_of_yes(model: dict, values: Mapping[str, float]) -> float:
 
 
 def worth_buying(
-    chance: float, bid: float, ask: float, margin: float, cap: float
+    chance: float, bid: float, ask: float, margin: float, cap: float, favorite_only: bool = False
 ) -> tuple[str, float] | None:
-    """(side, room in dollars) when a side is worth ``margin`` more than price plus taker fee."""
+    """(side, room in dollars) when a side is worth ``margin`` more than price plus taker fee.
+
+    ``favorite_only``: only the side Kalshi's price favors, never against the market.
+    """
     offers = []
-    for side, value, cost in (("yes", chance, ask), ("no", 1 - chance, 1 - bid)):
+    middle = round((bid + ask) / 2, 6)
+    for side, value, cost, odds in (
+        ("yes", chance, ask, middle),
+        ("no", 1 - chance, 1 - bid, 1 - middle),
+    ):
+        if favorite_only and odds <= 0.5:
+            continue
         cost = round(cost, 4)
         if 0.01 <= cost <= 0.99:
             fee = float(EdgeDetector.compute_fee_dollars(100, cost, is_maker=False)) / 100
@@ -315,9 +324,7 @@ class ValueHold:
             if now - since > LOOK_SECONDS:  # paused or held up meanwhile: too late to pay up
                 return self._stop(ticker, "offer ran out")
             chance, _ = self.chance(mark, ticker, now, left)
-            wanted = chance is not None and worth_buying(
-                chance, bid, ask, self._config.value_hold_margin, self._max_price
-            )
+            wanted = chance is not None and self._wanted(chance, bid, ask)
             if not wanted or wanted[0] != side:
                 self._waiting.pop(ticker)
                 return Step(cancel=True, note="offer not taken and no longer worth it")
@@ -337,7 +344,7 @@ class ValueHold:
             logger.info("value_hold_no_forecast", ticker=ticker, minutes_left=mark, why=why)
             return Step(note=f"no forecast: {why}", ask_result=why == LAST_RESULT)
         self._looked[ticker].add(mark)
-        wanted = worth_buying(chance, bid, ask, self._config.value_hold_margin, self._max_price)
+        wanted = self._wanted(chance, bid, ask)
         self.last_analysis = {
             "side": wanted[0] if wanted else "none",
             "model_prob": round(chance, 4),
@@ -365,6 +372,12 @@ class ValueHold:
         return Step(
             [self._signal(snapshot, side, room, chance, maker=True)],
             note=f"offering the buyer's price for {side.upper()}",
+        )
+
+    def _wanted(self, chance: float, bid: float, ask: float) -> tuple[str, float] | None:
+        c = self._config
+        return worth_buying(
+            chance, bid, ask, c.value_hold_margin, self._max_price, c.value_hold_favorite_only
         )
 
     def _stop(self, ticker: str, why: str) -> Step:

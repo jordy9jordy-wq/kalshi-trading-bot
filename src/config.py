@@ -74,6 +74,9 @@ class StrategyConfig(SettingsModel):
     profile: Literal["classic", "value_hold"] = "classic"
     value_hold_forecast: str = "config/strategy_two_forecast.json"
     value_hold_margin: float = 0.02  # Dollars a side must be worth above price plus fee
+    # Buy only the side Kalshi's price favors. It costs over 50 cents by its nature, so with
+    # risk.max_entry_price at 0.50 this buys next to nothing
+    value_hold_favorite_only: bool = False
     value_hold_wait_seconds: float = 5.0  # Offer the buyer's price this long, then pay the ask
     value_hold_contracts: int = 40  # The same for every buy, at most $20 under the 50 cent cap
     poll_interval_seconds: float = 4.0

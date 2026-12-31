@@ -112,6 +112,28 @@ def test_worth_buying(chance, bid, ask, expected):
     assert (got[0] if got else None) == expected
 
 
+@pytest.mark.parametrize(
+    "chance, bid, ask, expected",
+    [
+        (0.75, 0.55, 0.57, "yes"),  # the favorite, cheaper than it is worth
+        (0.25, 0.43, 0.45, "no"),
+        (0.60, 0.40, 0.42, None),  # cheap, but against the market
+        (0.40, 0.55, 0.57, None),
+        (0.60, 0.49, 0.51, None),  # no favorite
+        (0.95, 0.80, 0.82, None),  # above the price limit
+    ],
+)
+def test_with_the_market_only(chance, bid, ask, expected):
+    got = v.worth_buying(chance, bid, ask, 0.02, 0.80, favorite_only=True)
+    assert (got[0] if got else None) == expected
+
+
+def test_the_switch_reaches_the_decision():
+    assert _at(_strategy(), 600).signals  # the forecast says 60, the price 41: a buy
+    step = _at(_strategy(value_hold_favorite_only=True), 600)
+    assert not step.signals and "not worth" in step.note
+
+
 def test_room_is_after_the_taker_fee():
     side, room = v.worth_buying(0.60, 0.40, 0.42, 0.02, 0.50)
     assert side == "yes" and room == pytest.approx(0.18 - 0.07 * 0.42 * 0.58, abs=1e-6)
