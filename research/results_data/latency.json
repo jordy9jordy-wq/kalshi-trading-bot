@@ -1,0 +1,35 @@
+{
+ "what": "model part of one forecast, older windows, one core",
+ "marks": {
+  "12": {
+   "n": 1000,
+   "middle_ms": 2.67,
+   "p95_ms": 4.46
+  },
+  "10": {
+   "n": 1000,
+   "middle_ms": 2.81,
+   "p95_ms": 4.68
+  },
+  "7": {
+   "n": 1000,
+   "middle_ms": 2.94,
+   "p95_ms": 5.23
+  },
+  "5": {
+   "n": 1000,
+   "middle_ms": 2.85,
+   "p95_ms": 4.91
+  },
+  "3": {
+   "n": 1000,
+   "middle_ms": 2.64,
+   "p95_ms": 4.64
+  },
+  "1": {
+   "n": 1000,
+   "middle_ms": 2.63,
+   "p95_ms": 4.29
+  }
+ }
+}
