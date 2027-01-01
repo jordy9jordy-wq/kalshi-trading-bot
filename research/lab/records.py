@@ -281,6 +281,19 @@ def offer_row() -> list[dict]:
                  verdict="Offering first is not better: the bot pays at once", status="REJECTED", command="python -m research.lab.r12_offer", artifact="results_data/r12_offer.json", in_list=0)]
 
 
+def taught_row() -> list[dict]:
+    """The bot's forecast taught on Coinbase's prices, the ones it sees, against taught on Binance's."""
+    f = RESULTS / "taught_coinbase.json"
+    if not f.exists():
+        return []
+    R = json.loads(f.read_text())
+    say = lambda r: f"{r[0]:+.2f} [{r[1]:+.2f}, {r[2]:+.2f}]"  # noqa: E731
+    buy = lambda r: f"{r['buys']} buys at {r['cents']:+.1f} cents [{r['range'][0]:+.1f}, {r['range'][1]:+.1f}]"  # noqa: E731
+    return [dict(experiment_id="S03", handoff_id="strategy two", what="The bot's forecast taught on Coinbase's prices instead of Binance's, both fed with Coinbase's", hypothesis="it is less wrong when taught on the prices it sees", source_refs="strategy_two.md", trials=1, windows=R["10"]["windows"], minutes_left="10 and 7",
+                 period="May to Aug 2026, each month by a model trained up to a day before it", result=f"Error in ten-thousandths, Coinbase-taught minus Binance-taught: {say(R['10']['error Coinbase-taught minus Binance-taught'])} at 10 minutes, {say(R['7']['error Coinbase-taught minus Binance-taught'])} at 7. Not a judge, Kalshi's favorite at 80 cents or less: {buy(R['favorite V1'])} against {buy(R['favorite binance'])}",
+                 verdict=f"The {R['goes into the bot']} one goes into the bot", status="EXPLORATORY", command="python -m research.lab.taught test", artifact="results_data/taught_coinbase.json", in_list=0)]
+
+
 def filter_rows() -> list[dict]:
     """R9 and R9b: the old strategies' votes as a filter for the buys."""
     f, g = RESULTS / "r9_filter.json", RESULTS / "r9b_winter.json"
@@ -444,7 +457,7 @@ def main() -> None:
     for r in rows:
         r["result"] = words(r)
         r["verdict"], r["status"] = judge(r) if r["experiment_id"] != "E12" else ("Chosen and locked before the unseen windows", "EXPLORATORY")
-    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows() + market_rows() + offer_row() + filter_rows()
+    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows() + taught_row() + market_rows() + offer_row() + filter_rows()
     late = after_opening()
     for r in rows:
         if r["experiment_id"] in late:

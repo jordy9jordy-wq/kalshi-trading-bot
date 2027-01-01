@@ -4,8 +4,8 @@
     LAB_DATA=WORKDIR python -m research.lab.count_two 2026-08-20 2026-08-21   # a rehearsal on older days, printed only
 
 The forecast and the rule are the bot's own code and file (src/strategy/value_hold.py, config/strategy_two_forecast.json); their hashes are
-checked at every start. Prices: Kalshi's quote at the end of the minute, Coinbase's trades. It pays the seller's price at once, so the few
-tenths of a cent that the waiting offer saves are not in it. The old strategy's side comes from research/results_data/shadow_windows.csv.
+checked at every start. Prices: Kalshi's quote at the end of the minute, Coinbase's trades. It pays the seller's price at once, as the
+bot does. The old strategy's side comes from research/results_data/shadow_windows.csv.
 """
 
 from __future__ import annotations

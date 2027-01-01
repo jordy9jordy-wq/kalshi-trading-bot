@@ -62,6 +62,17 @@ The forecast was taught on Binance's prices, and the bot sees Coinbase's. On the
 but the bot would have bought about a third more often with one buy a window (95 buys against 71, only 51 of them the same). So the same forecast is now taught on Coinbase's own seconds, all of March 18 to August 31, and compared on May to August.
 The Coinbase-taught one goes into the bot when its error on Coinbase's prices is the lower one, both looks together. Money is shown afterwards and decides nothing. The rule stays as it is.
 
+**Result (Dec 31, 6:12 PM Central): the Coinbase-taught one goes into the bot.** All 167 days were downloaded; 51 older windows with holes in the prices are left out. May to August, each month by a forecast that had only seen earlier months, both fed with Coinbase's prices:
+
+| Minutes left | Windows | Error against the Binance-taught one, ten-thousandths | Right, Coinbase-taught | Binance-taught | Kalshi's price |
+|---|---|---|---|---|---|
+| 10 | 11,575 | -2.07 (-3.69 to -0.50) | 71.37% | 71.41% | 71.43% |
+| 7 | 11,574 | -1.52 (-2.73 to -0.28) | 78.72% | 78.81% | 78.89% |
+
+It is less wrong about the chance, and no better at picking the side. Money, which decided nothing: the rule (favorite, at most 80 cents) bought 841 times, +5.5 cents (+2.7 to +8.2), against 370 times, +5.5 (+1.5 to +9.7), with the Binance-taught one.
+These are the months the rule was chosen on, so this is no new proof. The winter result (+4.0 on 381) was made with the Binance-taught one on Binance's prices; this one has not been tested there, and those windows are used up. Only the count decides.
+At 50 cents or less it shows nothing: 438 buys at -1.1 (-4.9 to +2.5) with 10 minutes left, 572 at -0.5 (-3.6 to +2.5) with 7.
+
 ## Results on May to August, Binance's prices
 These are the months on which the recipe and the rule were chosen, so this is not a fresh test.
 - 11,624 windows, 910 buys, 7.4 a day (3 to 6 were expected). Won 33.4%, needed 32.1%: **+1.3 cents a contract (-1.5 to +4.1), not shown either way.** By month: +1.1, +3.7, -8.2, +5.5.

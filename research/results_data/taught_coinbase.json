@@ -1,0 +1,156 @@
+{
+ "10": {
+  "windows": 11575,
+  "days": 123,
+  "right": {
+   "Coinbase-taught": 71.37,
+   "Binance-taught": 71.41,
+   "Kalshi": 71.43
+  },
+  "error Coinbase-taught minus Binance-taught": [
+   -2.07,
+   -3.69,
+   -0.5
+  ],
+  "error Coinbase-taught minus Kalshi": [
+   -5.35,
+   -9.48,
+   -1.27
+  ],
+  "error Binance-taught minus Kalshi": [
+   -3.28,
+   -6.58,
+   0.02
+  ],
+  "money V1, 50 cents or less": {
+   "trades": 438,
+   "won": 0.3219178082191781,
+   "needed": 0.33261588458904107,
+   "cents_per_trade": -1.0698076369863014,
+   "cents_per_trade_range": [
+    -4.872024144935335,
+    2.5166282566507827
+   ]
+  },
+  "money V1, any price": {
+   "trades": 1275,
+   "won": 0.6298039215686274,
+   "needed": 0.5986887077490196,
+   "cents_per_trade": 3.1115213819607845,
+   "cents_per_trade_range": [
+    0.924865375710624,
+    5.203756747288059
+   ]
+  },
+  "money binance, 50 cents or less": {
+   "trades": 439,
+   "won": 0.30751708428246016,
+   "needed": 0.30243250733485194,
+   "cents_per_trade": 0.5084576947608196,
+   "cents_per_trade_range": [
+    -3.3551795203386257,
+    4.3747148718219675
+   ]
+  },
+  "money binance, any price": {
+   "trades": 727,
+   "won": 0.4951856946354883,
+   "needed": 0.46377378752407156,
+   "cents_per_trade": 3.1411907111416775,
+   "cents_per_trade_range": [
+    0.4846498298399506,
+    5.87817265258014
+   ]
+  }
+ },
+ "7": {
+  "windows": 11574,
+  "days": 123,
+  "right": {
+   "Coinbase-taught": 78.72,
+   "Binance-taught": 78.81,
+   "Kalshi": 78.89
+  },
+  "error Coinbase-taught minus Binance-taught": [
+   -1.52,
+   -2.73,
+   -0.28
+  ],
+  "error Coinbase-taught minus Kalshi": [
+   0.22,
+   -2.94,
+   3.39
+  ],
+  "error Binance-taught minus Kalshi": [
+   1.74,
+   -1.59,
+   5.1
+  ],
+  "money V1, 50 cents or less": {
+   "trades": 572,
+   "won": 0.26223776223776224,
+   "needed": 0.26694013426573426,
+   "cents_per_trade": -0.47023720279720266,
+   "cents_per_trade_range": [
+    -3.580644716225732,
+    2.5103478824206142
+   ]
+  },
+  "money V1, any price": {
+   "trades": 1227,
+   "won": 0.560717196414018,
+   "needed": 0.5438314415566422,
+   "cents_per_trade": 1.6885754857375712,
+   "cents_per_trade_range": [
+    -0.2148848549102013,
+    3.5714766152525206
+   ]
+  },
+  "money binance, 50 cents or less": {
+   "trades": 864,
+   "won": 0.24189814814814814,
+   "needed": 0.24463745774305556,
+   "cents_per_trade": -0.273930959490741,
+   "cents_per_trade_range": [
+    -2.8711523913378727,
+    2.204087587824931
+   ]
+  },
+  "money binance, any price": {
+   "trades": 1164,
+   "won": 0.3805841924398625,
+   "needed": 0.3748402790378007,
+   "cents_per_trade": 0.5743913402061854,
+   "cents_per_trade_range": [
+    -1.534495264860015,
+    2.7049153279244824
+   ]
+  }
+ },
+ "both together": -1.7941954522869756,
+ "goes into the bot": "Coinbase-taught",
+ "favorite V1": {
+  "windows": 11575,
+  "days": 123,
+  "buys": 841,
+  "won": 74.07847800237812,
+  "needed": 68.59151902497028,
+  "cents": 5.486958977407846,
+  "range": [
+   2.682950815311697,
+   8.158128053368472
+  ]
+ },
+ "favorite binance": {
+  "windows": 11575,
+  "days": 123,
+  "buys": 370,
+  "won": 72.70270270270271,
+  "needed": 67.1535727027027,
+  "cents": 5.549129999999999,
+  "range": [
+   1.4696850962732906,
+   9.655345092482563
+  ]
+ }
+}

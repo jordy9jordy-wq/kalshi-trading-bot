@@ -1,7 +1,7 @@
 """Strategy two's forecast taught on Coinbase's own seconds, through the bot's own code, instead of on Binance's.
 
     python -m research.lab.taught build      # inputs of every older window whose day is in raw/cbday
-    python -m research.lab.taught test       # May to August, month by month: taught on Coinbase against taught on Binance, both fed with Coinbase
+    python -m research.lab.taught test       # May to August, month by month: taught on Coinbase against taught on Binance, both fed with Coinbase; writes results_data/taught_coinbase.json
     python -m research.lab.taught export     # the bot's file, learned on all of them
 
 Decided before the first look (Dec 31 2026, 11:40 AM Central): the Coinbase-taught one goes into the bot when its error on Coinbase's
@@ -18,7 +18,7 @@ import numpy as np
 from src.strategy import value_hold as V
 
 from . import data, live, models, money, stats
-from .paths import DATA
+from .paths import DATA, RESULTS
 from .parity import NEED, quotes, tape
 from .walk import FOLDS
 
@@ -99,7 +99,7 @@ def test() -> None:
         r = buys(seen, True, 0.80)
         s = R[f"favorite {c}"] = score(held(r), r)
         print(c, "favorite at 80 cents or less:", s["buys"], round(s["cents"], 2), np.round(s["range"], 2))
-    (DATA / "out/taught_test.json").write_text(json.dumps(R, indent=1))
+    (RESULTS / "taught_coinbase.json").write_text(json.dumps(R, indent=1) + "\n")
 
 
 def export() -> None:
