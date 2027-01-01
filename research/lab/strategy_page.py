@@ -1,4 +1,4 @@
-"""The numbers of the page's Strategy tab, from result files only: python -m research.lab.strategy_page OUTDIR"""
+"""The numbers of the page's strategy parts, from result files only: python -m research.lab.strategy_page OUTDIR"""
 
 from __future__ import annotations
 
@@ -56,10 +56,19 @@ def build() -> dict:
     R["even"] = json.loads(f.read_text()) if f.exists() else None  # right up to break-even
     f = RESEARCH / "results_data/r10_late.json"
     R["late_price"] = {k: {c: v[c] for c in ("at once", "a minute later")} | dict(gone=[v[f"closed in a minute, {m} left"] for m in (10, 7)]) for k, v in json.loads(f.read_text()).items()} if f.exists() else None  # was Kalshi slow?
+    f = RESEARCH / "results_data/r13_flip.json"
+    R["flips"] = flips(json.loads(f.read_text())) if f.exists() else None  # does it help when the lead keeps changing?
     R["votes"] = votes(R["round_two"])
     R["now"] = now
     R["built"] = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     return R
+
+
+def flips(r13: dict) -> dict:
+    """R13: the lead changes of a window as an input of the forecast, as a filter for the buys, and as a reason for a third look."""
+    few, B = lambda v: {k: v[k] for k in ("buys", "cents", "range")}, r13["R13b filter"]["choppy"]  # noqa: E731
+    a = r13["R13a forecast"]
+    return dict(advice=a["both together, plain"], windows=a["10"]["windows"], choppy=few(B["yes"]), calm=few(B["no"]), difference=B["difference"], third={m: few(v["choppy"]["yes"]) for m, v in r13["R13c third look"].items()})
 
 
 def votes(tried: dict) -> dict | None:

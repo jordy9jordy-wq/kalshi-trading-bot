@@ -21,7 +21,7 @@ Round two (Dec 31) also put the findings into a second strategy for the bot: `st
 | `results_data/` | the raw result files behind every number. `followup.json` holds what the reviewers asked for after the opening |
 | `independent_audit.md` | what separate reviewers found, and what was done |
 | `lab/` | the code, `python -m research.lab` lists the commands |
-| `page/` | the Research page: five static files that read `data/`, made by `python -m research.lab export page/data` |
+| `page/` | the Research page: three results first, and a click on anything opens it over the whole page. It reads `data/`, made by `python -m research.lab export page/data`. `focus.js` does the opening, `more.js` holds what opens, `windows.js` the calendar of windows |
 
 Look at the page: `python -m research.lab export research/page/data && python -m http.server -d research/page 8765`, then open http://127.0.0.1:8765.
 That command needs the downloaded market data, which is too big for this repository: set `LAB_DATA` to its folder (default `/home/user/lab`). `data_quality_report.md` says how to

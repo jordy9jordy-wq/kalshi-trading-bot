@@ -1,0 +1,7 @@
+/* focus.css: how a clicked thing grows to fill the page (see focus.js). The rest fades first, then what is inside shows. */
+::view-transition-group(focus){animation-duration:.3s;animation-timing-function:cubic-bezier(.16,1,.3,1);background:var(--sf2);border-radius:var(--r);overflow:clip}
+::view-transition-old(focus),::view-transition-new(focus){width:auto;height:auto;max-width:none;mix-blend-mode:normal}
+::view-transition-old(focus){animation:focus-out .1s both}::view-transition-new(focus){animation:focus-in .2s .08s both}
+::view-transition-old(root){animation:focus-out .14s both}::view-transition-new(root){animation:focus-in .18s .12s both}
+@keyframes focus-out{to{opacity:0}}@keyframes focus-in{from{opacity:0}}
+[data-open]{cursor:pointer}[data-sheet]:focus{outline:none}
