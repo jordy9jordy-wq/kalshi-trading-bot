@@ -226,3 +226,22 @@ What is worth knowing: choppy came out above calm in all three comparisons, each
 **Changed after the result, and said so:** R13b was to end here. The owner asked for exactly this, and it costs nothing, so the count on new windows also shows the main rule's buys by how often the lead had changed (none or one, two, three or more). It decides nothing, and no result of it is shown before 1,000 buys. Added before the count was read for the first time.
 
 Closing note (Jan 1 2027, 3:00 PM Central): the two fields R13a left out, the highest lead so far of each side, were tested by the thread that owns the gauge, beside Kalshi's price: no lower error on September and October. So they are not tried here. Its six trades on choppy windows alone: none passed.
+
+## R14: long-run delta (rule written Jan 1 2027, 4:25 PM Central, before any of it was run)
+The owner: use delta, "long term large scale data in terms of buying and selling". Delta here = Bitcoin bought by people in a hurry minus Bitcoin sold by people in a hurry (taker buys minus taker sells), added up.
+**Is it new?** Tested before: 10 seconds to 15 minutes (round one), up to 1 hour on five years of minutes (R4), every futures trade up to 5 minutes (R3). Nothing longer. So 4 hours to 30 days is new, and so is delta against what the price did over the same hours.
+
+**Data:** every minute of Binance, spot BTCUSDT and the USDT perpetual, Jan 1 2021 to Aug 31 2026: volume and the part bought by takers. September to December 2026 and last winter's Kalshi prices stay closed.
+**The readings,** known when the last minute before the decision has closed. Spans: 4 hours, 12 hours, 1, 3, 7 and 30 days. Markets: spot and futures. For each: delta as a share of all volume in the span, in steps of its own usual size over the 90 days before (at most 4).
+- *With:* the reading itself. Buyers in control, so up.
+- *Against the price:* the reading minus what the price move of the same span explains (straight line, learned on 2021 to 2024). Buyers pushed and the price did not follow, or the other way round.
+
+| Id | Question | Tries | It goes on only if |
+|---|---|---|---|
+| R14a | Does it know where the next 15 minutes go? No Kalshi price needed: is the average of the window's last minute at or above the average of the minute before it opened | 1 judge: a straight model on all 24 readings, learned on 2021 to 2024, scored on Jan 2025 to Aug 2026. Shown beside it, not a judge: each of the 24 alone, direction taken from 2021 to 2024 | right more than 50 in 100 with its whole 95% range (whole weeks drawn again). To pay at 50 cents it has to reach 51.75 |
+| R14b | Does it know anything Kalshi's price does not, 10 minutes left? | 2 through `round2.evaluate`: the model's one number; the twelve *with* readings as they are | the rule of round two: error lower than blend-1 and than Kalshi with the whole 95% range |
+| R14c | Does it make strategy two better? | 2 splits of the 841 buys: bought side with or against the model's number; with or against the plain 1-day delta (spot and futures together) | the difference in cents has its whole 95% range on one side of zero |
+| R14d | Does following it pay by itself? | 1: 10 minutes left, buy the side of the plain 1-day delta at the seller's price, hold. Mar 19 to Aug 31 | above zero with its whole 95% range |
+
+**Expected.** R14a: 50.0 to 50.5. Reason: a good daily signal explains about 1 part in 100 of the next day. Spread over 96 windows that is a push of about 0.003% a window, against a usual move of about 0.2%. R14b: nothing, under 0.3 ten-thousandths. R14c: range across zero, about 420 buys on each side, so only a difference of 6 cents or more could show. R14d: minus the fee and the spread, -2 to -3 cents.
+**What ends it.** Anything that misses its line ends in this exact form. Anything that passes is a lead after six tries: counted silently on new windows, and it changes nothing in the running count of strategy two.
