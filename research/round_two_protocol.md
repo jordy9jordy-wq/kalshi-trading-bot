@@ -224,3 +224,5 @@ Beside it: in choppy windows the bought side was the one it started on in 136 bu
 
 What is worth knowing: choppy came out above calm in all three comparisons, each time with zero inside. Another of the owner's threads split its own cheap buys the same way, with another formula and more windows, and got +0.9 (-1.4 to +3.1) on Bitcoin and 0.0 on eight other coins. So if there is anything, it is small.
 **Changed after the result, and said so:** R13b was to end here. The owner asked for exactly this, and it costs nothing, so the count on new windows also shows the main rule's buys by how often the lead had changed (none or one, two, three or more). It decides nothing, and no result of it is shown before 1,000 buys. Added before the count was read for the first time.
+
+Closing note (Jan 1 2027, 3:00 PM Central): the two fields R13a left out, the highest lead so far of each side, were tested by the thread that owns the gauge, beside Kalshi's price: no lower error on September and October. So they are not tried here. Its six trades on choppy windows alone: none passed.
