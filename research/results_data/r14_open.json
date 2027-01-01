@@ -1,0 +1,125 @@
+{
+ "R14e 1, the number beside Kalshi's first price": {
+  "windows": 11625,
+  "error_e4": [
+   -1.7724097601588582,
+   -4.340094316840956,
+   0.8684790938877258
+  ],
+  "right": {
+   "kalshi": 60.37849462365591,
+   "price": 60.38709677419355,
+   "both": 60.61075268817204
+  }
+ },
+ "R14e 2, strongest tenth, buy the number's side": {
+  "windows": 15667,
+  "days": 166,
+  "buys": 1515,
+  "won": 54.45544554455446,
+  "needed": 52.928425676567656,
+  "cents": 1.5270198679867988,
+  "range": [
+   -0.48596781737440436,
+   3.6406913095085964
+  ],
+  "average_price": 51.28778877887788
+ },
+ "every window, not a judge, buy the number's side": {
+  "windows": 15667,
+  "days": 166,
+  "buys": 15511,
+  "won": 50.77686802914061,
+  "needed": 52.17446357945974,
+  "cents": -1.3975955503191282,
+  "range": [
+   -2.095834939497904,
+   -0.6893075858396187
+  ]
+ },
+ "R14e 2, strongest tenth, the other side, not a judge": {
+  "windows": 15667,
+  "days": 166,
+  "buys": 1514,
+  "won": 44.58388375165126,
+  "needed": 50.6907801003963,
+  "cents": -6.106896348745047,
+  "range": [
+   -8.179264006278016,
+   -4.109830542944647
+  ],
+  "average_price": 49.04676354029062
+ },
+ "every window, not a judge, the other side, not a judge": {
+  "windows": 15667,
+  "days": 166,
+  "buys": 15517,
+  "won": 48.57897789521171,
+  "needed": 51.538495786685566,
+  "cents": -2.959517891473867,
+  "range": [
+   -3.662627025193698,
+   -2.2689066794842483
+  ]
+ },
+ "by binance alone, strongest tenth of these windows": 54.89556135770235,
+ "R14f price moves alone": {
+  "windows": 58368,
+  "weeks": 88,
+  "right": 51.387746710526315,
+  "range": [
+   51.038261684624345,
+   51.751740056818186
+  ],
+  "surest_tenth": {
+   "windows": 6068,
+   "weeks": 87,
+   "right": 52.29070533948583,
+   "range": [
+    51.014397709998974,
+    53.65310252767741
+   ]
+  }
+ },
+ "R14f delta alone": {
+  "windows": 58368,
+  "weeks": 88,
+  "right": 50.97998903508771,
+  "range": [
+   50.5823037206686,
+   51.38776103456644
+  ],
+  "surest_tenth": {
+   "windows": 5829,
+   "weeks": 88,
+   "right": 53.13089723794819,
+   "range": [
+    51.901426121071935,
+    54.44386137076327
+   ]
+  }
+ },
+ "R14f both": {
+  "windows": 58368,
+  "weeks": 88,
+  "right": 50.95257675438597,
+  "range": [
+   50.554978022319204,
+   51.35967678215081
+  ],
+  "surest_tenth": {
+   "windows": 5807,
+   "weeks": 88,
+   "right": 53.31496469777854,
+   "range": [
+    52.07674712567931,
+    54.629035493453756
+   ]
+  }
+ },
+ "R14f what delta adds to the moves, points": [
+  -0.43516995614035087,
+  -0.7637983555467606,
+  -0.11026082462715042
+ ]
+}

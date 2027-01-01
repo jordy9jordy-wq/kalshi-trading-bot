@@ -3,6 +3,7 @@
     python -m research.lab.r14_delta base    # how often the plain delta is above zero, no result of a window is read
     python -m research.lab.r14_delta         # the four questions, writes results_data/r14_delta.json
     python -m research.lab.r14_delta check   # proof that nothing after the decision is used
+    python -m research.lab.r14_delta open    # R14e and f: at the open, and is it delta at all; writes results_data/r14_open.json
 
 It reads the candle table made by `r2_r4 fetch build` (Binance spot and futures, every minute since Jan 1 2021).
 """
@@ -10,15 +11,17 @@ It reads the candle table made by `r2_r4 fetch build` (Binance spot and futures,
 from __future__ import annotations
 
 import json
+import sqlite3
 import sys
 
 import numpy as np
 
-from . import data, round2, stats
-from .paths import PRIMARY, RESULTS
+from . import data, models, round2, stats
+from .paths import DATA, PRIMARY, RESULTS, SPLIT
 from .r2_r4 import END, OUT, START, unix
-from .r10_market import buys, held, score, taught
+from .r10_market import FROM_HERE, buys, held, minutes, score, taught
 from .r13_flip import split
+from .walk import FOLDS
 
 HOUR, DAY = 60, 1440
 SPANS = {"4h": 4 * HOUR, "12h": 12 * HOUR, "1d": DAY, "3d": 3 * DAY, "7d": 7 * DAY, "30d": 30 * DAY}
@@ -143,6 +146,54 @@ def main() -> None:
     print(json.dumps({k: v for k, v in R.items() if k != "R14a direction"}, indent=1))
 
 
+def opening() -> None:
+    """R14e and R14f"""
+    c = table()
+    D, M, _ = readings(c)
+    m = learn(c, D, M)
+    with sqlite3.connect(DATA / "raw/k.db") as q:
+        w = q.execute("select ticker,open_ts,close_ts,result from m where close_ts-open_ts=900 and close_ts<=? and result in ('yes','no') order by open_ts", (SPLIT,)).fetchall()
+    K = minutes(DATA / "raw/k.db")
+    rows = [(t, o, c_, r == "yes", *K[t][o + 60][:2]) for t, o, c_, r in w if t in K and None not in K[t].get(o + 60, (None,))[:2] and o >= FROM_HERE]
+    tick, T, close, y, bid, ask = (np.array(x) for x in zip(*rows, strict=True))
+    y, good = y.astype(float), (bid > 0) & (ask < 1) & (ask > bid) & (ask - bid <= 0.2)
+    T, close, y, bid, ask = (x[good] for x in (T, close, y, bid, ask))
+    f = number(m, D, M, T)
+    X, names, p = np.column_stack([models.logit((bid + ask) / 2), f]), ["price", "delta"], {k: np.full(len(y), np.nan) for k in ("price", "both")}
+    for a, b in FOLDS:
+        tr, te = T < a - 86400, (T >= a) & (T < b)
+        for k, cols in (("price", ["price"]), ("both", names)):
+            fit = models.fit_ridge(X[tr], y[tr], names, cols, 0.02)
+            p[k][te] = models.sigmoid(models.ridge_logit(fit, X[te], names))
+    q = np.isfinite(p["price"])
+    d, e = stats.Days(T[q]), stats.brier(p["both"][q], y[q]) - stats.brier(p["price"][q], y[q])
+    limit = float(np.quantile(np.abs(m["number"][m["old"]]), 0.9))
+    sure, side = np.abs(f) >= limit, np.where(f >= 0, 1, -1)
+    R: dict = {"R14e 1, the number beside Kalshi's first price": dict(windows=int(q.sum()), error_e4=[1e4 * float(e.mean()), *(1e4 * x for x in stats.rng(d.mean(e)))], right={k: 100 * float(stats.correct(v[q], y[q]).mean()) for k, v in (("kalshi", (bid + ask) / 2), *p.items())})}
+    for name, s in (("buy the number's side", side), ("the other side, not a judge", -side)):
+        pay = np.round(np.where(s == 1, ask, 1 - bid), 4)
+        b = dict(ok=sure & (pay >= 0.01) & (pay <= 0.80), side=s, pay=pay, win=np.where(s == 1, y == 1, y == 0), close=close)
+        R["R14e 2, strongest tenth, " + name] = score(held(b), b) | dict(average_price=100 * float(pay[b["ok"]].mean()))
+        every = b | dict(ok=(pay >= 0.01) & (pay <= 0.80))
+        R["every window, not a judge, " + name] = score(held(every), every)
+    R["by binance alone, strongest tenth of these windows"] = 100 * float(np.mean((side == np.where(y == 1, 1, -1))[sure]))
+
+    i, old = at(m["T"]), m["old"]
+    V = np.column_stack([x[i] for x in M.values()])
+    V = (V - V[old].mean(0)) / V[old].std(0)
+    hit = {}
+    for k, Z in (("price moves alone", V), ("delta alone", m["Z"]), ("both", np.column_stack([V, m["Z"]]))):
+        g = Z @ np.linalg.solve(Z[old].T @ Z[old] + PENALTY * old.sum() * np.eye(Z.shape[1]), Z[old].T @ m["y"][old])
+        R["R14f " + k] = right(g[~old], m["y"][~old], m["T"][~old])
+        top = np.abs(g) >= np.quantile(np.abs(g[old]), 0.9)
+        R["R14f " + k]["surest_tenth"] = right(g[top & ~old], m["y"][top & ~old], m["T"][top & ~old])
+        hit[k] = (np.where(g[~old] >= 0, 1, -1) == m["y"][~old]).astype(float)
+    h, d = hit["both"] - hit["price moves alone"], stats.Days(m["T"][~old], block=7)
+    R["R14f what delta adds to the moves, points"] = [100 * float(h.mean()), *(100 * x for x in stats.rng(d.mean(h)))]
+    (RESULTS / "r14_open.json").write_text(json.dumps(R, indent=1) + "\n")
+    print(json.dumps(R, indent=1))
+
+
 def base() -> None:
     _, _, plain = readings(table())
     d = data.load(PRIMARY)
@@ -169,4 +220,4 @@ def check() -> None:
 
 
 if __name__ == "__main__":
-    dict(base=base, check=check).get((sys.argv[1:] or [""])[0], main)()
+    dict(base=base, check=check, open=opening).get((sys.argv[1:] or [""])[0], main)()
