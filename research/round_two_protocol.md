@@ -227,7 +227,7 @@ What is worth knowing: choppy came out above calm in all three comparisons, each
 
 Closing note (Jan 1 2027, 3:00 PM Central): the two fields R13a left out, the highest lead so far of each side, were tested by the thread that owns the gauge, beside Kalshi's price: no lower error on September and October. So they are not tried here. Its six trades on choppy windows alone: none passed.
 
-## R14: long-run delta (rule written Jan 1 2027, 4:25 PM Central, before any of it was run)
+## R14: long-run delta (rule written Jan 1 2027, 4:18 PM Central, before any of it was run)
 The owner: use delta, "long term large scale data in terms of buying and selling". Delta here = Bitcoin bought by people in a hurry minus Bitcoin sold by people in a hurry (taker buys minus taker sells), added up.
 **Is it new?** Tested before: 10 seconds to 15 minutes (round one), up to 1 hour on five years of minutes (R4), every futures trade up to 5 minutes (R3). Nothing longer. So 4 hours to 30 days is new, and so is delta against what the price did over the same hours.
 
@@ -245,3 +245,19 @@ The owner: use delta, "long term large scale data in terms of buying and selling
 
 **Expected.** R14a: 50.0 to 50.5. Reason: a good daily signal explains about 1 part in 100 of the next day. Spread over 96 windows that is a push of about 0.003% a window, against a usual move of about 0.2%. R14b: nothing, under 0.3 ten-thousandths. R14c: range across zero, about 420 buys on each side, so only a difference of 6 cents or more could show. R14d: minus the fee and the spread, -2 to -3 cents.
 **What ends it.** Anything that misses its line ends in this exact form. Anything that passes is a lead after six tries: counted silently on new windows, and it changes nothing in the running count of strategy two.
+
+**Result of R14 (Jan 1 2027, 4:22 PM Central): it knows a little about the next 15 minutes, and Kalshi's price already holds it.** `results_data/r14_delta.json`, `python -m research.lab.r14_delta`. Nothing after the decision is used (`check`: 6 of 6, and the check notices a peek).
+
+| Id | Result | Verdict |
+|---|---|---|
+| R14a | right 50.98 in 100 (50.58 to 51.39) on 58,368 windows, Jan 2025 to Aug 2026. Passes its line. Below the 51.75 it needs to pay at 50 cents. The direction is the other way round: after hours of more buying than selling, a little more often **down**. All of it sits in 4 and 12 hours; 3, 7 and 30 days are at 50 | real, too small to pay |
+| R14b | error +0.08 (-0.30 to +0.47) and +0.16 (-0.85 to +1.18) ten-thousandths on 11,624 windows | ends, both |
+| R14c | with the model's number +5.4 on 399 buys, against it +5.5 on 442, difference -0.1 (-6.0 to +5.7). With the 1-day delta +4.9 on 419, against +6.1 on 422, difference -1.3 (-6.5 to +3.6) | ends, both |
+| R14d | -1.7 cents (-2.4 to -1.1) on 15,664 buys | lost |
+
+## R14e and f: two follow-up questions (rule written Jan 1 2027, 4:24 PM Central, before running them)
+Seen beside R14a, not a judge: in the tenth of windows where the number is strongest it was right 53.1 in 100 (51.9 to 54.4). That was at the open, and R14b and c looked 5 minutes later. So:
+- **R14e, at the open.** The number known at the open; Kalshi's first price, at the end of the window's first minute. (1) Does the number lower the error of Kalshi's price? Two straight models learned month by month from the past only (May to August), Kalshi's price alone against price and number. Passes if the error is lower with the whole 95% range. (2) Buy the number's side in the strongest tenth (limit from 2021 to 2024) at the seller's price of that minute, at most 80 cents, hold, Mar 19 to Aug 31. Passes if above zero with the whole 95% range.
+  **Expected:** (1) nothing; (2) -2 to +1 cents on about 1,500 buys, a range of about 2.5 cents to each side.
+- **R14f, is it delta at all?** After a rise of some hours the price tends to come back a little, and delta rises with the price. The same straight model on the six price moves alone, and on moves and delta together, learned on 2021 to 2024. **Expected:** the moves alone do as well. This explains R14a and decides nothing.
+**What ends it:** if neither (1) nor (2) passes, long-run delta is closed in this form for the bot and for strategy two.
