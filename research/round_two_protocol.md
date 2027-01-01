@@ -201,3 +201,26 @@ Counted beforehand, without looking at any result: 19 in 100 windows are choppy 
 
 **Expected.** R13a: nothing, under 0.3 ten-thousandths, because the price already holds it. R13b: the difference crosses zero; choppy buys are about 150 to 250, so only 10 cents or more could show. R13c: few buys, between -2 and +3 cents, range across zero, and no better than calm windows.
 **What ends it.** Anything that misses its line ends in this exact form. Anything that passes is a lead found after five tries: it is counted silently on new windows beside the running count, in its own file, and changes nothing there.
+
+**Result of R13 (Jan 1 2027, 2:46 PM Central): all three miss their line.** `results_data/r13_flip.json`, `python -m research.lab.r13_flip`. May to August, 11,575 windows, 123 days.
+
+R13a, error against the bot's forecast in ten-thousandths, 10 and 7 minutes left together (below zero is better): the four numbers -0.26 (-2.45 to +1.90), with "choppy times price" +0.39 (-1.76 to +2.52). Right calls 71.4 and 78.7 become 71.5 and 78.9. **Ends.**
+
+| R13b, cents a contract after fees | Buys | Won | Needed | Cents (95% range) |
+|---|---|---|---|---|
+| all | 841 | 74.1 | 68.6 | +5.5 (+2.7 to +8.2) |
+| choppy, two or more changes so far | 187 | 74.3 | 66.0 | +8.3 (+3.2 to +13.4) |
+| calm | 654 | 74.0 | 69.3 | +4.7 (+1.5 to +7.8) |
+| choppy minus calm | | | | **+3.6 (-2.2 to +9.5): ends** |
+
+Beside it: in choppy windows the bought side was the one it started on in 136 buys (+6.8) and the other one in 51 (+12.2), difference -5.4 (-20.6 to +10.2). The gauge was never cool at a buy: at 80 cents or less, with 7 or more minutes left, it cannot be.
+
+| R13c, a third look, windows without a buy so far | Choppy | Calm | Choppy minus calm |
+|---|---|---|---|
+| 5 minutes left | +4.0 (-2.3 to +10.2) on 217 | -4.5 (-12.4 to +2.9) on 157 | +8.4 (-0.5 to +17.9) |
+| 3 minutes left | +1.4 (-5.9 to +8.7) on 146 | -9.1 (-21.4 to +2.8) on 76 | +10.6 (-3.9 to +25.0) |
+
+**Ends**, both: the range holds zero. This late the forecast is also no better than Kalshi's price (error +3.7 with 5 minutes left, +6.5 with 3). Every favorite at 80 cents or less in a choppy window: -0.5 (-2.2 to +1.2) on 2,161 and -1.6 (-4.1 to +0.9) on 1,562.
+
+What is worth knowing: choppy came out above calm in all three comparisons, each time with zero inside. Another of the owner's threads split its own cheap buys the same way, with another formula and more windows, and got +0.9 (-1.4 to +3.1) on Bitcoin and 0.0 on eight other coins. So if there is anything, it is small.
+**Changed after the result, and said so:** R13b was to end here. The owner asked for exactly this, and it costs nothing, so the count on new windows also shows the main rule's buys by how often the lead had changed (none or one, two, three or more). It decides nothing, and no result of it is shown before 1,000 buys. Added before the count was read for the first time.

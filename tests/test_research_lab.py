@@ -371,3 +371,26 @@ def test_count_report_shows_the_later_price_at_the_first_look() -> None:
     L = [dict(settled_yes=int(i % 4 > 0), open_ts=i * 900, chance_10=0.75, yes_bid_10=0.68, yes_ask_10=0.69, later_bid_10=0.70, later_ask_10=0.71) for i in range(400)]
     text = count_two.report(L, 1798762223)
     assert "400 buys. On the first 300, first look: +4.5 cents" in text and "bought a minute later +2.6" in text
+
+
+def test_the_flip_reading_counts_finished_minutes_only_once() -> None:
+    from research.lab.r13_flip import read
+
+    yes, no, level = (0.60, 0.61), (0.30, 0.32), (0.49, 0.51)
+    r = read([yes, yes, no, level, no, yes])
+    assert (r["flips"], r["started"], r["now"], r["ahead_for"]) == (2, 1, 1, 1)
+    assert read([no, level, no])["flips"] == 0 and read([no, no])["ahead_for"] == -2
+    assert read([yes, (None, 0.4), (0.20, 0.40), yes], 0.05)["flips"] == 0  # no price, or a gap over 5 cents: the minute does not count
+    assert read([])["flips"] == 0
+
+
+def test_the_count_shows_flips_beside_the_main_rule_without_a_result_too_early() -> None:
+    from research.lab import count_two
+
+    look = lambda m, chance, bid, ask, n: {f"chance_{m}": chance, f"yes_bid_{m}": bid, f"yes_ask_{m}": ask, f"later_bid_{m}": bid, f"later_ask_{m}": ask, f"changes_{m}": n}  # noqa: E731
+    good, none = (0.75, 0.68, 0.69), (0.60, 0.59, 0.60)
+    L = [dict(ticker=f"T{i}", settled_yes=i % 2, open_ts=1798762500 + 900 * i) | look(10, *(good if i % 3 else none), i % 4) | look(7, *good, 3) for i in range(1200)]
+    say = lambda n: next(x for x in count_two.report(L[:n], 1798762223).splitlines() if "changed hands" in x)  # noqa: E731
+    assert "none or one 33 buys, two 17 buys, three or more 50 buys. It decides" in say(100) and "cents" not in say(100)
+    assert "cents" in say(1200)
+

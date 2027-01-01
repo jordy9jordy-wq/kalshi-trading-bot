@@ -320,6 +320,26 @@ def filter_rows() -> list[dict]:
     return out
 
 
+def flip_rows() -> list[dict]:
+    """R13: the owner's flip gauge as an input, as a filter and as a reason for a third look."""
+    f = RESULTS / "r13_flip.json"
+    if not f.exists():
+        return []
+    R = json.loads(f.read_text())
+    say = lambda r: f"{r[0]:+.1f} [{r[1]:+.1f}, {r[2]:+.1f}]"  # noqa: E731
+    buy = lambda r: f"{r['buys']} at {say([r['cents'], *r['range']])}"  # noqa: E731
+    a, b, c = R["R13a forecast"], R["R13b filter"]["choppy"], R["R13c third look"]
+    common = dict(handoff_id="round two", source_refs="round_two_protocol.md", windows=a["10"]["windows"], period="May to Aug 2026, each month by a model trained up to a day before it", verdict="Not shown: it ends here", status="REJECTED", command="python -m research.lab.r13_flip", artifact="results_data/r13_flip.json", in_list=0)
+    return [
+        dict(experiment_id="R13-1", what="How often the lead flipped, the side it started on, how long this side is ahead: as inputs of the bot's forecast", hypothesis="a choppy window ends differently than its price says", trials=2, minutes_left="10 and 7",
+             result=f"Error in ten-thousandths, against the forecast without them: {say(a['both together, plain'])}; with choppy times the price {say(a['both together, with price'])}", **common),
+        dict(experiment_id="R13-2", what="Strategy two's buys in choppy windows (the lead flipped twice or more) against calm ones", hypothesis="the flipping makes them better or worse", trials=1, minutes_left="10, then 7",
+             result=f"Choppy {buy(b['yes'])} cents, calm {buy(b['no'])}, difference {say(b['difference'])}", **common | dict(verdict="Not shown either way. Counted beside the main rule on new windows, without a say")),
+        dict(experiment_id="R13-3", what="A third look in choppy windows without a buy so far: Kalshi's favorite at 80 cents or less, 2 cents cheap by the forecast, held", hypothesis="a choppy window settles later", trials=2, minutes_left="5 and 3",
+             result=". ".join(f"{m} minutes left: choppy {buy(c[m]['choppy']['yes'])} cents, calm {buy(c[m]['choppy']['no'])}" for m in ("5", "3")), **common | dict(verdict="Not shown either way: it ends here")),
+    ]
+
+
 def fidelity() -> str:
     f = RESULTS / "replay_fidelity.json"
     if not f.exists():
@@ -464,7 +484,7 @@ def main() -> None:
     for r in rows:
         r["result"] = words(r)
         r["verdict"], r["status"] = judge(r) if r["experiment_id"] != "E12" else ("Chosen and locked before the unseen windows", "EXPLORATORY")
-    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows() + taught_row() + market_rows() + offer_row() + filter_rows()
+    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows() + taught_row() + market_rows() + offer_row() + filter_rows() + flip_rows()
     late = after_opening()
     for r in rows:
         if r["experiment_id"] in late:

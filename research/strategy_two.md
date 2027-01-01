@@ -125,3 +125,7 @@ and the same buys at the seller's price at once and one minute later. This expla
 - The last line is a second look at used-up windows with another forecast. It was seen by accident, when this check first ran with the bot's new file. It is no new proof, and it is written down because it was seen.
 - So the honest size for new windows is smaller than the +1 to +4 cents said before: zero is well possible.
 - Nothing in the rule or the forecast changes. The count now also shows the same buys one minute later, beside the verdict and without a say in it. This was added before the count had been read for the first time. The winter result is never added to the live one.
+
+## Added on Jan 1 2027, 2:50 PM Central: choppy windows
+The owner asked whether the strategy should use how often the lead flips, where that started and where it ends. Tested as R13 in `round_two_protocol.md`, rule written first: as an input it does not make the forecast better; as a filter the buys in choppy windows
+made 3.6 cents more than the calm ones, but the range holds zero (-2.2 to +9.5); a third look with 5 or 3 minutes left in choppy windows is not shown to pay. **The rule stays as it is.** The count shows its buys by number of flips beside the verdict, without a say in it.
