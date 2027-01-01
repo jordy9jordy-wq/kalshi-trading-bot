@@ -181,3 +181,23 @@ The honest size at real prices is the first line, and its range now just touches
 ## The dip rule V6 (from the owner's other thread, judged there on Dec 31)
 Kalshi's favorite, 2 cents cheap by another formula, after a dip that turned, in the first minute of a window. On eight other coins, 2,392 entries: +1.8 cents (-0.0 to +3.6) at the seller's price, +1.4 (-0.4 to +3.2) a second later: **not shown either way.**
 The dip added nothing there: the cheap favorite without a dip made +1.6 (+0.6 to +2.6) on 7,883. So V6 is not built into the bot. The cheapness is what counts, here and there.
+
+## R13: choppy windows (rule written Jan 1 2027, 2:43 PM Central, before any of it was run)
+The owner: when the lead "keeps flipping", look at "which it starts the flip floppy and which one it ends", and use that in the strategy. Once the flip gauge turns cold the side ahead should hold.
+Another of the owner's threads owns the gauge and counts where choppy windows start and end, and tests trades on that alone. Here only one question: **does it make strategy two better?**
+Strategy two's rule, its forecast and its count on new windows stay exactly as they are.
+
+**The reading** (the gauge's own meaning of a flip, from Kalshi's minute prices up to the decision second and nothing later): who is ahead at the end of each finished minute, by the middle price; an exact 50 is skipped.
+*Flips* = how often that changed so far. *Choppy* = two or more. *Started on* = the side ahead before the first flip. *Ahead for* = finished minutes in a row with the same side ahead.
+Counted beforehand, without looking at any result: 19 in 100 windows are choppy with 10 minutes left, 31 with 7, 37 with 5, 40 with 3.
+
+**Data:** May to August 2026, the forecast as in the bot (taught on Coinbase), each month from the past only. These months can choose, they cannot prove. September to December and last winter stay closed.
+
+| Id | Question | Tries | It goes on only if |
+|---|---|---|---|
+| R13a | Does the forecast get better when it knows the reading? | 2: the four numbers as plain inputs; the same plus "choppy" times the price | the error falls with its whole 95% range, 10 and 7 minutes left together |
+| R13b | Of the 841 buys, are the ones in choppy windows better or worse? | 1 split (choppy or not). Shown beside it, not a judge: bought side = started on or not, gauge cold or not | the difference has its whole 95% range on one side of zero |
+| R13c | A choppy window settles later. Does a third look pay, only in choppy windows without a buy so far? Same rule: Kalshi's favorite, at most 80 cents, 2 cents cheap by the forecast, held | 2 looks: 5 and 3 minutes left | at least 100 buys, above zero with its whole 95% range, **and** better than the same look in calm windows |
+
+**Expected.** R13a: nothing, under 0.3 ten-thousandths, because the price already holds it. R13b: the difference crosses zero; choppy buys are about 150 to 250, so only 10 cents or more could show. R13c: few buys, between -2 and +3 cents, range across zero, and no better than calm windows.
+**What ends it.** Anything that misses its line ends in this exact form. Anything that passes is a lead found after five tries: it is counted silently on new windows beside the running count, in its own file, and changes nothing there.
