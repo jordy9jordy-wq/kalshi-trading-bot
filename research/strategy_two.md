@@ -71,6 +71,7 @@ The Coinbase-taught one goes into the bot when its error on Coinbase's prices is
 
 It is less wrong about the chance, and no better at picking the side. Money, which decided nothing: the rule (favorite, at most 80 cents) bought 841 times, +5.5 cents (+2.7 to +8.2), against 370 times, +5.5 (+1.5 to +9.7), with the Binance-taught one.
 These are the months the rule was chosen on, so this is no new proof. The winter result (+4.0 on 381) was made with the Binance-taught one on Binance's prices; this one has not been tested there, and those windows are used up. Only the count decides.
+Beside the old strategy on the 1,471 windows where it could be replayed: 109 buys at +5.2 (-3.6 to +13.2) against its 122 at -6.1, better by 0.90 cents a window (-0.10 to +1.96), **not shown**.
 At 50 cents or less it shows nothing: 438 buys at -1.1 (-4.9 to +2.5) with 10 minutes left, 572 at -0.5 (-3.6 to +2.5) with 7.
 
 ## Results on May to August, Binance's prices

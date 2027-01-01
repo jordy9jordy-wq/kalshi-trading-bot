@@ -24,15 +24,20 @@ def few(s: dict) -> dict:
 
 def build() -> dict:
     kind = "taught_walk" if json.loads((RESEARCH.parent / "config/strategy_two_forecast.json").read_text())["name"].endswith("Coinbase") else "live"
-    A = live.against_old(kind)
+    y = (RESEARCH.parent / "config/settings.strategy2.yaml").read_text()
+    said = lambda k: re.search(rf"^\s*{k}:\s*(\S+)", y, re.M)  # noqa: E731
+    now = dict(cap=float(said("max_entry_price")[1]), contracts=int(said("value_hold_contracts")[1]), wait=float(said("value_hold_wait_seconds")[1]), favorite=bool(said("value_hold_favorite_only") and said("value_hold_favorite_only")[1] == "true"))  # as the bot is set
+    cap, favorite = now["cap"], now["favorite"]
+    A = live.against_old(kind, cap, favorite)
     R = dict(prices="Coinbase" if kind == "taught_walk" else "Binance", rule=few(A["strategy_two"]), late=A["late"], same={k: few(A["same_windows"][k]) for k in ("old", "two")} | dict(windows=A["same_windows"]["windows"], better=A["same_windows"]["cents_a_window_better"], never=A["same_windows"]["never_buying_better"]), caps=[], curve={}, pair={})
-    for cap in (0.50, 0.60, 0.70, 0.80, None):
-        r = live.rule(cap, kind)
-        R["caps"].append(dict(cap=cap, **few(money.summary(r["trades"], r["T"]))))
-        if cap in (0.50, 0.80):
-            ok = r["trades"]["ok"]
-            o = np.argsort(r["T"][ok])
-            R["curve"][str(round(100 * cap))] = dict(t=(r["T"][ok][o]).astype(int).tolist(), net=np.round(r["trades"]["net"][ok][o], 4).tolist())
+    for c in (0.60, 0.70, 0.80, 0.90, None) if favorite else (0.50, 0.60, 0.70, 0.80, None):
+        r = live.rule(c, kind, favorite)
+        R["caps"].append(dict(cap=c, **few(money.summary(r["trades"], r["T"]))))
+    for name, how in (("rule", (cap, kind, favorite)), ("first", (0.50, kind, False))):  # the rule as it is set, and the first version
+        r = live.rule(*how)
+        ok = r["trades"]["ok"]
+        o = np.argsort(r["T"][ok])
+        R["curve"][name] = dict(t=(r["T"][ok][o]).astype(int).tolist(), net=np.round(r["trades"]["net"][ok][o], 4).tolist(), cents=100 * float(r["trades"]["net"][ok].mean()))
     C = A["curves"]
     o = np.argsort(C["T"])
     R["dollar"] = A["for_each_dollar_bet"]
@@ -50,9 +55,7 @@ def build() -> dict:
     f = RESEARCH / "results_data/r11_break_even.json"
     R["even"] = json.loads(f.read_text()) if f.exists() else None  # right up to break-even
     R["votes"] = votes(R["round_two"])
-    y = (RESEARCH.parent / "config/settings.strategy2.yaml").read_text()
-    said = lambda k: re.search(rf"^\s*{k}:\s*(\S+)", y, re.M)  # noqa: E731
-    R["now"] = dict(cap=float(said("max_entry_price")[1]), contracts=int(said("value_hold_contracts")[1]), wait=float(said("value_hold_wait_seconds")[1]), favorite=bool(said("value_hold_favorite_only") and said("value_hold_favorite_only")[1] == "true"))  # as the bot is set
+    R["now"] = now
     R["built"] = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     return R
 

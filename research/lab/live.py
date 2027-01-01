@@ -62,11 +62,15 @@ def test() -> None:
     (DATA / "out/live_test.json").write_text(json.dumps(R, indent=1))
 
 
-def rule(cap: float | None = 0.50, kind: str = "live") -> dict:
+def rule(cap: float | None = 0.50, kind: str = "live", favorite: bool = False) -> dict:
     """The whole rule on May to August: a look with 10 minutes left and, without a buy, one with 7. One entry a window.
-    kind: live = taught and fed with Binance's prices, taught_walk = both Coinbase's, through the bot's own code."""
+    kind: live = taught and fed with Binance's prices, taught_walk = both Coinbase's, through the bot's own code. favorite: only the side Kalshi's price favors."""
     a, b = (np.load(DATA / f"out/{kind}_{m}.npz") for m in LOOKS)
-    ta, tb = (money.trades(z["V1"], z["bid"], z["ask"], z["y"], margin=0.02, cap=cap) for z in (a, b))
+    ta, tb = (money.trades(z["V1"], z["bid"], z["ask"], z["y"], margin=0.02, cap=cap and cap + 1e-9) for z in (a, b))
+    if favorite:
+        for t, z in ((ta, a), (tb, b)):
+            t["ok"] = t["ok"] & (t["side"] == np.sign(np.round(z["bid"] + z["ask"] - 1, 6)))
+            t |= {k: np.where(t["ok"], t[k], 0.0) for k in ("gross", "fee", "net")}
     at = {t: i for i, t in enumerate(b["tick"])}
     j = np.array([at.get(t, -1) for t in a["tick"]])
     late = ~ta["ok"] & (j >= 0) & tb["ok"][j]
@@ -74,12 +78,12 @@ def rule(cap: float | None = 0.50, kind: str = "live") -> dict:
     return dict(tick=a["tick"], T=a["T"], y=a["y"], late=late, trades=tr)
 
 
-def against_old(kind: str = "live") -> dict:
+def against_old(kind: str = "live", cap: float = 0.50, favorite: bool = False) -> dict:
     """Strategy two beside the old one on May to August. The old forecast was replayed on about one window in eight of these months, with 10 minutes
     left. Its bet here: its side at 40 to 50 cents when its own signals say something and it beats price plus fee, held to the end. Left out: its smallest
     edge, quiet hours and path filter, other moments, resting fills, take-profit and stop, its other bets, bet sizes. With those filters it buys less."""
-    r = rule(kind=kind)
-    R = dict(strategy_two=money.summary(r["trades"], r["T"]), over_50_too=money.summary(rule(None, kind)["trades"], r["T"]), late=int(r["late"].sum()))
+    r = rule(cap, kind, favorite)
+    R = dict(strategy_two=money.summary(r["trades"], r["T"]), over_50_too=money.summary(rule(None, kind, favorite)["trades"], r["T"]), late=int(r["late"].sum()))
     t, w = r["trades"], stats.Days(r["T"])
     cost = np.where(t["ok"], np.nan_to_num(t["pay"]) + t["fee"], 1.0)
     each = np.where(t["ok"], t["net"] / cost, 0.0)  # the same dollars on every buy instead of the same contracts
