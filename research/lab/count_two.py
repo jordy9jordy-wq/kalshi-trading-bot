@@ -67,6 +67,8 @@ def windows(days: list[int], after: int) -> list[dict]:
         last, s = z["last"], int(z["start"])
         i = np.maximum.accumulate(np.where(np.isfinite(last), np.arange(len(last)), 0))
         price, hole = last[i], np.arange(len(last)) - i
+        if not closes_of(d):  # Kalshi moves old windows to another list after some weeks: say so instead of counting nothing
+            raise SystemExit(f"Kalshi gave no settled windows for {dt.datetime.fromtimestamp(d, dt.UTC):%b %-d %Y}")
         for o, tick in sorted((c - 900, t) for t, c in closes_of(d)):
             if o < after:
                 continue
@@ -138,6 +140,9 @@ def report(L: list[dict], since: int) -> str:
     t = np.array([int(r["open_ts"]) for r in L])
     day = dt.datetime.fromtimestamp(since, dt.UTC) - dt.timedelta(hours=6)
     out = ["# Strategy two, the count on new windows", "", f"Locked {day:%b %-d %Y, %-I:%M %p} Central. {len(L):,} windows opened since then. Paper only.", ""]
+    blind = sum(r.get("chance_10") in (None, "") and r.get("chance_7") in (None, "") for r in L)
+    if blind:
+        out += [f"{blind:,} of them had no usable prices at either look and no buy.", ""]
     for name, cap, favorite, room in RULES:
         b = bets(L, cap, favorite, room)
         n = int(b["ok"].sum())
