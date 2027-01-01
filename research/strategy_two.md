@@ -62,7 +62,7 @@ The forecast was taught on Binance's prices, and the bot sees Coinbase's. On the
 but the bot would have bought about a third more often with one buy a window (95 buys against 71, only 51 of them the same). So the same forecast is now taught on Coinbase's own seconds, all of March 18 to August 31, and compared on May to August.
 The Coinbase-taught one goes into the bot when its error on Coinbase's prices is the lower one, both looks together. Money is shown afterwards and decides nothing. The rule stays as it is.
 
-**Result (Dec 31, 6:12 PM Central): the Coinbase-taught one goes into the bot.** All 167 days were downloaded; 51 older windows with holes in the prices are left out. May to August, each month by a forecast that had only seen earlier months, both fed with Coinbase's prices:
+**Result (Dec 31, 6:10 PM Central): the Coinbase-taught one goes into the bot.** All 167 days were downloaded; 51 older windows with holes in the prices are left out. May to August, each month by a forecast that had only seen earlier months, both fed with Coinbase's prices:
 
 | Minutes left | Windows | Error against the Binance-taught one, ten-thousandths | Right, Coinbase-taught | Binance-taught | Kalshi's price |
 |---|---|---|---|---|---|
@@ -106,3 +106,5 @@ Tested as R10 (`round_two_protocol.md`). Buying only Kalshi's favorite held up o
 
 **The count** (`python -m research.lab.count_two`) follows four rules on the same new windows: the favorite at 80 cents or less (the main one), the same right up to break-even, any side at 50 cents or less, any side at 80 cents or less. What ends it stays as written above, for the main one:
 first look at 300 buys, judged at 1,000. The range is about 5 and 2.7 cents wide to each side then, so 1,000 buys can show an edge of about 3 to 4 cents, and only if it is really there.
+
+**The count started on Dec 31 2026, 6:10 PM Central** (`strategy_two_lock.json`). The first window in it opened at 6:15 PM. From here the forecast file and `src/strategy/value_hold.py` are fixed: the count refuses to run when one of them changes.
