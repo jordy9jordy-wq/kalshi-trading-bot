@@ -40,12 +40,12 @@ function strategy() {
     point('words', 'What it does', 'One buy, held to the end', 'Paper only, switched off.')];
   const same = () => [`Dollars added up, one contract each time, ${N(o.windows)} windows from May to August. Worked out afterwards, not real money.`, legend(['new', 'Updated'], ['old', 'Old']), draw(x => lines(x, { xs: B.xs, series: [{ key: 'old', name: 'Old', y: B.ys[1] }, { key: 'new', name: 'Updated', y: B.ys[0] }], zero: true, height: x.clientWidth < 600 ? 240 : 320, right: 66, fmtX: v => dstr(v), fmtY: dollars, name: 'dollars added up, updated and old' }))];
   const top3 = w ? three(
-    point(w.range[1] < 0 ? 'dn' : '', 'With the market', c1(w.cents), verdict(w.range, 'a contract on last winter. Not proof yet.', 'a contract. It loses.', 'a contract. That can be luck.'), `${N(w.buys)} buys of Kalshi's favorite, winter windows it had never seen\nwon ${pc(w.won / 100)}, needed ${pc(w.needed / 100)}\n95% range ${rg(w.range)}\u00a2`),
+    point(w.range[1] < 0 ? 'dn' : '', 'With the market', c1(w.cents), verdict(w.range, P.late_price ? "a contract last winter, when Kalshi's price was slow. Not proof." : 'a contract on last winter. Not proof yet.', 'a contract. It loses.', 'a contract. That can be luck.'), `${N(w.buys)} buys of Kalshi's favorite, winter windows it had never seen\nwon ${pc(w.won / 100)}, needed ${pc(w.needed / 100)}\n95% range ${rg(w.range)}\u00a2`),
     point('', 'Against it, as a scalp', c1(a.cents), 'a contract. Holding did better.', `${N(a.buys)} buys, the same windows\n95% range ${rg(a.range)}\u00a2`),
     point('words', 'What it does', 'One buy, held to the end', 'Paper only, switched off.')) : three(...older);
   return [top3,
   w ? pic('With the market, or against it', 'Cents a contract after fees. The bar is the 95% range: when it crosses the line, it can be luck. The number of buys is in brackets.', draw(x => forest(x, { rows: M.marketRows(P.market), fmt: v => sg(v, 1, '\u00a2'), left: 'loses', right: 'makes money', col: innerWidth >= 700 ? 400 : 200, name: 'cents a contract with and against the market' }))) : pic('The same windows, updated and old', ...same()),
-  w && row('Every way we tried, and the prices really paid', 'only the favorite held up', () => M.market(P)),
+  w && row('Every way we tried, and the prices really paid', P.late_price ? `a minute later ${c1(P.late_price['Dec 10 to Mar 18']['a minute later'].cents)}` : 'only the favorite held up', () => M.market(P)),
   w && row('Updated and old, on the same windows', `${c1(t.cents_per_trade)} against ${c1(o.cents_per_trade)}`, () => [three(...older), card('The same windows, both by their own rule', ...same())]),
   row('What it does, step by step', 'two looks, one buy, held', () => M.steps(P.now)),
   row('Is it better than the old one?', b[1] > 0 ? 'yes, on older windows' : b[2] < 0 ? 'no, worse' : 'ahead, not shown', () => M.better(P)),

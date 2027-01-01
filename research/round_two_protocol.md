@@ -103,7 +103,9 @@ So the new version makes no bets against the market. May to August, where the pr
 - *What speaks against it:* paid a minute later +1.4 (-2.3 to +4.7). Without the 3 best days +2.4 (-1.5 to +5.9), without the 10 best -1.4. February -1.4. With days cut at midnight Central the range starts at -0.6. Allowing for three rules looked at, -0.6 to +8.6.
 - *On the price the bot sees:* fed with Coinbase instead of Binance on 28 days, 93 buys instead of 227 (+3.3, -5.6 to +10.9), only 69 of them the same. Too few to say more; it is why the forecast is being taught again on Coinbase.
 
-Honest size for new windows: +1 to +4 cents. **A lead to be counted, not proof.** The windows of Dec 10 to Mar 18 are used up for this rule now.
+- *Kalshi's price ran late that winter* (checked Dec 31, 7:25 PM): 36 to 46% of the forecast's difference from it was gone a minute later, against 13 to 17% on May to August. Numbers in `strategy_two.md`.
+
+Honest size for new windows, written before that last point: +1 to +4 cents; with it, zero is well possible. **A lead to be counted, not proof.** The windows of Dec 10 to Mar 18 are used up for this rule now.
 
 ## Results of R8 and R9 (Dec 31, 3:43 PM Central)
 **R8, as advice for the forecast: all three end.** Change against blend-1 on 11,624 windows, error in ten-thousandths, below zero is better.

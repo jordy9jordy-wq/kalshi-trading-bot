@@ -54,6 +54,8 @@ def build() -> dict:
     R["checks"] = json.loads(f.read_text()) if f.exists() else None  # what the checkers found about it
     f = RESEARCH / "results_data/r11_break_even.json"
     R["even"] = json.loads(f.read_text()) if f.exists() else None  # right up to break-even
+    f = RESEARCH / "results_data/r10_late.json"
+    R["late_price"] = {k: {c: v[c] for c in ("at once", "a minute later")} | dict(gone=[v[f"closed in a minute, {m} left"] for m in (10, 7)]) for k, v in json.loads(f.read_text()).items()} if f.exists() else None  # was Kalshi slow?
     R["votes"] = votes(R["round_two"])
     R["now"] = now
     R["built"] = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")

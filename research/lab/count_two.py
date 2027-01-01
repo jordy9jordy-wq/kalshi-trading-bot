@@ -28,7 +28,7 @@ from .paths import DATA, RESEARCH, RESULTS
 LOCK = RESEARCH / "strategy_two_lock.json"
 LOCKED = ("config/strategy_two_forecast.json", "src/strategy/value_hold.py")
 ROWS = RESULTS / "strategy_two_windows.csv"
-COLS = ["ticker", "open_ts", "settled_yes", *(f"{c}_{m}" for m in (10, 7) for c in ("chance", "yes_bid", "yes_ask"))]
+COLS = ["ticker", "open_ts", "settled_yes", *(f"{c}_{m}" for m in (10, 7) for c in ("chance", "yes_bid", "yes_ask", "later_bid", "later_ask"))]
 FIRST_LOOK, JUDGED = 300, 1000
 
 
@@ -81,6 +81,9 @@ def windows(days: list[int], after: int) -> list[dict]:
                     continue
                 x = V.inputs(T, o, price[a:b], quotes(K, tick, T), P)
                 r |= {f"chance_{m}": round(V.chance_of_yes(MODEL[str(m)], x), 4), f"yes_bid_{m}": q[0], f"yes_ask_{m}": q[1]}
+                n = K.get((tick, T + 60))  # the same market one minute later: does the result hang on buying at once?
+                if n and n[0] is not None and n[1] is not None:
+                    r |= {f"later_bid_{m}": n[0], f"later_ask_{m}": n[1]}
             out.append(r)
     return out
 
@@ -121,7 +124,18 @@ def bets(L: list[dict], cap: float | None, favorite_only: bool = False, room: fl
             r["ok"] = r["ok"] & (r["side"] == np.sign(np.round(f(f"yes_bid_{m}") + f(f"yes_ask_{m}") - 1, 6)))
             r |= {k: np.where(r["ok"], r[k], 0.0) for k in ("gross", "fee", "net")}
     late = ~a["ok"] & b["ok"]
-    return {k: np.where(late, b[k], a[k]) for k in ("side", "pay", "win", "gross", "fee", "net")} | dict(ok=a["ok"] | b["ok"])
+    return {k: np.where(late, b[k], a[k]) for k in ("side", "pay", "win", "gross", "fee", "net")} | dict(ok=a["ok"] | b["ok"], late=late)
+
+
+def minute_later(L: list[dict], b: dict) -> dict:
+    """The same buys at the seller's price one minute later. No price, or 99 cents and more by then: not bought."""
+    f = lambda k: np.array([float(r[k]) if r.get(k) not in (None, "") else np.nan for r in L])  # noqa: E731
+    bid, ask = (np.where(b["late"], f(f"later_{k}_7"), f(f"later_{k}_10")) for k in ("bid", "ask"))
+    pay = np.where(b["side"] == 1, ask, 1 - bid)
+    ok = b["ok"] & np.isfinite(pay) & (pay >= 0.01) & (pay <= 0.99)
+    pay = np.where(ok, pay, 0.5)
+    fee = money.fee(pay)
+    return b | dict(ok=ok, pay=pay, fee=np.where(ok, fee, 0.0), gross=np.where(ok, b["win"] - pay, 0.0), net=np.where(ok, b["win"] - pay - fee, 0.0))
 
 
 def old_bets(L: list[dict]) -> dict | None:
@@ -152,7 +166,8 @@ def report(L: list[dict], since: int) -> str:
                 s = money.summary(shadow.first_trades(b, t, k), t)
                 lo, hi = s["cents_per_trade_range"]
                 word = "losing: it ends here" if hi < 0 else "makes money on paper" if lo > 0 and k == JUDGED else "not shown either way"
-                line += f". On the first {k:,}, {what}: {s['cents_per_trade']:+.1f} cents a contract ({lo:+.1f} to {hi:+.1f}), {word}"
+                x = money.summary(shadow.first_trades(minute_later(L, b), t, k), t)
+                line += f". On the first {k:,}, {what}: {s['cents_per_trade']:+.1f} cents a contract ({lo:+.1f} to {hi:+.1f}), {word}; bought a minute later {x['cents_per_trade']:+.1f}"
         out.append(line + ("." if n >= FIRST_LOOK else f". Nothing is said before {FIRST_LOOK}."))
     o = old_bets(L)
     if o is not None:

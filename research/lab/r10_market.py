@@ -2,6 +2,7 @@
 
     python -m research.lab.r10_market      # writes results_data/r10_market.json, and the buys to LAB_DATA/out/r2/R10.npz
     python -m research.lab.r10_market even # R11: the same buys right up to break-even, writes results_data/r11_break_even.json
+    python -m research.lab.r10_market late # after the test: how much of the result hangs on buying at once, writes results_data/r10_late.json
 """
 
 from __future__ import annotations
@@ -17,16 +18,17 @@ from .paths import DATA, RESULTS
 
 EARLY = DATA / "r2/r5"  # quotes and inputs of Dec 10 2025 to Mar 18 2026, made by r2_r5
 FROM_HERE = 1773878400  # round one's first window; the early ones close before it
+THEN = RESULTS / "live1_binance_forecast.json"  # the forecast of Dec 31 2026, noon, taught on Binance's prices: what R10 to R12 were run with
 MARGIN, OFFER, OUT = 0.02, 0.10, 120  # room, the scalp's step, seconds left when it gives up
 
 
-def early(mark: int) -> dict:
-    """The early windows with the bot's own forecast."""
+def early(mark: int, forecast: object = THEN) -> dict:
+    """The early windows with a forecast that never learned from them."""
     z = np.load(EARLY / f"out/feat_{mark}.npz")
     keep = z["close"] < FROM_HERE
     names = [str(n) for n in z["names"]]
     d = {k: z[k][keep] for k in ("tick", "T", "close", "bid", "ask")}
-    parts = json.loads(live.FORECAST.read_text())["minutes_left"][str(mark)]["parts"]
+    parts = json.loads(forecast.read_text())["minutes_left"][str(mark)]["parts"]
     m = dict(name="live-1", names=names, parts=[dict(kind="ridge") | {k: np.array(v) if k in ("mean", "scale", "coef") else v for k, v in p.items()} for p in parts])
     d["p"] = models.predict(m, z["X"][keep].astype(float), names)
     with sqlite3.connect(EARLY / "raw/k.db") as q:
@@ -151,6 +153,39 @@ def even() -> None:
     print(json.dumps(R, indent=1))
 
 
+def taught(mark: int) -> dict:
+    """May to August on Coinbase's prices, with the forecast taught on them, each month from the past only."""
+    z = np.load(DATA / f"out/taught_walk_{mark}.npz")
+    return {k: z[k] for k in ("tick", "T", "bid", "ask", "y")} | dict(p=z["V1"], close=z["T"] + 60 * mark)
+
+
+def late() -> None:
+    """Was Kalshi's price late? How much of the forecast's difference from its middle price is gone one minute later, and the rule's buys at once and a
+    minute later. Asked for on Dec 31 2026, 7:12 PM Central, after R10: it explains that result and judges nothing. The last block is a second look at
+    the used-up winter windows with the forecast taught on Coinbase, fed with Binance's prices, because Coinbase's seconds of that winter were not loaded."""
+    R = {}
+    for block, get, db in (
+        ("Dec 10 to Mar 18", early, EARLY / "raw/k.db"), ("May to August", later, DATA / "raw/k.db"), ("May to August, taught on Coinbase", taught, DATA / "raw/k.db"),
+        ("Dec 10 to Mar 18, taught on Coinbase, a second look", lambda m: early(m, live.FORECAST), EARLY / "raw/k.db"),
+    ):  # fmt: skip
+        K = minutes(db)
+        R[block] = {}
+        for m in (10, 7):
+            d = get(m)
+            mid = (d["bid"] + d["ask"]) / 2
+            q = [K.get(str(t), {}).get(int(s) + 60, (None, None))[:2] for t, s in zip(d["tick"], d["T"], strict=True)]
+            after = np.array([np.nan if None in v else sum(v) / 2 for v in q])
+            ok = np.isfinite(after) & np.isfinite(mid)
+            g, move = (d["p"] - mid)[ok], (after - mid)[ok]
+            R[block][f"closed in a minute, {m} left"] = 100 * float((g * move).sum() / (g * g).sum())
+        r = buys(get, True, 0.80)
+        now, then = score(held(r), r), minute_later(r, K)
+        R[block] |= {"at once": now, "a minute later": then}
+    (RESULTS / "r10_late.json").write_text(json.dumps(R, indent=1) + "\n")
+    for k, v in R.items():
+        print(k, {a: (round(b, 1) if isinstance(b, float) else (b["buys"], round(b["cents"], 2), np.round(b["range"], 1).tolist())) for a, b in v.items()})
+
+
 def main() -> None:
     R, Z = {}, {}
     for block, get, db in (("Dec 10 to Mar 18", early, EARLY / "raw/k.db"), ("May to August", later, DATA / "raw/k.db")):
@@ -177,4 +212,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    even() if sys.argv[1:] == ["even"] else main()
+    {"even": even, "late": late}.get(" ".join(sys.argv[1:]), main)()

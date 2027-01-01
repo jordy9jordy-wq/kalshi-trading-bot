@@ -266,6 +266,13 @@ def market_rows() -> list[dict]:
         out.append(dict(experiment_id="R11-1", handoff_id="round two", what="Pay right up to break-even: the extra buys between break-even and 2 cents below it, Kalshi's favorite at 80 cents or less, held", hypothesis="a price just under break-even still pays",
                         source_refs="round_two_protocol.md", trials=1, windows=new["windows"], minutes_left="10, then 7", period="May to Aug 2026, each month by a model trained up to a day before it", result=f"{say(new)}. Not a judge, Dec 10 to Mar 18: {say(old)}",
                         verdict="Lost: the 2 cents stay" if new["range"][1] < 0 else "Not shown either way: the 2 cents stay", status="REJECTED", command="python -m research.lab.r10_market even", artifact="results_data/r11_break_even.json", in_list=0))
+    f = RESULTS / "r10_late.json"
+    if f.exists():
+        R = json.loads(f.read_text())
+        say = lambda b: f"{b}: {R[b]['closed in a minute, 10 left']:.0f} and {R[b]['closed in a minute, 7 left']:.0f}% gone in a minute, {R[b]['at once']['buys']} buys, at once {R[b]['at once']['cents']:+.1f}, a minute later {R[b]['a minute later']['cents']:+.1f} [{R[b]['a minute later']['range'][0]:+.1f}, {R[b]['a minute later']['range'][1]:+.1f}] cents"  # noqa: E731
+        out.append(dict(experiment_id="R10-5", handoff_id="round two", what="Was Kalshi's price late? The same buys one minute later", hypothesis="the winter result comes from buying before a slow price has moved", source_refs="strategy_two.md", trials=1,
+                        windows=R["Dec 10 to Mar 18"]["at once"]["windows"], minutes_left="10, then 7", period="Dec 10 2025 to Mar 18 2026 and May to Aug 2026, seen before", result=". ".join(map(say, R)),
+                        verdict="Mostly yes last winter, little on May to August", status="EXPLORATORY", command="python -m research.lab.r10_market late", artifact="results_data/r10_late.json", in_list=0))
     return out
 
 

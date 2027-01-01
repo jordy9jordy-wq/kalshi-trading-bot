@@ -344,3 +344,30 @@ def test_round_two_uses_older_windows_only() -> None:
     """Round two may not reach the results of the used-up months."""
     code = (RESEARCH / "lab/round2.py").read_text()
     assert "data.load(PRIMARY)" in code and "holdout.py" not in code and '"unseen"' not in code
+
+
+def test_count_pays_the_later_price_of_the_look_it_bought_at() -> None:
+    from research.lab import count_two
+
+    look = lambda m, chance, bid, ask, bid2, ask2: {f"chance_{m}": chance, f"yes_bid_{m}": bid, f"yes_ask_{m}": ask, f"later_bid_{m}": bid2, f"later_ask_{m}": ask2}  # noqa: E731
+    flat = look(10, 0.60, 0.59, 0.60, 0.61, 0.62)
+    L = [
+        dict(settled_yes=1, open_ts=0) | look(10, 0.75, 0.68, 0.69, 0.73, 0.74) | look(7, 0.75, 0.10, 0.11, 0.1, 0.2),
+        dict(settled_yes=1, open_ts=900) | flat | look(7, 0.20, 0.28, 0.29, 0.25, 0.26),
+        dict(settled_yes=1, open_ts=1800) | flat | look(7, 0.60, 0.59, 0.60, 0.5, 0.6),
+    ]
+    b = count_two.bets(L, 0.80, True)
+    assert b["ok"].tolist() == [True, True, False]
+    assert [round(float(x), 2) for x in b["pay"][:2]] == [0.69, 0.72]
+    x = count_two.minute_later(L, b)
+    assert x["ok"].tolist() == [True, True, False]
+    assert [round(float(v), 2) for v in x["pay"][:2]] == [0.74, 0.75]  # YES at the later ask, NO at 1 less the later bid
+    assert x["net"][0] > 0 > x["net"][1] and x["net"][2] == 0
+
+
+def test_count_report_shows_the_later_price_at_the_first_look() -> None:
+    from research.lab import count_two
+
+    L = [dict(settled_yes=int(i % 4 > 0), open_ts=i * 900, chance_10=0.75, yes_bid_10=0.68, yes_ask_10=0.69, later_bid_10=0.70, later_ask_10=0.71) for i in range(400)]
+    text = count_two.report(L, 1798762223)
+    assert "400 buys. On the first 300, first look: +4.5 cents" in text and "bought a minute later +2.6" in text

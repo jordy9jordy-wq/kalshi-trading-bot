@@ -70,7 +70,7 @@ The Coinbase-taught one goes into the bot when its error on Coinbase's prices is
 | 7 | 11,574 | -1.52 (-2.73 to -0.28) | 78.72% | 78.81% | 78.89% |
 
 It is less wrong about the chance, and no better at picking the side. Money, which decided nothing: the rule (favorite, at most 80 cents) bought 841 times, +5.5 cents (+2.7 to +8.2), against 370 times, +5.5 (+1.5 to +9.7), with the Binance-taught one.
-These are the months the rule was chosen on, so this is no new proof. The winter result (+4.0 on 381) was made with the Binance-taught one on Binance's prices; this one has not been tested there, and those windows are used up. Only the count decides.
+These are the months the rule was chosen on, so this is no new proof. The winter result (+4.0 on 381) was made with the Binance-taught one on Binance's prices; this one had not been tested there, and those windows are used up. Only the count decides.
 Beside the old strategy on the 1,471 windows where it could be replayed: 109 buys at +5.2 (-3.6 to +13.2) against its 122 at -6.1, better by 0.90 cents a window (-0.10 to +1.96), **not shown**.
 At 50 cents or less it shows nothing: 438 buys at -1.1 (-4.9 to +2.5) with 10 minutes left, 572 at -0.5 (-3.6 to +2.5) with 7.
 
@@ -109,3 +109,19 @@ Tested as R10 (`round_two_protocol.md`). Buying only Kalshi's favorite held up o
 first look at 300 buys, judged at 1,000. The range is about 5 and 2.7 cents wide to each side then, so 1,000 buys can show an edge of about 3 to 4 cents, and only if it is really there.
 
 **The count started on Dec 31 2026, 6:10 PM Central** (`strategy_two_lock.json`). The first window in it opened at 6:15 PM. From here the forecast file and `src/strategy/value_hold.py` are fixed: the count refuses to run when one of them changes.
+
+## Added on Dec 31, 7:25 PM Central: last winter Kalshi's price ran late
+Another thread of this project found it in eight other coins and pointed at Bitcoin. Checked here (`python -m research.lab.r10_market late`): how much of the forecast's difference from Kalshi's middle price is gone one minute later,
+and the same buys at the seller's price at once and one minute later. This explains a result that was known; it judges nothing.
+
+| Windows, forecast | Gone in a minute, 10 and 7 minutes left | Buys | At once | A minute later |
+|---|---|---|---|---|
+| Dec 10 to Mar 18, taught on Binance (R10) | 36% and 46% | 381 | +4.0 (+0.2 to +7.6) | **+1.4 (-2.3 to +4.7)** |
+| May to August, taught on Binance | 17% and 13% | 990 | +5.8 (+3.0 to +8.5) | +5.1 (+2.3 to +7.6) |
+| May to August, taught on Coinbase, as in the bot | 15% and 14% | 841 | +5.5 (+2.7 to +8.2) | +4.6 (+2.0 to +7.1) |
+| Dec 10 to Mar 18, taught on Coinbase, fed with Binance's prices | 21% and 34% | 833 | +5.4 (+3.1 to +7.7) | +3.2 (+0.9 to +5.4) |
+
+- **The only result on windows the rule had never seen leans on a slow market.** Most of its +4.0 is gone for anyone who buys a minute later. On May to August that is not so, but the rule was chosen there.
+- The last line is a second look at used-up windows with another forecast. It was seen by accident, when this check first ran with the bot's new file. It is no new proof, and it is written down because it was seen.
+- So the honest size for new windows is smaller than the +1 to +4 cents said before: zero is well possible.
+- Nothing in the rule or the forecast changes. The count now also shows the same buys one minute later, beside the verdict and without a say in it. This was added before the count had been read for the first time. The winter result is never added to the live one.
