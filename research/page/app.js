@@ -11,8 +11,8 @@ const tile = (id, cls, name, figure, line, picture) => h('button', { class: 'til
 function home() {
   const q = hundred(), up = gain(), c = score(), p = X.plan, r = p?.rule, d = far(), [n, first] = buys();
   return h('div', { class: 'home' },
-    tile('better', tone(up), verdict(up, 'More right calls', 'Fewer right calls', 'Right calls'), sg(c.up, 1, '%'), `From ${q[0] + q[2]} to ${q[0] + q[1]} right in 100. Kalshi\u2019s price alone: ${Math.round(100 * trust().k)}.`, x => mini.squares(x, q[0] + q[1])),
     r ? tile('money', '', 'Money, on paper', c1(r.cents_per_trade), `a contract on old windows. ${verdict(r.cents_per_trade_range, 'On new ones it can be zero.', 'It loses.', 'That can be luck.')}`, x => mini.line(x, added([p.curve.rule]).ys[0])) : h('div', { class: 'tile' }, h('span', { class: 'n', text: 'Money, on paper' }), h('span', { class: 'v', text: 'Not measured' })),
+    tile('better', tone(up), verdict(up, 'More right calls', 'Fewer right calls', 'Right calls'), sg(c.up, 1, '%'), `From ${q[0] + q[2]} to ${q[0] + q[1]} right in 100. Kalshi\u2019s price alone: ${Math.round(100 * trust().k)}.`, x => mini.squares(x, q[0] + q[1])),
     tile('wrong', '', 'Still wrong', `${pc(1 - c.new, 0)}`, 'Mostly close to the line.', x => mini.bars(x, [['close', d[0].wrong], ['between', d[1].wrong], ['far', d[2].wrong]])),
     h('div', { class: 'doors' }, r && door('strategy', 'The strategy', 'One buy, held'), door('new', 'New windows', `${N(n)} of ${N(first)} buys`), door('windows', 'Window by window', 'Calendar'), door('tried', 'Tried so far', `${N(X.sum.registry.length)} tests`)));
 }

@@ -340,6 +340,42 @@ def flip_rows() -> list[dict]:
     ]
 
 
+def delta_rows() -> list[dict]:
+    """R14: long-run delta, buying minus selling added up over 4 hours to 30 days."""
+    f, g, z = (RESULTS / f"r14_{x}.json" for x in ("delta", "open", "last"))
+    if not (f.exists() and g.exists()):
+        return []
+    R, O = json.loads(f.read_text()), json.loads(g.read_text())
+    say = lambda r: f"{r[0]:+.1f} [{r[1]:+.1f}, {r[2]:+.1f}]"  # noqa: E731
+    buy = lambda r: f"{say([r['cents'], *r['range']])} cents on {r['buys']} buys"  # noqa: E731
+    right = lambda r: f"{r['right']:.1f} in 100 [{r['range'][0]:.1f}, {r['range'][1]:.1f}] on {r['windows']} windows"  # noqa: E731
+    err = lambda r: f"{r['error_e4']:+.2f} [{r['error_range_95'][0]:+.2f}, {r['error_range_95'][1]:+.2f}]"  # noqa: E731
+    a, b, c, d = R["R14a direction"], R["R14b beside Kalshi's price"], R["R14c strategy two"], R["R14d follow it"]["the side of the plain 1-day delta"]["all"]
+    year, binance = "Mar 19 to Aug 31 2026, learned on 2021 to 2024", "Jan 2025 to Aug 2026, learned on 2021 to 2024"
+    common = dict(handoff_id="round two", source_refs="round_two_protocol.md", status="REJECTED", in_list=0, command="python -m research.lab.r14_delta", artifact="results_data/r14_delta.json")
+    beside, buys = "R14e 1, the number beside Kalshi's first price", "R14e 2, strongest tenth, buy the number's side"
+    later = dict(command="python -m research.lab.r14_delta open", artifact="results_data/r14_open.json")
+    one, w, by = b["the model's number"], c["with or against the model's number"], "Buying minus selling on Binance, added up over 4 hours to 30 days"
+    rows = [
+        dict(experiment_id="R14-1", what=f"{by}: which way the next 15 minutes go", hypothesis="weeks of buying push the price on", trials=1, windows=a["judge"]["windows"], minutes_left="15", period=binance,
+             result=f"Right {right(a['judge'])}. To pay at 50 cents it needs 51.75. It leans the other way: after hours of more buying, a little more often down", verdict="Real, but too small to pay", **common | dict(status="EXPLORATORY")),
+        dict(experiment_id="R14-2", what=f"{by}: as an input of the forecast", hypothesis="it knows something Kalshi's price does not", trials=2, baseline="blend-1", windows=b["twelve readings"]["windows_scored"], minutes_left="10", period="May to Aug 2026, each month by a model trained up to a day before it",
+             result=f"Error against blend-1, as one number {err(one['full_against_blend1'])}, as twelve readings {err(b['twelve readings']['full_against_blend1'])}", verdict="Not shown: it ends here", **common),
+        dict(experiment_id="R14-3", what="Strategy two's buys with the long-run delta against those without it", hypothesis="the buys it agrees with do better", trials=2, windows=w["yes"]["windows"], minutes_left="10, then 7", period="May to Aug 2026, each month by a model trained up to a day before it",
+             result=f"With it {buy(w['yes'])}, against it {buy(w['no'])}, difference {say(w['difference'])}", verdict="The same either way: it ends here", **common),
+        dict(experiment_id="R14-4", what="Buy the side of the last day's delta with 10 minutes left, held", hypothesis="following the big flow pays", trials=1, windows=d["windows"], minutes_left="10", period="Mar 19 to Aug 31 2026", result=buy(d), verdict="Lost", **common),
+        dict(experiment_id="R14-5", what=f"{by}: beside Kalshi's first price of a window", hypothesis="at the open the price does not hold it yet", trials=1, windows=O[beside]["windows"], minutes_left="14", period="May to Aug 2026, learned month by month from the past", result=f"Error in ten-thousandths {say(O[beside]['error_e4'])}", verdict="Not shown: it ends here", **common | later),
+        dict(experiment_id="R14-6", what="Buy the long-run delta's side at the end of the first minute when it is at its strongest (1 window in 10), 80 cents or less, held", hypothesis="a strong lean is worth more than the fee", trials=1, windows=O[buys]["windows"], minutes_left="14", period=year, result=buy(O[buys]), verdict="Not shown either way", **common | later),
+        dict(experiment_id="R14-7", what="Is it delta at all? The price moves of the same 4 hours to 30 days alone", hypothesis="the moves alone do as well", trials=1, windows=O["R14f price moves alone"]["windows"], minutes_left="15", period=binance, result=f"Moves alone right {right(O['R14f price moves alone'])}, delta alone {right(O['R14f delta alone'])}", verdict="Mostly the old habit that a rise of some hours comes back a little", **common | later),
+    ]
+    if z.exists():
+        L = json.loads(z.read_text())
+        t, m = L["ALL TOGETHER"], L["ALL TOGETHER, a minute later"]
+        rows.append(dict(experiment_id="R14-8", what="The rule of R14-6 on windows it never saw: Bitcoin last winter, Ethereum, Solana and XRP since March", hypothesis="the 1.5 cents were not luck", trials=1, windows=t["windows"], minutes_left="14", period="Dec 10 2025 to Aug 31 2026", result=f"{buy(t)}, a minute later {buy(m)}",
+                         verdict="Held on windows it never saw. A lead: new windows decide" if L["verdict"].startswith("a lead") else "Lost: long-run delta ends here" if t["range"][1] < 0 else "Not shown either way: long-run delta ends here", **common | dict(status="EXPLORATORY" if L["verdict"].startswith("a lead") else "REJECTED", command="python -m research.lab.r14_last", artifact="results_data/r14_last.json")))
+    return rows
+
+
 def fidelity() -> str:
     f = RESULTS / "replay_fidelity.json"
     if not f.exists():
@@ -484,7 +520,7 @@ def main() -> None:
     for r in rows:
         r["result"] = words(r)
         r["verdict"], r["status"] = judge(r) if r["experiment_id"] != "E12" else ("Chosen and locked before the unseen windows", "EXPLORATORY")
-    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows() + taught_row() + market_rows() + offer_row() + filter_rows() + flip_rows()
+    rows += plain_rows() + lead_row() + search_rows() + round_two_rows() + strategy_rows() + taught_row() + market_rows() + offer_row() + filter_rows() + flip_rows() + delta_rows()
     late = after_opening()
     for r in rows:
         if r["experiment_id"] in late:

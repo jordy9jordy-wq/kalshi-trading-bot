@@ -368,7 +368,7 @@ def test_count_pays_the_later_price_of_the_look_it_bought_at() -> None:
 def test_count_report_shows_the_later_price_at_the_first_look() -> None:
     from research.lab import count_two
 
-    L = [dict(settled_yes=int(i % 4 > 0), open_ts=i * 900, chance_10=0.75, yes_bid_10=0.68, yes_ask_10=0.69, later_bid_10=0.70, later_ask_10=0.71) for i in range(400)]
+    L = [dict(ticker=f"T{i}", settled_yes=int(i % 4 > 0), open_ts=i * 900, chance_10=0.75, yes_bid_10=0.68, yes_ask_10=0.69, later_bid_10=0.70, later_ask_10=0.71) for i in range(400)]
     text = count_two.report(L, 1798762223)
     assert "400 buys. On the first 300, first look: +4.5 cents" in text and "bought a minute later +2.6" in text
 

@@ -1,6 +1,20 @@
 {
- "status": "NOT STARTED",
+ "status": "COUNTING",
  "locked_at": "2026-12-31T06:50:38+00:00",
- "n": 0,
- "needed": 2400
+ "n": 60,
+ "needed": 2400,
+ "first": 1798700700,
+ "last": 1798761000,
+ "acc_new": 0.7333333333333333,
+ "acc_kalshi": 0.7166666666666667,
+ "brier_new": 0.18466629383333333,
+ "brier_kalshi": 0.1846608625,
+ "n_old": 60,
+ "acc_old": 0.6833333333333333,
+ "acc_new_there": 0.7333333333333333,
+ "lead": {
+  "trades": 2,
+  "judged_at": 1000,
+  "at_50_cents_or_less": 1
+ }
 }

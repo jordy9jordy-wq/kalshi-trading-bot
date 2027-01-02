@@ -262,17 +262,40 @@ Seen beside R14a, not a judge: in the tenth of windows where the number is stron
 - **R14f, is it delta at all?** After a rise of some hours the price tends to come back a little, and delta rises with the price. The same straight model on the six price moves alone, and on moves and delta together, learned on 2021 to 2024. **Expected:** the moves alone do as well. This explains R14a and decides nothing.
 **What ends it:** if neither (1) nor (2) passes, long-run delta is closed in this form for the bot and for strategy two.
 
-**Result of R14e and f (Jan 1 2027, 4:23 PM Central).** `results_data/r14_open.json`, `python -m research.lab.r14_delta open`.
+**Result of R14e and f (Jan 1 2027, 4:22 PM Central).** `results_data/r14_open.json`, `python -m research.lab.r14_delta open`.
 - R14e 1: error beside Kalshi's first price -1.8 ten-thousandths (-4.3 to +0.9) on 11,625 windows. **Ends.**
 - R14e 2: strongest tenth, number's side at 51.3 cents on average: won 54.5, needed 52.9, **+1.5 cents (-0.5 to +3.6) on 1,515 buys. Not shown either way.** Not a judge: the other side in the same windows lost 6.1, and the number's side in every window lost 1.4.
 - R14f: the six price moves alone are right 51.4 in 100, delta alone 51.0, both 51.0. So most of it is the old habit that a rise of some hours comes back a little. Only in the strongest tenth is delta not worse (53.1 against 52.3).
 
 By the line above this closes long-run delta. One thing speaks for a last check: 1,515 buys cannot show an effect of 1 to 2 cents, and the same rule can be scored on windows it has never touched.
 
-## R14g: the same rule on windows it never touched (rule written Jan 1 2027, 4:26 PM Central, before loading any of these prices)
+**Counted again (Jan 1 2027, 4:27 PM Central)** by a helper that had only the description and wrote its own code: 50.97 in 100 (50.58 to 51.37) on 58,368 windows, strongest tenth 53.1, and +1.53 cents (-0.45 to +3.60) on the same 1,515 buys. Same answers; no look ahead found. Seen by the helper afterwards, not a judge: the gain sits in the buys above 50 cents (+4.0 on 813), at 50 cents or less it is -1.4 on 702; five days out of 144 carry two thirds of it.
+
+## R14g: the same rule on windows it never touched (rule written Jan 1 2027, 4:22 PM Central, before loading any of these prices)
 **Nothing is changed or chosen again:** the model of 2021 to 2024, its limit for the strongest tenth, the end of the window's first minute, at most 80 cents, held. Each coin uses its own delta and its own price moves in Bitcoin's model.
 - Bitcoin, last winter: Dec 10 2025 to Mar 18 2026 (opened here for this rule; strategy two was scored there before, this rule not).
 - Ethereum, Solana and XRP: Mar 19 to Aug 31 2026, never used in this folder for a money test. Only the windows the rule picks are loaded, about 4,700.
 **Judge, one number:** all of it together, cents a contract after fees, whole days drawn again. **Passes** if the whole 95% range is above zero and a buy one minute later is still above zero. Shown beside it: each market alone.
 **Expected:** -1.5 to +1 cents; the coins cost more to buy. About 5,500 buys, a range of about 1.3 cents to each side.
 **What ends it:** a miss closes long-run delta for good in this form, without a count on new windows. A pass is a lead after nine tries: counted silently on new windows, never shown as a signal before that.
+
+**Result of R14g (Jan 1 2027, 7:30 PM Central): lost.** `results_data/r14_last.json`, `python -m research.lab.r14_last`. All of it together **-1.7 cents (-3.0 to -0.2) on 5,113 buys**, won 51.6, needed 53.3; a minute later -1.1 (-2.5 to +0.4) on 5,018.
+
+| Market | Buys | Cents, whole 95% range |
+|---|---|---|
+| Bitcoin, Dec 10 to Mar 18 | 921 | -3.0 (-5.7 to -0.1) |
+| Ethereum, Mar 19 to Aug 31 | 1,433 | +0.4 (-2.0 to +3.1) |
+| Solana, Mar 19 to Aug 31 | 1,535 | -1.6 (-3.7 to +0.5) |
+| XRP, Mar 19 to Aug 31 | 1,224 | -3.2 (-5.4 to -0.9) |
+
+The +1.5 on Bitcoin from March to August was luck or is gone. By the line above, **long-run delta is closed for good in this form**: no count on new windows, nothing in the bot, nothing in strategy two.
+
+## R15: paid for waiting (rule written Jan 1 2027, 7:26 PM Central, after one look at the books, before any fill was counted)
+The owner, Jan 1, 7:17 PM Central: profit comes before everything else. Kalshi pays ordinary members whose orders wait near the best price ([rules](https://help.kalshi.com/en/articles/13823851-liquidity-incentive-program): one look at the book each second, each side's pool shared by size, half the credit for each cent behind the reference price). None of it is paid on 15-minute markets. In crypto it is 14 markets "will Bitcoin hit 25,000 or 40,000 by a date" and one other, $14 a day each. A waiting order pays no fee there.
+**Seen before writing this, one minute, 7:20 PM:** 100 contracts more at the reference price would have earned 2 to 89 cents a day on one side, mostly about 11, with $2 to $98 tied up.
+**Question.** Is anything left after the bad fills? A waiting order is filled mostly when the price is about to run through it.
+- **Income:** the books once a minute from Jan 1, 7:24 PM Central (`r15_books`), at least 5 whole days, 100 contracts on each side at the reference price, counted only while both sides hold the target size.
+- **Cost of fills:** Kalshi's own trade list of the same markets up to Dec 31. The order stands at the best bid of five minutes ago (a person does not follow faster), 100 contracts a side a day at most. Cautious: filled only when a trade goes through the price. Hopeful: also at the price. A filled contract is worth the middle price 24 hours later.
+**Judge, one number:** income minus cautious cost, dollars a day for all 14 markets, whole days drawn again. **Passes** if the whole 95% range is above zero and it is at least $1 a day for each $500 tied up. Less than that is too small to bother with.
+**Expected:** income of about $4 a day for about $1,300 tied up, fills costing about as much. Nothing left.
+**What ends it:** a miss ends it in this form. It is a side question: it does not help anyone read a 15-minute window.

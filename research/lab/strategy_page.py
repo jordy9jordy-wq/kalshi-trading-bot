@@ -58,6 +58,7 @@ def build() -> dict:
     R["late_price"] = {k: {c: v[c] for c in ("at once", "a minute later")} | dict(gone=[v[f"closed in a minute, {m} left"] for m in (10, 7)]) for k, v in json.loads(f.read_text()).items()} if f.exists() else None  # was Kalshi slow?
     f = RESEARCH / "results_data/r13_flip.json"
     R["flips"] = flips(json.loads(f.read_text())) if f.exists() else None  # does it help when the lead keeps changing?
+    R["delta"] = long_delta()
     R["votes"] = votes(R["round_two"])
     R["now"] = now
     R["built"] = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
@@ -69,6 +70,17 @@ def flips(r13: dict) -> dict:
     few, B = lambda v: {k: v[k] for k in ("buys", "cents", "range")}, r13["R13b filter"]["choppy"]  # noqa: E731
     a = r13["R13a forecast"]
     return dict(advice=a["both together, plain"], windows=a["10"]["windows"], choppy=few(B["yes"]), calm=few(B["no"]), difference=B["difference"], third={m: few(v["choppy"]["yes"]) for m, v in r13["R13c third look"].items()})
+
+
+def long_delta() -> dict | None:
+    """R14: buying minus selling, added up over 4 hours to 30 days: as a filter for the buys, and as a reason to buy at the open."""
+    f, g, z = (RESEARCH / f"results_data/r14_{x}.json" for x in ("delta", "open", "last"))
+    if not (f.exists() and g.exists() and z.exists()):
+        return None
+    few = lambda v: {k: v[k] for k in ("buys", "cents", "range")}  # noqa: E731
+    R, O, L = (json.loads(x.read_text()) for x in (f, g, z))
+    a, c = R["R14a direction"]["judge"], R["R14c strategy two"]["with or against the model's number"]
+    return dict(right=a["right"], range=a["range"], windows=a["windows"], with_it=few(c["yes"]), against=few(c["no"]), difference=c["difference"], first=few(O["R14e 2, strongest tenth, buy the number's side"]), new=few(L["ALL TOGETHER"]), late=few(L["ALL TOGETHER, a minute later"]), lead=L["verdict"].startswith("a lead"))
 
 
 def votes(tried: dict) -> dict | None:
