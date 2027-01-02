@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Research</title>
+<meta name="claude:search" content="Results of a research project on 15-minute Bitcoin markets on one view: more right calls than the old bot, money on paper, what it still gets wrong. Click any result and it fills the page. Also called a backtest report or model comparison page.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="../look.css" onerror="this.onerror=null;this.href='look.css'">
+<link rel="stylesheet" href="focus.css">
+<link rel="stylesheet" href="style.css">
+<script>{const r=document.documentElement,get=k=>{try{return JSON.parse(localStorage.getItem('ws.'+k))}catch(e){return null}};r.dataset.theme=get('theme')||'dark';r.dataset.moves='';r.classList.toggle('still',matchMedia('(prefers-reduced-motion: reduce)').matches&&get('motion')===false)}</script>
+</head>
+<body>
+<main class="page">
+  <header class="bar" id="bar"><h1>Research</h1></header>
+  <div id="view"><p class="dim">Loading the results.</p></div>
+  <p id="foot" class="dim foot"></p>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<noscript>This page needs JavaScript.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

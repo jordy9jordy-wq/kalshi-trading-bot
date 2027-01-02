@@ -14,3 +14,5 @@ Start the trading bot in paper (dry-run) mode:
    - Markets are scanned
 6. Report startup status in a table:
    - Mode, PID, assets, balance, active markets, vol regime, feed status, errors
+
+If strategy two runs beside it (its command line holds `settings.strategy2.yaml`), leave that one alone: list both with `pgrep -af kalshi-bot`, and stop only the process ids whose line does not hold `strategy2`. Never use `pkill -f kalshi-bot` then.

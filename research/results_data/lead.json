@@ -1,0 +1,203 @@
+{
+ "rule": "buy one contract with 10 minutes left when the forecast beats price plus fee by more than 2 cents, hold to the end",
+ "numbers_looked_at": 30,
+ "judged_at_new_trades": 1000,
+ "periods": {
+  "building period": {
+   "at once": {
+    "windows": 11624,
+    "trades": 1566,
+    "won": 0.6162196679438059,
+    "needed": 0.5793664964687101,
+    "paid": 0.5646187739463602,
+    "cents_per_trade": 3.685317147509578,
+    "cents_per_trade_range": [
+     1.3863525434521693,
+     5.941283437689518
+    ],
+    "cents_per_window": 0.49649059299724707,
+    "cents_per_window_range": [
+     0.18218888499525368,
+     0.8109213429807244
+    ],
+    "before_fees_cents": 5.160089399744571,
+    "fees_cents": 1.4747722522349938,
+    "total_dollars": 57.71206653,
+    "gross_dollars": 80.807,
+    "fee_dollars": 23.09493347,
+    "worst_fall_dollars": 10.558509999999998,
+    "profit_factor": 1.196105271544989
+   },
+   "one minute later": {
+    "windows": 11624,
+    "trades": 1566,
+    "won": 0.6162196679438059,
+    "needed": 0.591614505083014,
+    "paid": 0.5778569604086845,
+    "cents_per_trade": 2.460516286079182,
+    "cents_per_trade_range": [
+     0.17003343957165665,
+     4.708695027531278
+    ],
+    "cents_per_window": 0.33148386992429446,
+    "cents_per_window_range": [
+     0.022033948072598817,
+     0.6451787833721299
+    ],
+    "before_fees_cents": 3.8362707535121325,
+    "fees_cents": 1.3757544674329503,
+    "total_dollars": 38.53168503999999,
+    "gross_dollars": 60.07600000000001,
+    "fee_dollars": 21.54431496,
+    "worst_fall_dollars": 15.278867729999995,
+    "profit_factor": 1.1373601591716869
+   },
+   "one cent worse": {
+    "windows": 11624,
+    "trades": 1566,
+    "won": 0.6162196679438059,
+    "needed": 0.5892690301851852,
+    "paid": 0.5746187739463602,
+    "cents_per_trade": 2.695063775862068,
+    "cents_per_trade_range": [
+     0.39651016444411524,
+     4.951591705976795
+    ],
+    "cents_per_window": 0.36308240476600123,
+    "cents_per_window_range": [
+     0.05289519514525145,
+     0.6751618297055921
+    ],
+    "before_fees_cents": 4.160089399744572,
+    "fees_cents": 1.4650256238825032,
+    "total_dollars": 42.20469872999998,
+    "gross_dollars": 65.14699999999999,
+    "fee_dollars": 22.94230127,
+    "worst_fall_dollars": 13.387614450000003,
+    "profit_factor": 1.1405331367423397
+   },
+   "one minute later and one cent worse": {
+    "windows": 11624,
+    "trades": 1566,
+    "won": 0.6162196679438059,
+    "needed": 0.6014985053384418,
+    "paid": 0.5878569604086846,
+    "cents_per_trade": 1.4721162605363969,
+    "cents_per_trade_range": [
+     -0.8179665559067593,
+     3.7200208572118085
+    ],
+    "cents_per_window": 0.19832536682725374,
+    "cents_per_window_range": [
+     -0.10885114858738677,
+     0.508809815169078
+    ],
+    "before_fees_cents": 2.8362707535121316,
+    "fees_cents": 1.3641544929757343,
+    "total_dollars": 23.053340639999977,
+    "gross_dollars": 44.41599999999999,
+    "fee_dollars": 21.362659360000002,
+    "worst_fall_dollars": 21.929091129999986,
+    "profit_factor": 1.080448140423876
+   }
+  },
+  "unseen windows": {
+   "at once": {
+    "windows": 11383,
+    "trades": 1428,
+    "won": 0.7464985994397759,
+    "needed": 0.7224653688585435,
+    "paid": 0.7093732492997198,
+    "cents_per_trade": 2.4033230581232483,
+    "cents_per_trade_range": [
+     0.1495088523970369,
+     4.635069225093222
+    ],
+    "cents_per_window": 0.30149743714310806,
+    "cents_per_window_range": [
+     0.01855935292449554,
+     0.5861849909102427
+    ],
+    "before_fees_cents": 3.7125350140056024,
+    "fees_cents": 1.3092119558823532,
+    "total_dollars": 34.31945326999999,
+    "gross_dollars": 53.01500000000001,
+    "fee_dollars": 18.695546730000004,
+    "worst_fall_dollars": 13.719872979999998,
+    "profit_factor": 1.145394832248337
+   },
+   "one minute later": {
+    "windows": 11383,
+    "trades": 1428,
+    "won": 0.7464985994397759,
+    "needed": 0.7296390833893557,
+    "paid": 0.717310924369748,
+    "cents_per_trade": 1.6859516050420167,
+    "cents_per_trade_range": [
+     -0.4207429477458142,
+     3.787678850841856
+    ],
+    "cents_per_window": 0.2115030213476236,
+    "cents_per_window_range": [
+     -0.053394129832729606,
+     0.4784169237777068
+    ],
+    "before_fees_cents": 2.9187675070028014,
+    "fees_cents": 1.2328159019607845,
+    "total_dollars": 24.075388919999995,
+    "gross_dollars": 41.68,
+    "fee_dollars": 17.60461108,
+    "worst_fall_dollars": 18.235139720000003,
+    "profit_factor": 1.107151731170447
+   },
+   "one cent worse": {
+    "windows": 11383,
+    "trades": 1428,
+    "won": 0.7464985994397759,
+    "needed": 0.7321652463095237,
+    "paid": 0.7193732492997198,
+    "cents_per_trade": 1.4333353130252087,
+    "cents_per_trade_range": [
+     -0.8196301676451387,
+     3.663619776308546
+    ],
+    "cents_per_window": 0.1798122487042079,
+    "cents_per_window_range": [
+     -0.10306634412489951,
+     0.46050702066529764
+    ],
+    "before_fees_cents": 2.7125350140056024,
+    "fees_cents": 1.2791997009803924,
+    "total_dollars": 20.468028269999984,
+    "gross_dollars": 38.734999999999985,
+    "fee_dollars": 18.26697173,
+    "worst_fall_dollars": 19.915567979999977,
+    "profit_factor": 1.0854290448490005
+   },
+   "one minute later and one cent worse": {
+    "windows": 11383,
+    "trades": 1428,
+    "won": 0.7464985994397759,
+    "needed": 0.7393278480952381,
+    "paid": 0.7273109243697479,
+    "cents_per_trade": 0.7170751344537801,
+    "cents_per_trade_range": [
+     -1.3899130907587796,
+     2.818224042652531
+    ],
+    "cents_per_window": 0.08995724255468666,
+    "cents_per_window_range": [
+     -0.17392876967750345,
+     0.3535602166052998
+    ],
+    "before_fees_cents": 1.9187675070027999,
+    "fees_cents": 1.2016923725490196,
+    "total_dollars": 10.239832919999982,
+    "gross_dollars": 27.39999999999998,
+    "fee_dollars": 17.16016708,
+    "worst_fall_dollars": 24.83027899,
+    "profit_factor": 1.044862616091791
+   }
+  }
+ }
+}

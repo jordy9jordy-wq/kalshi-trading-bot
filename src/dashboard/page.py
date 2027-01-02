@@ -302,7 +302,11 @@ body.live-mode{border-top:3px solid #f85149}
     <span class="toggle-label active">MM</span>
     <div class="toggle-track active"><div class="toggle-knob"></div></div>
   </div>
-  <span class="strat-label" style="margin-left:8px">Guards:</span>
+  <div class="toggle-wrap" data-strategy="value_hold" style="display:none" onclick="toggleStrategy('value_hold')">
+    <span class="toggle-label active">STRATEGY TWO</span>
+    <div class="toggle-track active"><div class="toggle-knob"></div></div>
+  </div>
+  <span class="strat-label" id="guards-label" style="margin-left:8px">Guards:</span>
   <div class="toggle-wrap" data-strategy="phase_filter" onclick="toggleStrategy('phase_filter')">
     <span class="toggle-label active">PHASE</span>
     <div class="toggle-track active"><div class="toggle-knob"></div></div>
@@ -1309,9 +1313,11 @@ body.live-mode{border-top:3px solid #f85149}
 
   function updateStrategyToggles(toggles) {
     if (!toggles) return;
+    $('guards-label').style.display = 'phase_filter' in toggles ? '' : 'none';
     document.querySelectorAll('.strategy-bar .toggle-wrap[data-strategy]').forEach(wrap => {
       const name = wrap.dataset.strategy;
       const enabled = toggles[name];
+      wrap.style.display = name in toggles ? '' : 'none';
       const label = wrap.querySelector('.toggle-label');
       const track = wrap.querySelector('.toggle-track');
       if (enabled) {

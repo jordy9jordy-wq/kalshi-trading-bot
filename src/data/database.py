@@ -445,6 +445,24 @@ class Database:
         row = await cursor.fetchone()
         return closed, int(row[0]) if row else 0
 
+    async def get_open_buys(self, mode: str, strategy_tag: str) -> list[dict]:
+        """Buys of a strategy that have no result yet, one entry for each market side."""
+        assert self._db is not None
+        cursor = await self._db.execute(
+            """SELECT market_ticker, side, SUM(count), SUM(count * price_dollars),
+                      SUM(fees_dollars), MIN(entry_time), MAX(order_id),
+                      AVG(model_probability), AVG(implied_probability)
+            FROM trades AS b
+            WHERE action = 'buy' AND mode = ? AND strategy_tag = ? AND NOT EXISTS (
+                SELECT 1 FROM trades AS c WHERE c.market_ticker = b.market_ticker
+                AND c.mode = b.mode AND c.pnl_dollars IS NOT NULL)
+            GROUP BY market_ticker, side""",
+            (mode, strategy_tag),
+        )
+        keys = ("ticker", "side", "count", "cost", "fees", "entry_time", "order_id")
+        keys += ("model_probability", "implied_probability")
+        return [dict(zip(keys, row, strict=True)) for row in await cursor.fetchall()]
+
     async def get_trade_count_today(self) -> int:
         """Get number of trades placed today."""
         assert self._db is not None

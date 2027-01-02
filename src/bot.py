@@ -19,9 +19,10 @@ from src.data.binance_feed import BinanceFeed
 from src.data.binance_futures_feed import BinanceFuturesFeed
 from src.data.chainlink_feed import ChainlinkFeed
 from src.data.time_profile import TimeProfiler
+from src.data.coinbase_hour import last_hour
 from src.data.data_hub import DataHub
 from src.data.database import Database
-from src.data.kalshi_auth import KalshiAuth
+from src.data.kalshi_auth import KalshiAuth, NoKey
 from src.data.kalshi_client import KalshiRestClient
 from src.data.kalshi_ws import KalshiWebSocket
 from src.data.market_scanner import MarketScanner
@@ -40,6 +41,7 @@ from src.dashboard.server import DashboardServer, DashboardState
 from src.strategy.averager import Averager
 from src.strategy.edge_detector import EdgeDetector
 from src.strategy.signal_combiner import SignalCombiner
+from src.strategy.value_hold import TAG, ValueHold
 from src.strategy.wiki_blocklist import WikiBlocklist, load_wiki_blocklist
 
 logger = structlog.get_logger()
@@ -92,7 +94,9 @@ class TradingBot:
         self._pending_settlements: dict[str, asyncio.Task] = {}
 
         # Data layer
-        self._auth = KalshiAuth(
+        if settings.kalshi.public_data_only and settings.mode == "live":
+            raise ValueError("Live mode needs a Kalshi key: turn kalshi.public_data_only off")
+        self._auth = NoKey() if settings.kalshi.public_data_only else KalshiAuth(
             settings.kalshi.api_key_id,
             settings.kalshi.private_key_path,
         )
@@ -234,6 +238,21 @@ class TradingBot:
 
         # Strategy (needs vol_trackers, so must come after risk)
         self._signal_combiners = self._build_signal_combiners(settings.strategy)
+
+        # Strategy two replaces all of the above when its profile is chosen
+        self._value_hold: ValueHold | None = None
+        if settings.strategy.profile == "value_hold":
+            if settings.mode == "live":
+                raise ValueError("strategy.profile value_hold runs in paper mode only")
+            self._value_hold = ValueHold(
+                settings.strategy,
+                settings.risk.max_entry_price,
+                settled=lambda: self._dashboard_state.settlement_history.get("BTC", []),
+            )
+            self._feeds["BTC"].on_price(self._value_hold.prices.add)
+            self._dashboard_state.strategy_toggles = {TAG: True}  # none of the others runs
+            # Without a key the books come over REST: never reuse one from the cycle before
+            self._data_hub.REST_BOOK_TTL_SECONDS = 1.0
 
         # Failed-strategy blocklist (frozen wiki snapshot). Off unless the flag is set.
         self._wiki_blocklist: WikiBlocklist | None = None
@@ -409,6 +428,11 @@ class TradingBot:
             await self._dashboard_server.start()
 
         await self._restore_risk_state(self._risk_manager, self._settings.mode)
+        if self._value_hold is not None:
+            # It holds every buy to the end, so a restart often falls inside one
+            for buy in await self._db.get_open_buys(self._settings.mode, TAG):
+                self._position_tracker.restore({**buy, "strategy_tag": TAG})
+                logger.info("open_buy_restored", ticker=buy["ticker"], count=buy["count"])
 
         # Connect data sources
         await self._data_hub.start()
@@ -473,6 +497,9 @@ class TradingBot:
                     self._time_profile_refresh_loop(), name="time_profile_refresh"
                 )
             )
+
+        if self._value_hold is not None:
+            tasks.append(asyncio.create_task(self._last_hour_loop(), name="last_hour"))
 
         # Wait until shutdown signal
         await asyncio.gather(*tasks)
@@ -623,6 +650,8 @@ class TradingBot:
             asset_symbol == "ETH" and ds.eth_disabled
         ):
             return f"{asset_symbol} switched off from dashboard"
+        if self._value_hold is not None and not ds.strategy_toggles.get(TAG, True):
+            return "Strategy two switched off from dashboard"
         return None
 
     async def _process_market(self, market) -> None:
@@ -783,11 +812,14 @@ class TradingBot:
         current_position = self._position_tracker.get_market_position_count(ticker)
 
         # Generate signals
-        signals = (
-            []
-            if entries_off
-            else combiner.evaluate(prediction, snapshot, current_position, features=features)
-        )
+        if entries_off:
+            signals = []
+            if self._value_hold is not None and asset_symbol == "BTC":
+                self._value_hold.see(snapshot)  # its forecast needs the quotes later on
+        elif self._value_hold is not None:
+            signals = await self._value_hold_signals(asset_symbol, snapshot, combiner)
+        else:
+            signals = combiner.evaluate(prediction, snapshot, current_position, features=features)
 
         # Failed-strategy blocklist: drop entries from blocked strategies, log the snapshot used
         if self._wiki_blocklist is not None and signals:
@@ -800,7 +832,7 @@ class TradingBot:
             )
 
         # Update edge analysis from the internal edge detector
-        edge_analysis = combiner._edge_detector.last_analysis
+        edge_analysis = (self._value_hold or combiner._edge_detector).last_analysis
         if edge_analysis:
             ds.edge = edge_analysis
 
@@ -1202,6 +1234,44 @@ class TradingBot:
                         self._cycle_count, "trade",
                         f"RESTING: {final_count}x {signal_item.side.upper()} @ {signal_item.suggested_price_dollars}, edge={signal_item.net_edge:.4f}",
                     )
+
+    async def _last_hour_loop(self) -> None:
+        """Strategy two's prices from before the start, and again after a hole in the feed."""
+        symbol = self._settings.kalshi.assets[0].primary_symbol
+        while self._running:
+            if self._value_hold.prices_missing(time.time()):
+                try:
+                    trades = await last_hour(symbol, self._value_hold.prices.KEEP + 60)
+                    self._value_hold.prices.fill(trades)
+                    logger.info("last_hour_loaded", symbol=symbol, trades=len(trades))
+                except Exception:
+                    logger.warning("last_hour_failed", symbol=symbol, exc_info=True)
+            await asyncio.sleep(60)
+
+    async def _value_hold_signals(
+        self, asset_symbol: str, snapshot: MarketSnapshot, combiner: SignalCombiner
+    ) -> list[TradeSignal]:
+        """Strategy two's next order for this window, if any."""
+        ticker = snapshot.market_ticker
+        if asset_symbol != "BTC":
+            return []
+        # Its first offer waits a few seconds only, so look for fills now and not
+        # when the monitor loop comes round
+        if self._order_manager.get_resting_order_count(ticker, "yes") or (
+            self._order_manager.get_resting_order_count(ticker, "no")
+        ):
+            await self._process_resting_orders()
+        step = self._value_hold.evaluate(
+            snapshot, abs(self._position_tracker.get_market_position_count(ticker))
+        )
+        if step.cancel:
+            await self._order_manager.cancel_market_orders(ticker)
+        if step.ask_result:
+            series = self._settings.kalshi.assets[0].series_ticker
+            settled = await self._kalshi_rest.get_settled_markets(series, limit=5)
+            self._dashboard_state.settlement_history[asset_symbol] = settled
+        combiner.last_block_reasons = [step.note]
+        return step.signals
 
     async def _book_entry_fill(
         self,
@@ -2008,6 +2078,10 @@ class TradingBot:
             return {"mode": self._settings.mode, "message": "Already in this mode"}
 
         old_mode = self._settings.mode
+        if self._value_hold is not None:
+            return {"error": "Strategy two runs in paper mode only", "mode": old_mode}
+        if isinstance(self._auth, NoKey):
+            return {"error": "This bot runs without a Kalshi key: paper only", "mode": old_mode}
 
         # Load appropriate settings file
         config_path = LIVE_SETTINGS if target_mode == "live" else PAPER_SETTINGS
@@ -2018,6 +2092,8 @@ class TradingBot:
                 "mode_switch_config_load_error", target_mode=target_mode,
             )
             return {"error": "Failed to load config", "mode": old_mode}
+        if new_settings.strategy.profile != "classic":
+            return {"error": f"{config_path} is set to strategy two: restart", "mode": old_mode}
 
         # Build new components before mutating state (fail-safe: if creation
         # throws, the bot stays in the old mode with no partial mutation).

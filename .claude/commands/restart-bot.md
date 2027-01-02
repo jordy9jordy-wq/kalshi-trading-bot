@@ -14,3 +14,5 @@ Restart the trading bot cleanly:
 8. Report the startup status: mode, active markets, balance, vol regime
 
 If the user passes arguments like `--mode live`, use those instead of `--dry-run`.
+
+If strategy two runs beside it (its command line holds `settings.strategy2.yaml`), leave that one alone: list both with `pgrep -af kalshi-bot`, and stop only the process ids whose line does not hold `strategy2`. Never use `pkill -f kalshi-bot` then.

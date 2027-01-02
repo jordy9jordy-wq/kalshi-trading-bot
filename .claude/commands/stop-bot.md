@@ -11,3 +11,5 @@ Stop the trading bot completely:
 8. Report: "Bot stopped. Dashboard on port 8080 released."
 
 If the bot refuses to stop, escalate to `kill -9` and warn the user.
+
+If strategy two runs beside it (its command line holds `settings.strategy2.yaml`), leave that one alone: list both with `pgrep -af kalshi-bot`, and stop only the process ids whose line does not hold `strategy2`. Never use `pkill -f kalshi-bot` then.

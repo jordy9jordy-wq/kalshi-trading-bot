@@ -53,6 +53,17 @@ class PositionSizer:
         if price <= 0 or price >= 1:
             return 0
 
+        # Strategy two buys the same number every time; only the caps apply
+        if signal.signal_type == "value_hold" and self._strategy_config is not None:
+            return self._apply_caps(
+                self._strategy_config.value_hold_contracts,
+                balance_dollars,
+                current_exposure_dollars,
+                current_market_position,
+                price,
+                ticker=signal.market_ticker,
+            )
+
         # Kelly fraction for binary contract
         if signal.side == "yes":
             model_prob = signal.model_probability

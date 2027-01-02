@@ -1,0 +1,245 @@
+{
+ "n": 1479,
+ "accuracy": 0.6781609195402298,
+ "brier": 0.2175145272605609,
+ "kalshi_accuracy": 0.716024340770791,
+ "kalshi_brier": 0.18785210716700476,
+ "says_half": 0.09601081812035159,
+ "has_opinion": 0.4577417173766058,
+ "signals": [
+  {
+   "signal": "momentum",
+   "weight": 0.38,
+   "active": 0.44083840432724813,
+   "n_active": 652,
+   "right_when_active": 0.7484662576687117,
+   "right_range": [
+    71.49774590791664,
+    78.10582570992003
+   ],
+   "without_points": 0.4056795131845842,
+   "without_points_range": [
+    -0.8406952524599582,
+    1.5978961207397466
+   ],
+   "without_brier": -1.329396263428584,
+   "without_brier_range": [
+    -19.738205588143234,
+    16.519830687162163
+   ],
+   "changed_side": 0.06490872210953347
+  },
+  {
+   "signal": "technical",
+   "weight": 0.18,
+   "active": 0.9154834347532116,
+   "n_active": 1354,
+   "right_when_active": 0.48522895125553916,
+   "right_range": [
+    45.74462072503968,
+    51.20724504708577
+   ],
+   "without_points": 2.2988505747126435,
+   "without_points_range": [
+    0.5601460639966294,
+    4.062288422477995
+   ],
+   "without_brier": -28.274498116250815,
+   "without_brier_range": [
+    -52.132202322495345,
+    -5.560345913196393
+   ],
+   "changed_side": 0.12305611899932387
+  },
+  {
+   "signal": "orderflow",
+   "weight": 0.02,
+   "active": 0.0
+  },
+  {
+   "signal": "mean_reversion",
+   "weight": 0.1,
+   "active": 0.5530764029749831,
+   "n_active": 818,
+   "right_when_active": 0.49755501222493886,
+   "right_range": [
+    46.20071778711485,
+    53.39840091376357
+   ],
+   "without_points": -0.5409060175794456,
+   "without_points_range": [
+    -2.136494450913758,
+    1.1112938596491235
+   ],
+   "without_brier": -7.137094721376472,
+   "without_brier_range": [
+    -25.125729648090672,
+    10.468222642716047
+   ],
+   "changed_side": 0.09060175794455713
+  },
+  {
+   "signal": "cross_exchange",
+   "weight": 0.07,
+   "active": 0.0
+  },
+  {
+   "signal": "taker_flow",
+   "weight": 0.01,
+   "active": 0.0
+  },
+  {
+   "signal": "settlement_bias",
+   "weight": 0.0,
+   "active": 0.933739012846518,
+   "n_active": 1381,
+   "right_when_active": 0.49167270094134685,
+   "right_range": [
+    46.533666937215266,
+    51.80822067821176
+   ],
+   "without_points": -1.0141987829614605,
+   "without_points_range": [
+    -2.349750549895594,
+    0.40140535792709725
+   ],
+   "without_brier": 8.205993655234629,
+   "without_brier_range": [
+    -7.021529660774392,
+    23.078214944586556
+   ],
+   "changed_side": 0.07369844489519946
+  },
+  {
+   "signal": "cross_asset",
+   "weight": 0.03,
+   "active": 0.9432048681541582,
+   "n_active": 1395,
+   "right_when_active": 0.46810035842293907,
+   "right_range": [
+    44.108787294600454,
+    49.49569537453611
+   ],
+   "without_points": 0.1352265043948614,
+   "without_points_range": [
+    -1.4164449312429037,
+    1.6461651845336984
+   ],
+   "without_brier": -1.2300570749919455,
+   "without_brier_range": [
+    -18.90407465146856,
+    16.656973392399223
+   ],
+   "changed_side": 0.08924949290060852
+  },
+  {
+   "signal": "chainlink",
+   "weight": 0.02,
+   "active": 0.0
+  },
+  {
+   "signal": "btc_beta",
+   "weight": 0.06,
+   "active": 0.0
+  },
+  {
+   "signal": "hour_signal",
+   "weight": 0.005,
+   "active": 0.3698444895199459,
+   "n_active": 547,
+   "right_when_active": 0.5210237659963437,
+   "right_range": [
+    47.79988536155203,
+    56.48873745266575
+   ],
+   "without_points": -0.3380662609871535,
+   "without_points_range": [
+    -1.001368580567316,
+    0.273789766813873
+   ],
+   "without_brier": 11.866310791768486,
+   "without_brier_range": [
+    3.4708675965836946,
+    20.04785325649044
+   ],
+   "changed_side": 0.014198782961460446
+  },
+  {
+   "signal": "funding_rate",
+   "weight": 0.01,
+   "active": 0.8242055442866801,
+   "n_active": 1219,
+   "right_when_active": 0.4831829368334701,
+   "right_range": [
+    45.798087427939286,
+    50.7870753935377
+   ],
+   "without_points": -0.2028397565922921,
+   "without_points_range": [
+    -1.3813156897330865,
+    0.9934269216064548
+   ],
+   "without_brier": -1.0001561181762626,
+   "without_brier_range": [
+    -16.32200465577789,
+    13.59610366093911
+   ],
+   "changed_side": 0.06288032454361055
+  },
+  {
+   "signal": "predicted_funding",
+   "weight": 0.005,
+   "active": 0.0
+  },
+  {
+   "signal": "liquidation",
+   "weight": 0.005,
+   "active": 0.0
+  },
+  {
+   "signal": "funding_divergence",
+   "weight": 0.01,
+   "active": 0.0
+  },
+  {
+   "signal": "liquidation_ratio",
+   "weight": 0.005,
+   "active": 0.0
+  },
+  {
+   "signal": "path_efficiency",
+   "weight": 0.02,
+   "active": 0.4300202839756592,
+   "n_active": 636,
+   "right_when_active": 0.30660377358490565,
+   "right_range": [
+    27.316275121501043,
+    34.24470738500758
+   ],
+   "without_points": -1.4198782961460445,
+   "without_points_range": [
+    -2.693512294868067,
+    -0.1383101968015095
+   ],
+   "without_brier": 5.2290025769325155,
+   "without_brier_range": [
+    -11.653802206300474,
+    20.38533761638972
+   ],
+   "changed_side": 0.058823529411764705
+  },
+  {
+   "signal": "time_decay",
+   "weight": 0.1,
+   "active": 0.0
+  }
+ ],
+ "opinion_right": 0.5745937961595273,
+ "opinion_right_kalshi_there": 0.7060561299852289,
+ "opinion_range": [
+  53.695046439628484,
+  61.08742958690987
+ ],
+ "without_all_signals_accuracy": 0.48951994590939824,
+ "opposite_of_own_opinion": 0.4254062038404727
+}

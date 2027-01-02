@@ -1,0 +1,242 @@
+{
+ "old_bot_fixes": {
+  "building period": {
+   "windows": 1479,
+   "right": {
+    "as it is": 0.6781609195402298,
+    "as it is, Kalshi's side at 50%": 0.7045300878972278,
+    "without chart indicators": 0.7011494252873564,
+    "without chart indicators, Kalshi's side at 50%": 0.7139959432048681,
+    "without momentum": 0.6822177146720757,
+    "without momentum, Kalshi's side at 50%": 0.7025016903313049
+   },
+   "says_half": {
+    "as it is": 0.09601081812035159,
+    "without chart indicators": 0.048005409060175794,
+    "without momentum": 0.04935767410412441
+   },
+   "kalshi_side_at_half": {
+    "n": 1479,
+    "points": 2.636916835699797,
+    "points_range": [
+     1.5141540487162608,
+     3.7900197785930803
+    ]
+   },
+   "without_chart_indicators": {
+    "n": 1479,
+    "points": 2.2988505747126435,
+    "points_range": [
+     0.5509547075585992,
+     4.0317521557303095
+    ]
+   },
+   "without_momentum": {
+    "n": 1479,
+    "points": 0.4056795131845842,
+    "points_range": [
+     -0.8186239218311852,
+     1.6043049022588662
+    ]
+   },
+   "chart_indicators_on_top": {
+    "n": 1479,
+    "points": 0.9465855307640297,
+    "points_range": [
+     -0.2699283754409721,
+     2.187912856016304
+    ]
+   }
+  },
+  "unseen windows": {
+   "windows": 4000,
+   "right": {
+    "as it is": 0.66625,
+    "as it is, Kalshi's side at 50%": 0.6925,
+    "without chart indicators": 0.68425,
+    "without chart indicators, Kalshi's side at 50%": 0.69425,
+    "without momentum": 0.68575,
+    "without momentum, Kalshi's side at 50%": 0.6955
+   },
+   "says_half": {
+    "as it is": 0.11675,
+    "without chart indicators": 0.045,
+    "without momentum": 0.04425
+   },
+   "kalshi_side_at_half": {
+    "n": 4000,
+    "points": 2.625,
+    "points_range": [
+     1.9837159530241575,
+     3.2894777523204497
+    ]
+   },
+   "without_chart_indicators": {
+    "n": 4000,
+    "points": 1.7999999999999998,
+    "points_range": [
+     0.7504881090421605,
+     2.8193788676701996
+    ]
+   },
+   "without_momentum": {
+    "n": 4000,
+    "points": 1.95,
+    "points_range": [
+     1.1303550640334459,
+     2.795671432573249
+    ]
+   },
+   "chart_indicators_on_top": {
+    "n": 4000,
+    "points": 0.17500000000000002,
+    "points_range": [
+     -0.5632219473763527,
+     0.8950937794357952
+    ]
+   }
+  }
+ },
+ "where_the_gain_is": {
+  "extra_right_calls": 138,
+  "extra_right_calls_of_kalshis_price": 133,
+  "kalshis_price_against_old": 5.0340651021953065,
+  "extra_where_old_said_half": 103,
+  "windows_old_said_half": 455,
+  "where_old_did_not_say_half": {
+   "n": 3508,
+   "acc_old": 0.6892816419612314,
+   "acc_new": 0.6992588369441277,
+   "points": 0.9977194982896287,
+   "points_range": [
+    0.08687532655651706,
+    1.8723588648516822
+   ],
+   "uplift": 1.4474772539288638,
+   "uplift_range": [
+    0.12732906966705315,
+    2.721991872279277
+   ]
+  },
+  "new_and_kalshi_name_another_side": 85
+ },
+ "against_the_real_bot": {
+  "room_of_the_replay_points": 3.2806940611366615,
+  "points": 3.4822104466313397,
+  "points_range": [
+   0.04323392117648961,
+   6.92118697208619
+  ],
+  "uplift_range": [
+   0.06485088176473441,
+   10.381780458129285
+  ],
+  "how": "the day range and the room of the replay on 541 saved forecasts, added as squares"
+ },
+ "old_bot_with_both_fixes": {
+  "windows": 3963,
+  "right": 0.6949280847842544,
+  "money": {
+   "trades": 3415,
+   "won": 0.2828696925329429,
+   "needed": 0.2992484978828697,
+   "paid": 0.28593294289897514,
+   "cents_per_trade": -1.6378805349926795,
+   "cents_per_trade_range": [
+    -3.249523380063386,
+    -0.03705854977278429
+   ],
+   "total_dollars": -55.93362027
+  }
+ },
+ "old_bot_money": {
+  "only_with_an_opinion": {
+   "trades": 1785,
+   "won": 0.2784313725490196,
+   "needed": 0.3057641891260504,
+   "paid": 0.2923927170868348,
+   "cents_per_trade": -2.7332816577030807,
+   "cents_per_trade_range": [
+    -4.630980999530552,
+    -0.8754617222454139
+   ],
+   "total_dollars": -48.789077590000005
+  },
+  "and_only_40_to_50_cents": {
+   "trades": 335,
+   "won": 0.42686567164179107,
+   "needed": 0.4613599970149253,
+   "paid": 0.44414925373134334,
+   "cents_per_trade": -3.449432537313431,
+   "cents_per_trade_range": [
+    -9.400817807436267,
+    2.5160315235848643
+   ],
+   "total_dollars": -11.555598999999997
+  }
+ },
+ "lead_under_50_cents": {
+  "building period": {
+   "trades": 621,
+   "won": 0.4106280193236715,
+   "needed": 0.38716329352657003,
+   "paid": 0.37148470209339773,
+   "cents_per_trade": 2.346472579710145,
+   "cents_per_trade_range": [
+    -1.4150806884856624,
+    6.210049194895206
+   ],
+   "total_dollars": 14.57159472,
+   "share_of_all_lead_buys_above_50_cents": 0.603448275862069
+  },
+  "unseen windows": {
+   "trades": 132,
+   "won": 0.49242424242424243,
+   "needed": 0.4266349952272727,
+   "paid": 0.41012878787878787,
+   "cents_per_trade": 6.57892471969697,
+   "cents_per_trade_range": [
+    -1.3715906861600107,
+    15.038281767710991
+   ],
+   "total_dollars": 8.68418063,
+   "share_of_all_lead_buys_above_50_cents": 0.907563025210084
+  }
+ },
+ "lead_buys_a_day_by_month": {
+  "2026-05": 15.2,
+  "2026-06": 6.4,
+  "2026-07": 11.8,
+  "2026-08": 17.2,
+  "2026-09": 20.3,
+  "2026-10": 16.6,
+  "2026-11": 7.1,
+  "2026-12": 3.1
+ },
+ "new_forecast_under_50_cents": {
+  "building period": {
+   "trades": 2106,
+   "won": 0.358974358974359,
+   "needed": 0.34836071795346624,
+   "paid": 0.3338200379867046,
+   "cents_per_trade": 1.0613641020892688,
+   "cents_per_trade_range": [
+    -0.7822541260868505,
+    2.918388623133613
+   ],
+   "total_dollars": 22.352327990000003
+  },
+  "unseen windows": {
+   "trades": 811,
+   "won": 0.4032059186189889,
+   "needed": 0.3868474502466091,
+   "paid": 0.37128606658446367,
+   "cents_per_trade": 1.635846837237978,
+   "cents_per_trade_range": [
+    -1.7183482599123623,
+    4.865388158330765
+   ],
+   "total_dollars": 13.26671785
+  }
+ }
+}

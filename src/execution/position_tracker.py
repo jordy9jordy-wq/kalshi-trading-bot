@@ -16,6 +16,9 @@ from src.strategy.edge_detector import EdgeDetector
 
 logger = structlog.get_logger()
 
+# Positions of these strategies settle; no early sale touches them
+HELD_TO_THE_END = ("settlement_ride", "certainty_scalp", "value_hold")
+
 
 class PositionState:
     """Internal position tracking for a single market."""
@@ -39,7 +42,7 @@ class PositionState:
         self.realized_pnl = Decimal("0")
         self.order_ids: list[str] = []
         self.high_water_bid: Decimal | None = None  # Best bid seen since entry
-        self.strategy_tag: str = ""  # "settlement_ride" = hold to settlement, skip all exits
+        self.strategy_tag: str = ""  # See HELD_TO_THE_END
         self.strike_price: Decimal | None = None  # Cached for paper settlement
         self.model_probability: float | None = None  # Cached for calibration tracking
         self.implied_probability: float | None = None  # Cached for calibration tracking
@@ -152,6 +155,19 @@ class PositionTracker:
             total_count=self._positions.get(ticker, PositionState(ticker, "", 0, Decimal("0"), datetime.now(timezone.utc))).count,
         )
         return count
+
+    def restore(self, buy: dict) -> None:
+        """Take back a buy from before a restart (a row of ``Database.get_open_buys``)."""
+        count = int(buy["count"])
+        price = (Decimal(str(buy["cost"])) / count).quantize(Decimal("0.0001"))
+        entered = datetime.fromisoformat(buy["entry_time"])
+        pos = PositionState(buy["ticker"], buy["side"], count, price, entered)
+        pos.fees_paid = Decimal(str(round(buy["fees"], 4)))
+        pos.strategy_tag = buy["strategy_tag"]
+        pos.model_probability = buy["model_probability"]
+        pos.implied_probability = buy["implied_probability"]
+        pos.order_ids.append(buy["order_id"])
+        self._positions[pos.market_ticker] = pos
 
     def _close_position(
         self, position: PositionState, exit_price: Decimal, exit_count: int
@@ -312,7 +328,7 @@ class PositionTracker:
         results: list[tuple[str, str]] = []
 
         for ticker, position in list(self._positions.items()):
-            if position.strategy_tag in ("settlement_ride", "certainty_scalp"):
+            if position.strategy_tag in HELD_TO_THE_END:
                 continue
             snapshot = snapshots.get(ticker)
             if snapshot is None:
@@ -392,7 +408,7 @@ class PositionTracker:
         breaks = []
         now = datetime.now(timezone.utc)
         for ticker, position in list(self._positions.items()):
-            if position.strategy_tag in ("settlement_ride", "certainty_scalp"):
+            if position.strategy_tag in HELD_TO_THE_END:
                 continue
             prediction = predictions.get(ticker)
             if prediction is None:
@@ -444,7 +460,7 @@ class PositionTracker:
         now = datetime.now(timezone.utc)
 
         for ticker, position in list(self._positions.items()):
-            if position.strategy_tag in ("settlement_ride", "certainty_scalp"):
+            if position.strategy_tag in HELD_TO_THE_END:
                 continue
             snapshot = snapshots.get(ticker)
             if snapshot is None:
@@ -580,7 +596,7 @@ class PositionTracker:
         now = datetime.now(timezone.utc)
 
         for ticker, position in list(self._positions.items()):
-            if position.strategy_tag in ("settlement_ride", "certainty_scalp"):
+            if position.strategy_tag in HELD_TO_THE_END:
                 continue
             snapshot = snapshots.get(ticker)
             if snapshot is None:

@@ -1,0 +1,609 @@
+{
+ "cuts": 60,
+ "windows_checked": 536,
+ "changed": 0,
+ "later_windows": 238,
+ "later_changed": 238,
+ "detail": [
+  {
+   "mark": 12,
+   "second": 1774194480,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 10,
+   "second": 1774938900,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 7,
+   "second": 1775148780,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 5,
+   "second": 1775426100,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 3,
+   "second": 1776875220,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 1,
+   "second": 1776988740,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 12,
+   "second": 1777285080,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 10,
+   "second": 1777543500,
+   "windows_at_or_before": 5,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 7,
+   "second": 1777991880,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 5,
+   "second": 1779341100,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 2,
+   "changed_after": 2,
+   "inputs_changed": []
+  },
+  {
+   "mark": 3,
+   "second": 1779583320,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 1,
+   "second": 1780311540,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 12,
+   "second": 1780888680,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 10,
+   "second": 1781045400,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 7,
+   "second": 1781419080,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 5,
+   "second": 1781491200,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 3,
+   "second": 1782430020,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 1,
+   "second": 1782439140,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 12,
+   "second": 1784887380,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 10,
+   "second": 1784963100,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 7,
+   "second": 1784964180,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 5,
+   "second": 1785486300,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 3,
+   "second": 1785491820,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 1,
+   "second": 1785518940,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 12,
+   "second": 1785768480,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 10,
+   "second": 1786290600,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 7,
+   "second": 1786412280,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 5,
+   "second": 1786532100,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 3,
+   "second": 1786665420,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 1,
+   "second": 1786679940,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 12,
+   "second": 1787608080,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 10,
+   "second": 1788197700,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 7,
+   "second": 1788313980,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 5,
+   "second": 1789059300,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 3,
+   "second": 1789287120,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 1,
+   "second": 1789336740,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 12,
+   "second": 1789467480,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 10,
+   "second": 1790772600,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 7,
+   "second": 1791188580,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 5,
+   "second": 1791650400,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 3,
+   "second": 1793004120,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 1,
+   "second": 1793441640,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 12,
+   "second": 1793534580,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 10,
+   "second": 1793802000,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 7,
+   "second": 1793835480,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 5,
+   "second": 1794011100,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 3,
+   "second": 1794121920,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 1,
+   "second": 1794205740,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 12,
+   "second": 1794412980,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 10,
+   "second": 1794723600,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 7,
+   "second": 1795022580,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 5,
+   "second": 1795391700,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 3,
+   "second": 1795963320,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 1,
+   "second": 1796348640,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 12,
+   "second": 1796492880,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 10,
+   "second": 1797121200,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 7,
+   "second": 1797783780,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 5,
+   "second": 1798230300,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 3,
+   "second": 1798254720,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  },
+  {
+   "mark": 1,
+   "second": 1798382640,
+   "windows_at_or_before": 9,
+   "changed_at_or_before": 0,
+   "decides_at_the_second": 1,
+   "windows_after": 4,
+   "changed_after": 4,
+   "inputs_changed": []
+  }
+ ]
+}

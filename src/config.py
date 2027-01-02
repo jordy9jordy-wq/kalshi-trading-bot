@@ -33,6 +33,9 @@ class KalshiConfig(SettingsModel):
     series_ticker: str = "KXBTC15M"
     rate_limit_ms: int = 100
     assets: list[AssetConfig] = []
+    # Read public market data without a key (paper only). The bot then holds no key at
+    # all, so it cannot place an order. Books come over REST: the socket needs a key.
+    public_data_only: bool = False
 
     @property
     def base_url(self) -> str:
@@ -65,6 +68,18 @@ class AveragingConfig(SettingsModel):
 
 
 class StrategyConfig(SettingsModel):
+    # "classic" = the strategies below, by priority. "value_hold" = strategy two and
+    # nothing else (src/strategy/value_hold.py, rules in research/strategy_two.md).
+    # Paper only: TradingBot refuses it in live mode.
+    profile: Literal["classic", "value_hold"] = "classic"
+    value_hold_forecast: str = "config/strategy_two_forecast.json"
+    value_hold_margin: float = 0.02  # Dollars a side must be worth above price plus fee
+    # Buy only the side Kalshi's price favors. It costs over 50 cents by its nature, so with
+    # risk.max_entry_price at 0.50 this buys next to nothing
+    value_hold_favorite_only: bool = False
+    # Offer the buyer's price this long, then pay the seller's. 0 = pay at once
+    value_hold_wait_seconds: float = 5.0
+    value_hold_contracts: int = 40  # The same for every buy: $20 at most under a 50 cent cap
     poll_interval_seconds: float = 4.0
     min_edge_threshold: float = 0.03
     max_edge_threshold: float = 0.25

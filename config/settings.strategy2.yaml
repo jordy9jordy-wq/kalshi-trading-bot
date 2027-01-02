@@ -1,0 +1,65 @@
+# Strategy two on paper: one buy a window, only the side Kalshi's price favors, when the
+# forecast says it is worth 2 cents more than price and fee. Held to the end. Rules and
+# evidence: research/strategy_two.md. A lead, not proof that it makes money.
+#
+# It may pay up to 80 cents ON PAPER ONLY: the owner's yes of Dec 31 2026, 3:47 PM Central.
+# Every other settings file keeps the owner's 50 cents, and this one refuses live mode.
+#
+#   .venv/bin/kalshi-bot --dry-run -c config/settings.strategy2.yaml
+#
+# It keeps its own database, log and dashboard port, so it can run beside the old
+# strategy (config/settings.yaml). It refuses to start in live mode. The hour of prices
+# it needs is fetched from Coinbase at the start.
+mode: paper
+
+kalshi:
+  public_data_only: true          # no key: it cannot place an order
+  rate_limit_ms: 100
+  assets:
+    - series_ticker: "KXBTC15M"
+      symbol: "BTC"
+      primary_ws_url: "wss://ws-feed.exchange.coinbase.com"
+      primary_symbol: "BTC-USD"
+
+strategy:
+  profile: value_hold
+  poll_interval_seconds: 2.4
+  value_hold_forecast: config/strategy_two_forecast.json
+  value_hold_margin: 0.02
+  value_hold_wait_seconds: 0      # pay the seller's price at once: a waiting offer mostly gets the bad ones
+  value_hold_favorite_only: true  # never against the market
+  value_hold_contracts: 25        # the same number every time: at most $20 a buy, plus the fee
+  stop_loss_max_dollar_loss: 20   # the sizer's cap on what one buy can lose; there is no stop-loss
+  use_time_profiles: false
+  cross_asset_divergence_enabled: false
+
+risk:
+  max_entry_price: 0.80           # paper only; real money keeps 0.50
+  max_spot_age_seconds: 20
+  max_position_per_market: 25
+  max_contracts_per_cycle: 25
+  max_total_exposure_dollars: 500.0   # paper balance = twice this
+  max_daily_loss_dollars: 100.0       # about five or six lost buys
+  drawdown_limit_enabled: false       # its $20 would stop the day after two lost buys
+  min_balance_dollars: 50.0           # paper money: the worst fall on older windows was $133
+  entry_cooldown_seconds: 0           # so the rest can be bought when too few were on sale
+  max_consecutive_losses: 5
+  cooldown_after_streak_minutes: 30
+
+averaging:
+  enabled: false
+
+binance_futures:
+  enabled: false
+
+scorecard:
+  enabled: false                  # it would change the bet size
+
+logging:
+  file: logs/strategy2.log
+
+database:
+  path: data/strategy2.db
+
+dashboard:
+  port: 8081

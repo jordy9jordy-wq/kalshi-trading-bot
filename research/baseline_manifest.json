@@ -1,0 +1,61 @@
+{
+ "frozen_at": "2026-12-31T06:50:38+00:00",
+ "protocol_sha256": "d97300107b3fa0731b2de820970b0078fd0210252ec764ca3e4ba5b14f1798c6",
+ "split": {
+  "older_until_close": 1788220800,
+  "primary_mark_minutes_left": 10
+ },
+ "baseline": {
+  "id": "heuristic_v2",
+  "commit": "338b66b",
+  "files": {
+   "src/model/predict.py": "8571ed7eb8cb6fb62c6888afb8fd6a311ca05c08",
+   "src/features/feature_engine.py": "4105cd664fbcfecebaa9464517c27c05bb535ffe",
+   "src/features/indicators.py": "def0771d166106084ac5b9c265c1410d5173efda",
+   "config/settings.yaml": "b59696aa7559a0e226883dd10ee91888dea77d8d"
+  }
+ },
+ "challenger": {
+  "id": "blend-1",
+  "trained_on": "all windows closing Mar 19 to Aug 31 2026",
+  "files": {
+   "research/models/blend-1/mark_12.json.gz": "aaf61131315d1e0bb25c00dd4dd4e4445214deb5eac7cee61fbb3c8410e5b423",
+   "research/models/blend-1/mark_10.json.gz": "8b372e5956d19d9a037e50b3752a54cd9c6f3e3e009164f58011a8db75959546",
+   "research/models/blend-1/mark_07.json.gz": "e4061505c009a226c7d4c9201aa2028a69048b437cdf4376fbe4fee83e7e2727",
+   "research/models/blend-1/mark_05.json.gz": "749830adc48446e127731f5e9fc2717cc57f4a56b027ec0188ff59c1d6cbc035",
+   "research/models/blend-1/mark_03.json.gz": "5e478e1487572aa9162c971a41968e2400a9dcb6db3443263ee9cb49b5410699",
+   "research/models/blend-1/mark_01.json.gz": "5e3e4c4601329be695b2b82bd6eac6d17a69ecd90848d7a216d02d8e4ff20eec"
+  }
+ },
+ "code": {
+  "research/lab/paths.py": "c4b33cf3377238a2612e072ba597cf7b8c854a6cf3506123a45ff8e2db5b1336",
+  "research/lab/models.py": "effd0c14a2ada2a36f84afb67c776c7f52a20a437d9435323fd310ddf7d11fdb",
+  "research/lab/data.py": "9b7e8cd5f149bfbd1f8023f382887e3c82f8f64b8aea0f497d02284ebdfe9d8a",
+  "research/lab/stats.py": "fbc207905e8ae798a8ae7d6887c6332ad86ae8d0e078d3029aed2bfdae4a1385",
+  "research/lab/money.py": "9ec9faaa64495fc4c7446dc2faa29e80c19df1f455636d5ee0798136e1da656d",
+  "research/lab/features.py": "6fbdf80db93a1eb1edb3ff48bb933eb145aa5ae48f51658c48e4d4ebcccc366b",
+  "research/lab/incumbent.py": "d2ac7bedc2a19d308f2167c00c08368d55dfd8de1aaffe6a2c78541447a422c3",
+  "research/lab/replay.py": "aa559e0b50cdb95071492acb55d7d2c7bf48a3b1294421f6daeee2d1483322ce",
+  "research/lab/saved.py": "22a33a9c5f1ae4868b848e3bdc0df73ae5946d0045e8cd23b6d53a3bde40f964",
+  "research/lab/holdout.py": "b235a4bba9bb1d9a4b463609bdf7eb52d145cfaf15590e05515700bdc31ed3df",
+  "research/lab/reports.py": "3051a6e8f9412fc7999da2819867436c454210d1ae0b9a5980d9b5b04c79fb35"
+ },
+ "data": {
+  "ho10.json": "8adcb14cda8b40e676b297a31d21aa7fb1e0ce45d00468827d2e38b2110b888e",
+  "out/feat_12.npz": "fdde821a94d489037035ea48ff4fa5b77877817b7ec677a44f274b6845d8d20b",
+  "out/feat_10.npz": "053cdf8aa90474df2581a62c8587bf675a472e0e6efdfb076bc7d7b787b129ab",
+  "out/feat_7.npz": "0c20636a8f00b4c8a8430018a0dd0694bb3ce2f766118cd48617ddd1df7b9dbc",
+  "out/feat_5.npz": "f0fa266bc597252e130869728fd9a25bcc63a053e786dcdbb18d5779901e7f2d",
+  "out/feat_3.npz": "48bec904416e89f176cf92d5c7ce861574c64a3ad88bedb49d4977d1d58ae790",
+  "out/feat_1.npz": "f798549f35e0a26cde9f15b21738f07c5a396075680ab6a8365cbeda0c0e13b8",
+  "out/old10.npz": "c589d31ab3d6c9a4e00936232cde9dd10afa6698272d041efc4f4f52a9da6af1",
+  "raw/k.db": "3670076f098a834941c8106f78305eb095f0577849331e072a4ac19b1f878612"
+ },
+ "paired_draw": "first 4,000 entries of ho10.json (shuffled with seed 20261231 before any result was read)",
+ "sealed_at": "2026-12-31T08:03:31+00:00",
+ "sealed_note": "Model files and inputs are the ones locked at frozen_at. Test code, old-bot replay, answers and dated notes were locked at sealed_at, before the unseen windows were opened.",
+ "replayed_windows": {
+  "drawn_inside_the_data": 3963,
+  "replayed": 3963
+ }
+}

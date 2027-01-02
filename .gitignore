@@ -8,6 +8,9 @@ results/
 # CSV data files
 *.csv
 
+# Data files of the Research page (made by python -m research.lab export)
+research/page/data/
+
 # Database files
 data/*.db
 data/*.db-shm
