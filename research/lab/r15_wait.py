@@ -60,7 +60,9 @@ def at(T: list[int], V: list, s: float) -> float | None:
 def fills(through: bool) -> list[tuple[int, str, str, float, float, float]]:
     """(day, market, side, contracts, price paid, worth 24 hours later). The order stands at the best bid of OLD minutes before; at most SIZE a side a day."""
     c, out = sqlite3.connect(STORE / "fills.db"), []
-    for (t,) in c.execute("select ticker from m").fetchall():
+    with sqlite3.connect(f"file:{STORE / 'books.db'}?mode=ro", uri=True) as b:
+        paid = [t for (t,) in b.execute("select distinct ticker from program where ticker like ?", (SERIES + "%",))]  # only the markets that pay a reward
+    for t in sorted(paid):
         Q = c.execute("select ts,bid,ask from q where ticker=? and bid is not null and ask is not null and bid>0 and ask<1 order by ts", (t,)).fetchall()
         if not Q:
             continue

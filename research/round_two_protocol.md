@@ -299,3 +299,8 @@ The owner, Jan 1, 7:17 PM Central: profit comes before everything else. Kalshi p
 **Judge, one number:** income minus cautious cost, dollars a day for all 14 markets, whole days drawn again. **Passes** if the whole 95% range is above zero and it is at least $1 a day for each $500 tied up. Less than that is too small to bother with.
 **Expected:** income of about $4 a day for about $1,300 tied up, fills costing about as much. Nothing left.
 **What ends it:** a miss ends it in this form. It is a side question: it does not help anyone read a 15-minute window.
+
+**Result of R15 (Jan 1 2027, 7:35 PM Central): ends early, the bad fills cost more than three times what the reward pays.** `results_data/r15_wait.json`, `python -m research.lab.r15_wait`.
+- Fills, Dec 4 to Dec 31, the 14 markets: about 630 contracts a day, -2.5 cents each after 24 hours, **$15.9 lost a day (6.2 to 27.2)**, worst day $106. Filled more kindly: $14.2 a day (4.2 to 26.2).
+- Income on Jan 1, 7:24 to 7:34 PM: $4.5 a day for all 14.
+- The five days of books were not waited for: the mild end of the cost is already above the income. The income is from ten minutes only, so its exact size is not known; it would have to be 3 to 4 times larger.

@@ -373,6 +373,12 @@ def delta_rows() -> list[dict]:
         t, m = L["ALL TOGETHER"], L["ALL TOGETHER, a minute later"]
         rows.append(dict(experiment_id="R14-8", what="The rule of R14-6 on windows it never saw: Bitcoin last winter, Ethereum, Solana and XRP since March", hypothesis="the 1.5 cents were not luck", trials=1, windows=t["windows"], minutes_left="14", period="Dec 10 2025 to Aug 31 2026", result=f"{buy(t)}, a minute later {buy(m)}",
                          verdict="Held on windows it never saw. A lead: new windows decide" if L["verdict"].startswith("a lead") else "Lost: long-run delta ends here" if t["range"][1] < 0 else "Not shown either way: long-run delta ends here", **common | dict(status="EXPLORATORY" if L["verdict"].startswith("a lead") else "REJECTED", command="python -m research.lab.r14_last", artifact="results_data/r14_last.json")))
+    f = RESULTS / "r15_wait.json"
+    if f.exists():
+        W = json.loads(f.read_text())
+        a, b, gain = W["cautious"], W["hopeful"], next(iter(W["income"].values()))["all"]
+        rows.append(dict(experiment_id="R15", what="Kalshi pays members whose orders wait near the best price: 100 contracts on each side of the 14 Bitcoin price markets that pay it (no 15-minute market does)", hypothesis="the reward is more than the bad fills cost", trials=1, windows=None, minutes_left="", period="fills Dec 4 to 31 2026, income from ten minutes on Jan 1 2027",
+                         result=f"About ${gain:.1f} a day in, ${-a['dollars_a_day']:.1f} a day lost on fills (${-a['range'][1]:.1f} to ${-a['range'][0]:.1f}), filled more kindly ${-b['dollars_a_day']:.1f}", verdict="Lost: it ends here", **common | dict(command="python -m research.lab.r15_wait", artifact="results_data/r15_wait.json")))
     return rows
 
 
@@ -475,6 +481,8 @@ def limits(r: dict) -> tuple[str, str]:
     e = r["experiment_id"]
     if r["status"] == "BLOCKED: DATA":
         return "No data, so no result", ""
+    if e == "R15":
+        return "Income from ten minutes only, a mild end of the cost above it. An order five minutes old, 100 contracts a side a day", "whole days drawn 4,000 times"
     if e.startswith("E14"):
         return "Building period only, one try each, no range of its own", "Not in the luck check: that repeated the 17 models"
     if e in ("E00", "E01"):
