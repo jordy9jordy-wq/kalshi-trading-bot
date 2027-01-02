@@ -80,7 +80,7 @@ def long_delta() -> dict | None:
     few = lambda v: {k: v[k] for k in ("buys", "cents", "range")}  # noqa: E731
     R, O, L = (json.loads(x.read_text()) for x in (f, g, z))
     a, c = R["R14a direction"]["judge"], R["R14c strategy two"]["with or against the model's number"]
-    return dict(right=a["right"], range=a["range"], windows=a["windows"], with_it=few(c["yes"]), against=few(c["no"]), difference=c["difference"], first=few(O["R14e 2, strongest tenth, buy the number's side"]), new=few(L["ALL TOGETHER"]), late=few(L["ALL TOGETHER, a minute later"]), lead=L["verdict"].startswith("a lead"))
+    return dict(right=a["right"], range=a["range"], windows=a["windows"], with_it=few(c["yes"]), against=few(c["no"]), difference=c["difference"], first=few(O["R14e 2, strongest tenth, buy the number's side"]), winter=few(L["Bitcoin, Dec 10 to Mar 18"]["judge"]), new=few(L["ALL TOGETHER"]), late=few(L["ALL TOGETHER, a minute later"]), lead=L["verdict"].startswith("a lead"))
 
 
 def votes(tried: dict) -> dict | None:
