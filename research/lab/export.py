@@ -17,6 +17,7 @@ import numpy as np
 from . import data, holdout, models
 from . import incumbent as inc
 from .freeze import load_model
+from .labels import MONEY, label
 from .paths import DATA, MARKS, PRIMARY, RESEARCH, SPLIT
 from .saved import saved_forecasts
 
@@ -221,7 +222,7 @@ def main(out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     S = dict(built=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), split=SPLIT, holdout=read(holdout.OUT), extra=read(DATA / "extra.json"),
              ablation={k: read(DATA / f"ablation_{k}.json") for k in ("older", "unseen", "log")}, luck=read(RESEARCH / "permutation.json"),
-             registry=[{k: r[k] for k in ("experiment_id", "what", "result", "verdict", "status", "in_list")} for r in csv.DictReader((RESEARCH / "experiment_registry.csv").open())] if (RESEARCH / "experiment_registry.csv").exists() else [],
+             registry=[{k: r[k] for k in ("experiment_id", "what", "result", "verdict", "status", "in_list")} | dict(label=label(r), money=MONEY.get(r["experiment_id"])) for r in csv.DictReader((RESEARCH / "experiment_registry.csv").open())] if (RESEARCH / "experiment_registry.csv").exists() else [],
              ideas=read(DATA / "ideas.json"), money_older=read(DATA / "money_older.json"), fidelity=read(RESEARCH / "results_data/replay_fidelity.json"),
              labels=list(csv.DictReader((RESEARCH / "label_audit.csv").open()))[-1] if (RESEARCH / "label_audit.csv").exists() else None,
              shadow=read(RESEARCH / "results_data/shadow.json"), followup=read(RESEARCH / "results_data/followup.json"), lead=read(RESEARCH / "results_data/lead.json"), manifest=read(RESEARCH / "baseline_manifest.json"), sources=sources(), scopes=[])

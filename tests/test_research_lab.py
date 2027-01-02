@@ -394,3 +394,18 @@ def test_the_count_shows_flips_beside_the_main_rule_without_a_result_too_early()
     assert "none or one 33 buys, two 17 buys, three or more 50 buys. It decides" in say(100) and "cents" not in say(100)
     assert "cents" in say(1200)
 
+
+def test_every_number_in_a_money_sentence_stands_in_that_tests_result() -> None:
+    import csv
+    import re
+
+    from research.lab.labels import LOST, MONEY, NONE, OPEN, label
+
+    rows = {r["experiment_id"]: r for r in csv.DictReader((RESEARCH / "experiment_registry.csv").open())}
+    bare = lambda t: t.replace(",", "")  # noqa: E731
+    for k, says in MONEY.items():
+        said = bare(rows[k]["result"] + " " + rows[k]["what"] + " " + rows[k]["verdict"])
+        for n in re.findall(r"\d+(?:\.\d+)?", bare(says)):
+            assert re.search(rf"(?<![\d.]){re.escape(n)}(?!\d|\.\d)", said), (k, n)
+    assert {label(r) for r in rows.values()} <= {LOST, OPEN, NONE, None}
+    assert all(label(r) == LOST for r in rows.values() if r["verdict"].startswith("Lost"))

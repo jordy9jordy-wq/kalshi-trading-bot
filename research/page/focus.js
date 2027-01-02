@@ -2,7 +2,8 @@
 // What can be opened carries data-open="right" (one inside it: "right/why"); what has been opened carries data-sheet. draw(path) paints the page for a path such as
 // ['right', 'why'], at once (no waiting), and may return the path it really shows when it does not know this one.
 // Use buttons for what can be opened. Anything else needs tabindex="0", or the keyboard cannot reach it. focus.css needs --sf2 and --r.
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('still');
+// Motion: a page that carries data-moves on <html> decides itself (class "still" = no motion), as the terminal does; any other page follows the computer's own setting.
+const root = document.documentElement, still = () => root.classList.contains('still') || !root.hasAttribute('data-moves') && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const plain = s => { try { return decodeURIComponent(s); } catch { return s; } }, split = s => s.split('/').filter(Boolean).map(plain), key = p => p.map(encodeURIComponent).join('/');
 const read = () => split(location.hash.slice(1)), url = p => p.length ? '#' + key(p) : location.pathname + location.search;
 const door = p => [...document.querySelectorAll('[data-open]')].find(e => key(split(e.dataset.open)) === key(p)), sheet = () => document.querySelector('[data-sheet]');

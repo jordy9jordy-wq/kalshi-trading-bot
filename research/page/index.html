@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="../look.css" onerror="this.onerror=null;this.href='look.css'">
 <link rel="stylesheet" href="focus.css">
 <link rel="stylesheet" href="style.css">
-<script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem('ws.theme'))||'dark'}catch(e){}</script>
+<script>{const r=document.documentElement,get=k=>{try{return JSON.parse(localStorage.getItem('ws.'+k))}catch(e){return null}};r.dataset.theme=get('theme')||'dark';r.dataset.moves='';r.classList.toggle('still',matchMedia('(prefers-reduced-motion: reduce)').matches&&get('motion')===false)}</script>
 </head>
 <body>
 <main class="page">
